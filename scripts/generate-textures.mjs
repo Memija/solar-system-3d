@@ -89,33 +89,51 @@ async function main() {
     let totalBytes = 0;
     for (const name of WORLD_TEXTURES) {
       const t0 = Date.now();
-      const base64 = await page.evaluate(
+      const result = await page.evaluate(
         async ({ worldName }) => {
           const mod = await import('/solar-system-3d/src/components/TextureGenerator.ts');
           const { TextureGenerator } = mod;
+          const encodeCanvas = async (canvas, quality) => {
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
+            const buf = await blob.arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            let binary = '';
+            const chunk = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunk) {
+              binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+            }
+            return btoa(binary);
+          };
           const tex = TextureGenerator.getPlanetTexture(worldName);
-          const canvas = tex.image;
-          const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.86));
-          const buf = await blob.arrayBuffer();
-          const bytes = new Uint8Array(buf);
-          let binary = '';
-          const chunk = 0x8000;
-          for (let i = 0; i < bytes.length; i += chunk) {
-            binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+          const surface = await encodeCanvas(tex.image, 0.86);
+          let bump = null;
+          if (worldName === 'Mimas' || worldName === 'Iapetus') {
+            const bumpTex = TextureGenerator.getPlanetBumpMap(worldName);
+            if (bumpTex?.image) {
+              bump = await encodeCanvas(bumpTex.image, 0.96);
+            }
           }
           TextureGenerator.dispose();
-          return btoa(binary);
+          return { surface, bump };
         },
         { worldName: name },
       );
 
-      const buffer = Buffer.from(base64, 'base64');
+      const buffer = Buffer.from(result.surface, 'base64');
       const filePath = path.join(outDir, `${name}.webp`);
       await fs.writeFile(filePath, buffer);
       totalBytes += buffer.length;
       console.log(
         `  ✓ ${name.padEnd(12)} ${(buffer.length / 1024).toFixed(1).padStart(6)} KB  (${Date.now() - t0} ms)`,
       );
+      if (result.bump) {
+        const bumpBuffer = Buffer.from(result.bump, 'base64');
+        await fs.writeFile(path.join(outDir, `${name}_bump.webp`), bumpBuffer);
+        totalBytes += bumpBuffer.length;
+        console.log(
+          `  ✓ ${(name + '_bump').padEnd(12)} ${(bumpBuffer.length / 1024).toFixed(1).padStart(6)} KB`,
+        );
+      }
     }
 
     console.log(

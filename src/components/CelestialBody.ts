@@ -163,25 +163,153 @@ export class CelestialBody {
     }
 
     private static applyIapetusShape(geometry: THREE.BufferGeometry): void {
-        // Iapetus has an iconic walnut shape: polar flattening and a prominent equatorial mountain ridge
+        // Iapetus has an oblate figure (~746 x 712 km), a rugged discontinuous equatorial mountain chain
+        // (Toledo Montes / Voyager Mountains, up to ~20 km tall) concentrated across the dark leading
+        // hemisphere (Cassini Regio, ux > 0), and massive ancient impact basins (Engelier & Turgis).
         const pos = geometry.attributes.position;
         const v = new THREE.Vector3();
+
+        // Major basins synchronized with TextureGenerator.computeIapetusFields
+        const basins = [
+            // Engelier Basin (~504 km in southern bright Saragossa Terra)
+            { u: 0.80, lat: -0.58, rad: 0.30, depth: 0.026, rim: 0.011, peak: 0.014 },
+            // Turgis Basin (~580 km in northern Cassini Regio)
+            { u: 0.52, lat: 0.34, rad: 0.32, depth: 0.024, rim: 0.010, peak: 0.012 }
+        ].map(b => {
+            const phi = b.u * Math.PI * 2;
+            const cLat = Math.cos(b.lat);
+            return { ...b, dx: -Math.cos(phi) * cLat, dy: Math.sin(b.lat), dz: Math.sin(phi) * cLat };
+        });
+
         for (let i = 0; i < pos.count; i++) {
             v.fromBufferAttribute(pos, i);
             const r = v.length();
             if (r > 0) {
-                const lat = Math.asin(Math.max(-1, Math.min(1, v.y / r)));
-                // Oblate polar flattening (polar radius ~0.955 of equatorial)
-                const oblateness = 1.0 - 0.045 * Math.sin(lat) * Math.sin(lat);
-                // Equatorial ridge: sharp triangular peak along the equator (|lat| < 0.11 rad ~ 6.3 deg)
+                const ux = v.x / r;
+                const uy = v.y / r;
+                const uz = v.z / r;
+                const lat = Math.asin(Math.max(-1, Math.min(1, uy)));
+                const lon = Math.atan2(uz, ux);
+
+                // Authentic oblate polar flattening (polar radius ~0.96 of equatorial)
+                const sinLat = Math.sin(lat);
+                const oblateness = 1.0 - 0.040 * sinLat * sinLat;
+
+                // Discontinuous rugged equatorial mountain chain concentrated across Cassini Regio (ux > -0.15)
+                // rather than an artificial uniform 360-degree flange
                 let ridge = 0;
-                if (Math.abs(lat) < 0.11) {
-                    const ridgeFactor = 1.0 - Math.abs(lat) / 0.11;
-                    ridge = Math.pow(ridgeFactor, 1.8) * 0.06;
+                const absLat = Math.abs(lat);
+                if (absLat < 0.088 && ux > -0.20) {
+                    const spanT = Math.max(0, Math.min(1, (ux + 0.20) / 0.46));
+                    const cassiniSpan = spanT * spanT * (3 - 2 * spanT);
+                    const peakMod = 0.62
+                        + 0.22 * Math.sin(lon * 5 + 0.4)
+                        + 0.14 * Math.cos(lon * 11 - 1.1)
+                        + 0.08 * Math.sin(lon * 17 + 2.3);
+                    const ridgeWidth = 0.068 + 0.018 * Math.max(0, peakMod);
+                    if (absLat < ridgeWidth) {
+                        const ridgeFactor = 1.0 - absLat / ridgeWidth;
+                        // Steep jagged crest reaching ~0.036-0.044*R at the tallest Voyager/Toledo summits
+                        ridge = Math.pow(ridgeFactor, 1.9) * 0.043 * cassiniSpan * Math.max(0.25, peakMod);
+                    }
                 }
-                const newR = r * oblateness * (1.0 + ridge);
+
+                // Subtle 3D concave relief for giant multi-hundred-km basins (Engelier & Turgis)
+                let basinDisp = 0;
+                for (let b = 0; b < basins.length; b++) {
+                    const basin = basins[b];
+                    const dot = Math.max(-1, Math.min(1, ux * basin.dx + uy * basin.dy + uz * basin.dz));
+                    const ang = Math.acos(dot);
+                    const rNorm = ang / basin.rad;
+                    if (rNorm < 1.32) {
+                        if (rNorm < 1.0) {
+                            const wallT = Math.pow(rNorm, 3.2);
+                            basinDisp += -basin.depth * (1.0 - wallT) + basin.rim * Math.exp(-Math.pow((rNorm - 1.0) / 0.12, 2));
+                            if (rNorm < 0.26) {
+                                basinDisp += Math.pow(1.0 - rNorm / 0.26, 1.6) * basin.peak;
+                            }
+                        } else {
+                            const outT = (rNorm - 1.0) / 0.32;
+                            basinDisp += basin.rim * Math.pow(1.0 - outT, 2.2);
+                        }
+                    }
+                }
+
+                const newR = r * oblateness * (1.0 + ridge + basinDisp);
                 v.setLength(newR);
                 pos.setXYZ(i, v.x, v.y, v.z);
+            }
+        }
+        geometry.computeVertexNormals();
+    }
+
+    private static applyMimasShape(geometry: THREE.BufferGeometry): void {
+        // Sculpt Mimas's colossal Herschel Crater (139 km diameter, ~10 km deep bowl, raised rim,
+        // and ~6 km asymmetric central mountain massif) directly into the sphere mesh at u = 0.42, lat = 0
+        // so real directional sunlight and bump shading carve its walls naturally.
+        const pos = geometry.attributes.position;
+        const v = new THREE.Vector3();
+        const hPhi = 0.42 * Math.PI * 2;
+        const hDir = new THREE.Vector3(-Math.cos(hPhi), 0, Math.sin(hPhi));
+        const hTx = Math.sin(hPhi);
+        const hTz = Math.cos(hPhi);
+        const hRadius = 0.345; // radians (~19.8 deg angular radius -> ~40 deg diameter)
+
+        for (let i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i);
+            const r = v.length();
+            if (r > 0) {
+                const ux = v.x / r;
+                const uy = v.y / r;
+                const uz = v.z / r;
+                const dot = Math.max(-1, Math.min(1, ux * hDir.x + uy * hDir.y + uz * hDir.z));
+                const ang = Math.acos(dot);
+
+                if (ang < hRadius * 1.36) {
+                    const localX = (ux - hDir.x) * hTx + (uz - hDir.z) * hTz;
+                    const localY = uy;
+                    const az = Math.atan2(localY, localX);
+                    // Organic polygonal/scalloped rim outline matching Cassini ISS imagery
+                    const rimWarp = 1.0
+                        + 0.036 * Math.sin(az * 2 + 0.9)
+                        + 0.028 * Math.cos(az * 3 - 0.5)
+                        + 0.022 * Math.sin(az * 5 + 1.4)
+                        + 0.014 * Math.cos(az * 7 - 0.8);
+                    const rNorm = ang / (hRadius * rimWarp);
+
+                    let disp = 0;
+                    if (rNorm < 1.0) {
+                        if (rNorm > 0.72) {
+                            // Crisp steep inner cliff wall with subtle slumped terrace step
+                            const wt = (rNorm - 0.72) / 0.28;
+                            const terrace = Math.sin(wt * Math.PI * 2.0) * 0.004;
+                            disp = -0.068 + Math.pow(wt, 1.55) * 0.094 + terrace;
+                        } else {
+                            // Broad gently dished floor (~10 km below rim crest)
+                            const ft = rNorm / 0.72;
+                            disp = -0.074 + ft * ft * 0.006;
+                        }
+                        // Prominent asymmetric craggy multi-lobe central mountain massif (~6 km tall)
+                        if (rNorm < 0.34) {
+                            const lx = localX / hRadius;
+                            const ly = localY / hRadius;
+                            const d1 = Math.hypot((lx - 0.018) * 1.12, (ly - 0.012) * 0.92);
+                            const d2 = Math.hypot((lx + 0.072) * 1.02, (ly + 0.036) * 1.22);
+                            const d3 = Math.hypot((lx - 0.062) * 1.28, (ly + 0.054) * 1.08);
+                            const p1 = d1 < 0.25 ? Math.pow(1.0 - d1 / 0.25, 1.45) * 0.058 : 0;
+                            const p2 = d2 < 0.19 ? Math.pow(1.0 - d2 / 0.19, 1.55) * 0.035 : 0;
+                            const p3 = d3 < 0.17 ? Math.pow(1.0 - d3 / 0.17, 1.60) * 0.028 : 0;
+                            disp += Math.max(p1, Math.max(p2, p3) + p1 * 0.35);
+                        }
+                    } else if (rNorm < 1.34) {
+                        // Crisp raised rim crest tapering cleanly into the surrounding cratered plains
+                        const outT = (rNorm - 1.0) / 0.34;
+                        disp = 0.026 * Math.pow(1.0 - outT, 2.15);
+                    }
+
+                    v.setLength(r * (1.0 + disp));
+                    pos.setXYZ(i, v.x, v.y, v.z);
+                }
             }
         }
         geometry.computeVertexNormals();
@@ -319,6 +447,8 @@ export class CelestialBody {
 
         if (this.data.name === 'Iapetus') {
             CelestialBody.applyIapetusShape(geometry);
+        } else if (this.data.name === 'Mimas') {
+            CelestialBody.applyMimasShape(geometry);
         }
 
         // Material
@@ -404,7 +534,7 @@ export class CelestialBody {
                         `#include <project_vertex>
                         vEarthUv = uv;
                         vEarthWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
-                        vEarthWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );`
+                        vEarthWorldNormal = normalize( inverseTransformDirection( transformedNormal, viewMatrix ) );`
                     );
 
                 shader.fragmentShader = shader.fragmentShader
@@ -503,7 +633,7 @@ export class CelestialBody {
                             '#include <project_vertex>',
                             `#include <project_vertex>
                             vMoonWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
-                            vMoonWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );
+                            vMoonWorldNormal = normalize( inverseTransformDirection( transformedNormal, viewMatrix ) );
                             // Moon is tidally locked so local +X always faces Earth (Earthshine source)
                             vMoonEarthDirView = normalize( normalMatrix * vec3( 1.0, 0.0, 0.0 ) );`
                         );
@@ -520,7 +650,9 @@ export class CelestialBody {
                             '#include <opaque_fragment>',
                             `vec3 moonSunDir = length( vMoonWorldPos ) > 0.0001 ? normalize( -vMoonWorldPos ) : vec3( 1.0, 0.0, 0.0 );
                             float moonSunDot = dot( normalize( vMoonWorldNormal ), moonSunDir );
-                            float moonNightMask = 1.0 - smoothstep( -0.05, 0.16, moonSunDot );
+                            float moonDirectLitRatio = max3( reflectedLight.directDiffuse ) / max( max3( diffuseColor.rgb ), 0.005 );
+                            float effectiveMoonSunLit = min( max( moonSunDot, 0.0 ), moonDirectLitRatio );
+                            float moonNightMask = 1.0 - smoothstep( 0.0, 0.18, effectiveMoonSunLit );
 
                             // Cool blue-silver Earthshine (ashen glow) + oblique starlight relief fill using bump-mapped normal
                             // so lunar maria, craters, and far-side basins remain legible in 3D on the unlit hemisphere
@@ -563,12 +695,16 @@ export class CelestialBody {
             // Non-boot moons & outer dwarf planets use a lightweight placeholder during SceneManager
             // construction and swap in their full resolution maps asynchronously after boot.
             const isGasOrCloud = ['Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Venus', 'Titan'].includes(this.data.name);
-            const metalness = ['Jupiter', 'Saturn', 'Uranus', 'Neptune'].includes(this.data.name) ? 0.0 : 0.05;
-            const roughness = isGasOrCloud ? 0.95 : 0.82;
+            const isCrateredIceMoon = this.data.name === 'Mimas' || this.data.name === 'Iapetus';
+            const metalness = ['Jupiter', 'Saturn', 'Uranus', 'Neptune'].includes(this.data.name)
+                ? 0.0
+                : (isCrateredIceMoon ? 0.02 : 0.05);
+            const roughness = isGasOrCloud ? 0.95 : (this.data.name === 'Iapetus' ? 0.93 : (this.data.name === 'Mimas' ? 0.92 : 0.82));
+            const bumpScale = this.data.name === 'Mimas' ? 6.5 : (this.data.name === 'Iapetus' ? 6.0 : 0.025);
             const buildMaterial = (texture: THREE.Texture, bumpMap: THREE.Texture | null) => {
                 const bodyMat = new THREE.MeshStandardMaterial({
                     map: texture,
-                    ...(bumpMap ? { bumpMap, bumpScale: 0.025 } : {}),
+                    ...(bumpMap ? { bumpMap, bumpScale } : {}),
                     roughness,
                     metalness,
                     color: 0xffffff
@@ -586,7 +722,7 @@ export class CelestialBody {
                             '#include <project_vertex>',
                             `#include <project_vertex>
                             vBodyWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
-                            vBodyWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );`
+                            vBodyWorldNormal = normalize( inverseTransformDirection( transformedNormal, viewMatrix ) );`
                         );
 
                     shader.fragmentShader = shader.fragmentShader
@@ -600,7 +736,11 @@ export class CelestialBody {
                             '#include <opaque_fragment>',
                             `vec3 bodySunDir = length( vBodyWorldPos ) > 0.0001 ? normalize( -vBodyWorldPos ) : vec3( 1.0, 0.0, 0.0 );
                             float bodySunDot = dot( normalize( vBodyWorldNormal ), bodySunDir );
-                            float bodyNightMask = 1.0 - smoothstep( -0.05, 0.16, bodySunDot );
+                            // Incorporate real-time PointLight eclipse shadow attenuation from reflectedLight.directDiffuse
+                            // so eclipsed moons on the dark side of a host planet (e.g. Io behind Jupiter) stay legible too
+                            float directLitRatio = max3( reflectedLight.directDiffuse ) / max( max3( diffuseColor.rgb ), 0.005 );
+                            float effectiveBodySunLit = min( max( bodySunDot, 0.0 ), directLitRatio );
+                            float bodyNightMask = 1.0 - smoothstep( 0.0, 0.18, effectiveBodySunLit );
 
                             // Subtle cosmic starlight & backlit rim relief on the unlit hemisphere so planets,
                             // dwarf planets, and moons remain clearly readable in 3D when viewed toward the Sun
@@ -676,7 +816,7 @@ export class CelestialBody {
                             '#include <project_vertex>',
                             `#include <project_vertex>
                             vCloudWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
-                            vCloudWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );`
+                            vCloudWorldNormal = normalize( inverseTransformDirection( transformedNormal, viewMatrix ) );`
                         );
                     shader.fragmentShader = shader.fragmentShader
                         .replace(
@@ -1737,8 +1877,8 @@ export class CelestialBody {
     private getOrCreateHighGeometry(): THREE.BufferGeometry {
         if (!this.highGeometry) {
             let segments = 48;
-            if (this.data.name === 'Iapetus') {
-                segments = 64;
+            if (this.data.name === 'Mimas' || this.data.name === 'Iapetus') {
+                segments = 96;
             } else if (this.isMoon) {
                 segments = this.data.radius < 0.5 ? 24 : 32;
             } else if (this.data.radius > 3 || this.data.name === 'Earth') {
@@ -1747,6 +1887,8 @@ export class CelestialBody {
             this.highGeometry = new THREE.SphereGeometry(this.data.radius, segments, segments);
             if (this.data.name === 'Iapetus') {
                 CelestialBody.applyIapetusShape(this.highGeometry);
+            } else if (this.data.name === 'Mimas') {
+                CelestialBody.applyMimasShape(this.highGeometry);
             }
         }
         return this.highGeometry;

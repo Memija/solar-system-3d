@@ -190,8 +190,9 @@ describe('CelestialBody', () => {
         const pos = geom.attributes.position;
         expect(pos).toBeDefined();
 
-        // Check that equatorial vertices have been displaced outward by the ridge
-        let foundEquatorialRidge = false;
+        // Check that equatorial vertices on Cassini Regio (ux > 0) rise into a rugged ridge while trailing hemisphere stays smooth
+        let maxLeadingEquatorRatio = 0;
+        let maxTrailingEquatorRatio = 0;
         let foundPolarFlattening = false;
         const v = new THREE.Vector3();
 
@@ -199,10 +200,11 @@ describe('CelestialBody', () => {
             v.fromBufferAttribute(pos, i);
             const r = v.length();
             const lat = Math.asin(v.y / r);
+            const ux = v.x / r;
 
-            // Exact equator vertex should be displaced above base radius (0.25)
-            if (Math.abs(lat) < 0.02 && r > 0.25 * 1.04) {
-                foundEquatorialRidge = true;
+            if (Math.abs(lat) < 0.02) {
+                if (ux > 0.3) maxLeadingEquatorRatio = Math.max(maxLeadingEquatorRatio, r / 0.25);
+                if (ux < -0.5) maxTrailingEquatorRatio = Math.max(maxTrailingEquatorRatio, r / 0.25);
             }
             // Pole vertex should be flattened below base radius (0.25)
             if (Math.abs(lat) > 1.4 && r < 0.25 * 0.98) {
@@ -210,7 +212,8 @@ describe('CelestialBody', () => {
             }
         }
 
-        expect(foundEquatorialRidge).toBe(true);
+        expect(maxLeadingEquatorRatio).toBeGreaterThan(1.025);
+        expect(maxTrailingEquatorRatio).toBeLessThan(1.01);
         expect(foundPolarFlattening).toBe(true);
     });
 
@@ -416,13 +419,14 @@ describe('CelestialBody', () => {
         moonMat.onBeforeCompile(mockMoonShader, {} as any);
 
         expect(mockMoonShader.vertexShader).toContain('vMoonEarthDirView');
+        expect(mockMoonShader.fragmentShader).toContain('moonDirectLitRatio');
         expect(mockMoonShader.fragmentShader).toContain('earthshineColor');
         expect(mockMoonShader.fragmentShader).toContain('starlightFill');
         expect(mockMoonShader.fragmentShader).toContain('lunarDarkSideFill');
     });
 
-    it('keeps all other planets, moons, and planetary rings legible when observed from their dark side toward the Sun', () => {
-        for (const name of ['Mercury', 'Mars', 'Jupiter', 'Saturn', 'Neptune', 'Pluto']) {
+    it('keeps all other planets, moons, and planetary rings legible when observed from their dark side toward the Sun or during eclipses', () => {
+        for (const name of ['Mercury', 'Mars', 'Jupiter', 'Saturn', 'Neptune', 'Pluto', 'Haumea']) {
             const raw = SolarSystemData.find(b => b.name === name)!;
             const body = new CelestialBody({ ...raw, moons: [] }, parentGroup);
             const mat = body.mesh?.material as THREE.MeshStandardMaterial;
@@ -436,6 +440,13 @@ describe('CelestialBody', () => {
             };
             mat.onBeforeCompile(mockShader, {} as any);
             expect(mockShader.vertexShader).toContain('vBodyWorldNormal');
+            // Must use inverse-transpose normalMatrix (via transformedNormal + inverseTransformDirection)
+            // rather than mat3(modelMatrix) so non-uniformly scaled ellipsoids like Haumea do not get a dark terminator stripe
+            expect(mockShader.vertexShader).toContain('inverseTransformDirection( transformedNormal, viewMatrix )');
+            expect(mockShader.vertexShader).not.toContain('mat3( modelMatrix ) * objectNormal');
+            // Must factor reflectedLight.directDiffuse shadow attenuation so eclipsed moons (e.g. Io behind Jupiter) stay visible
+            expect(mockShader.fragmentShader).toContain('directLitRatio');
+            expect(mockShader.fragmentShader).toContain('effectiveBodySunLit');
             expect(mockShader.fragmentShader).toContain('bodyStarlight');
             expect(mockShader.fragmentShader).toContain('darkSideFill');
 
@@ -445,5 +456,41 @@ describe('CelestialBody', () => {
                 expect(ringMat.emissiveIntensity).toBeGreaterThan(0.05);
             }
         }
+    });
+
+    it('sculpts Herschel Crater 3D basin, raised rim, and central mountain peak onto Mimas geometry', () => {
+        const saturnData = SolarSystemData.find(b => b.name === 'Saturn')!;
+        const mimasData = saturnData.moons!.find(m => m.name === 'Mimas')!;
+        const mimas = new CelestialBody(mimasData, parentGroup, true);
+
+        // Trigger high-LOD geometry generation (96x96 for Mimas)
+        mimas.updateLOD(new THREE.Vector3(0, 0, 0), true);
+        const pos = mimas.mesh!.geometry.attributes.position;
+        expect(pos.count).toBeGreaterThanOrEqual(96 * 96);
+        const hPhi = 0.42 * Math.PI * 2;
+        const hDir = new THREE.Vector3(-Math.cos(hPhi), 0, Math.sin(hPhi));
+        const v = new THREE.Vector3();
+
+        let minFloorRatio = Infinity;
+        let maxRimRatio = 0;
+        let centerPeakRatio = 0;
+
+        for (let i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i);
+            const rRatio = v.length() / mimasData.radius;
+            const ang = Math.acos(Math.max(-1, Math.min(1, v.clone().normalize().dot(hDir))));
+            if (ang < 0.06) {
+                centerPeakRatio = Math.max(centerPeakRatio, rRatio);
+            } else if (ang > 0.14 && ang < 0.23) {
+                minFloorRatio = Math.min(minFloorRatio, rRatio);
+            } else if (ang > 0.31 && ang < 0.39) {
+                maxRimRatio = Math.max(maxRimRatio, rRatio);
+            }
+        }
+
+        // Concave crater floor depressed below unit sphere, raised rim above unit sphere, central peak rising above floor
+        expect(minFloorRatio).toBeLessThan(0.95);
+        expect(maxRimRatio).toBeGreaterThan(1.018);
+        expect(centerPeakRatio).toBeGreaterThan(minFloorRatio + 0.03);
     });
 });

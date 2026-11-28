@@ -44,6 +44,8 @@ export class TextureGenerator {
             texture.dispose();
         });
         this.cache.clear();
+        this.mimasFieldCache = null;
+        this.iapetusFieldCache = null;
     }
 
     static hasCachedTexture(name: string): boolean {
@@ -176,7 +178,7 @@ export class TextureGenerator {
     ]);
 
     private static readonly PREBAKED_BUMP_WORLDS = new Set([
-        'Mercury', 'Mars'
+        'Mercury', 'Mars', 'Mimas', 'Iapetus'
     ]);
 
     private static isSmallViewport(): boolean {
@@ -880,6 +882,31 @@ export class TextureGenerator {
         const key = `${name}_Bump`;
         if (this.cache.has(key)) {
             return this.cache.get(key)!;
+        }
+
+        if (name === 'Mimas' || name === 'Iapetus') {
+            const isMobile = this.isSmallViewport();
+            const width = isMobile ? 1024 : 2048;
+            const height = isMobile ? 512 : 1024;
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return null;
+            if (name === 'Mimas') {
+                this.drawMimasBump(ctx, width, height);
+            } else {
+                this.drawIapetusBump(ctx, width, height);
+            }
+            const bumpTex = new THREE.CanvasTexture(canvas);
+            bumpTex.wrapS = THREE.RepeatWrapping;
+            bumpTex.wrapT = THREE.ClampToEdgeWrapping;
+            bumpTex.anisotropy = TextureGenerator.maxAnisotropy;
+            bumpTex.minFilter = THREE.LinearMipmapLinearFilter;
+            bumpTex.generateMipmaps = true;
+            bumpTex.needsUpdate = true;
+            this.cache.set(key, bumpTex);
+            return bumpTex;
         }
 
         const baseTexture = this.getPlanetTexture(name);
@@ -2117,6 +2144,311 @@ export class TextureGenerator {
         ctx.putImageData(imgData, 0, 0);
     }
 
+    private static computeIapetusFields(w: number, h: number): {
+        bumpField: Float32Array;
+        craterFloorMask: Float32Array;
+        ridgeMask: Float32Array;
+        fineNoise: Float32Array;
+        baseNoise: Float32Array;
+    } {
+        // Synthesizes Iapetus's true spherical topography & Cassini-style geology:
+        // - Saturated multi-scale impact cratering + giant ancient scalloped basins (Engelier, Turgis, Gerin, Falsaron, Roland)
+        // - Rugged discontinuous equatorial mountain ridge (Toledo Montes / Voyager Mountains) across Cassini Regio
+        // - Crater-floor & slope fields used to drive physically realistic thermal-segregation frost/tholin contrast
+        const total = w * h;
+        const baseNoise = this.createNoise(w, h, 6, 0.56, 81817);
+        const fineNoise = this.createNoise(w, h, 4, 0.62, 82997);
+        const bumpField = new Float32Array(total);
+        const craterFloorMask = new Float32Array(total);
+        const ridgeMask = new Float32Array(total);
+
+        const cosLatLut = new Float32Array(h);
+        const sinLatLut = new Float32Array(h);
+        const latLut = new Float32Array(h);
+        for (let y = 0; y < h; y++) {
+            const lat = (0.5 - (y + 0.5) / h) * Math.PI;
+            latLut[y] = lat;
+            cosLatLut[y] = Math.cos(lat);
+            sinLatLut[y] = Math.sin(lat);
+        }
+        const cosPhiLut = new Float32Array(w);
+        const sinPhiLut = new Float32Array(w);
+        for (let x = 0; x < w; x++) {
+            const phi = ((x + 0.5) / w) * Math.PI * 2;
+            cosPhiLut[x] = Math.cos(phi);
+            sinPhiLut[x] = Math.sin(phi);
+        }
+
+        // Fast seamless 3D value noise & ridged fBM on unit sphere coordinates
+        const hash3 = (ix: number, iy: number, iz: number): number => {
+            let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(iz, 2147483647);
+            n = (n ^ (n >>> 13)) >>> 0;
+            n = Math.imul(n, 1274126177) >>> 0;
+            return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+        };
+        const noise3D = (x: number, y: number, z: number): number => {
+            const ix = Math.floor(x);
+            const iy = Math.floor(y);
+            const iz = Math.floor(z);
+            const fx = x - ix;
+            const fy = y - iy;
+            const fz = z - iz;
+            const ux = fx * fx * (3 - 2 * fx);
+            const uy = fy * fy * (3 - 2 * fy);
+            const uz = fz * fz * (3 - 2 * fz);
+            const n000 = hash3(ix, iy, iz);
+            const n100 = hash3(ix + 1, iy, iz);
+            const n010 = hash3(ix, iy + 1, iz);
+            const n110 = hash3(ix + 1, iy + 1, iz);
+            const n001 = hash3(ix, iy, iz + 1);
+            const n101 = hash3(ix + 1, iy, iz + 1);
+            const n011 = hash3(ix, iy + 1, iz + 1);
+            const n111 = hash3(ix + 1, iy + 1, iz + 1);
+            const nx00 = n000 + (n100 - n000) * ux;
+            const nx10 = n010 + (n110 - n010) * ux;
+            const nx01 = n001 + (n101 - n001) * ux;
+            const nx11 = n011 + (n111 - n011) * ux;
+            const nxy0 = nx00 + (nx10 - nx00) * uy;
+            const nxy1 = nx01 + (nx11 - nx01) * uy;
+            return nxy0 + (nxy1 - nxy0) * uz;
+        };
+        const ridged3D = (x: number, y: number, z: number, octaves: number): number => {
+            let val = 0;
+            let amp = 0.55;
+            let freq = 1;
+            let norm = 0;
+            for (let o = 0; o < octaves; o++) {
+                const n = 1.0 - Math.abs(noise3D(x * freq, y * freq, z * freq) * 2.0 - 1.0);
+                val += n * n * amp;
+                norm += amp;
+                freq *= 2.13;
+                amp *= 0.48;
+            }
+            return val / norm;
+        };
+
+        // Base multi-scale icy/dusty regolith roughness
+        for (let i = 0; i < total; i++) {
+            bumpField[i] = (baseNoise[i] - 0.5) * 0.14 + (fineNoise[i] - 0.5) * 0.09;
+        }
+
+        let seed = 16711025; // Cassini discovered Iapetus on Oct 25, 1671
+        const rand = () => {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            return seed / 4294967296;
+        };
+        const randLat = () => Math.asin(Math.max(-0.996, Math.min(0.996, rand() * 2 - 1)));
+
+        const stampCrater = (
+            centerU: number,
+            centerLat: number,
+            angRadius: number,
+            depth: number,
+            hasPeak: boolean,
+            sharpness: number,
+            isGiantBasin: boolean = false
+        ) => {
+            const cPhi = centerU * Math.PI * 2;
+            const cCosLat = Math.cos(centerLat);
+            const cx = -Math.cos(cPhi) * cCosLat;
+            const cy = Math.sin(centerLat);
+            const cz = Math.sin(cPhi) * cCosLat;
+
+            const tx = Math.sin(cPhi);
+            const tz = Math.cos(cPhi);
+            const bx = Math.cos(cPhi) * cy;
+            const by = cCosLat;
+            const bz = -Math.sin(cPhi) * cy;
+
+            const p2 = rand() * 6.283;
+            const p3 = rand() * 6.283;
+            const p5 = rand() * 6.283;
+            const a2 = (rand() - 0.5) * 0.055;
+            const a3 = (rand() - 0.5) * 0.048;
+            const a5 = (rand() - 0.5) * 0.032;
+
+            const outerReach = angRadius * (isGiantBasin ? 1.44 : 1.42);
+            const minLat = Math.max(-Math.PI * 0.5, centerLat - outerReach);
+            const maxLat = Math.min(Math.PI * 0.5, centerLat + outerReach);
+            const minY = Math.max(0, Math.floor((0.5 - maxLat / Math.PI) * h));
+            const maxY = Math.min(h - 1, Math.ceil((0.5 - minLat / Math.PI) * h));
+
+            const lonHalfSpan = cCosLat > 0.12
+                ? Math.min(Math.PI, outerReach / Math.max(0.14, Math.cos(Math.min(Math.PI * 0.48, Math.abs(centerLat) + outerReach))))
+                : Math.PI;
+            const spanX = Math.ceil((lonHalfSpan / (Math.PI * 2)) * w);
+            const centerPx = Math.round(centerU * w);
+            const cosOuter = Math.cos(outerReach);
+            const useScallop = angRadius > 0.014;
+
+            for (let y = minY; y <= maxY; y++) {
+                const cLat = cosLatLut[y];
+                const sLat = sinLatLut[y];
+                const rowBase = y * w;
+                const fullRow = spanX * 2 >= w;
+                const dxStart = fullRow ? 0 : -spanX;
+                const dxEnd = fullRow ? w - 1 : spanX;
+
+                for (let dx = dxStart; dx <= dxEnd; dx++) {
+                    const x = fullRow ? dx : ((centerPx + dx) % w + w) % w;
+                    const px = -cosPhiLut[x] * cLat;
+                    const py = sLat;
+                    const pz = sinPhiLut[x] * cLat;
+
+                    const dot = cx * px + cy * py + cz * pz;
+                    if (dot < cosOuter) continue;
+
+                    const ang = Math.acos(Math.max(-1, Math.min(1, dot)));
+                    let rNorm: number;
+                    if (useScallop) {
+                        const localX = (px - cx) * tx + (pz - cz) * tz;
+                        const localY = (px - cx) * bx + (py - cy) * by + (pz - cz) * bz;
+                        const az = Math.atan2(localY, localX);
+                        const scallop = 1.0 + a2 * Math.sin(az * 2 + p2) + a3 * Math.cos(az * 3 + p3) + a5 * Math.sin(az * 5 + p5);
+                        rNorm = ang / (angRadius * scallop);
+                    } else {
+                        rNorm = ang / angRadius;
+                    }
+                    if (rNorm >= (isGiantBasin ? 1.40 : 1.38)) continue;
+
+                    const idx = rowBase + x;
+                    let dh = 0;
+                    let preserve = 0.88;
+
+                    if (rNorm < 1.0) {
+                        const wallT = Math.pow(rNorm, sharpness);
+                        const rimLip = Math.exp(-Math.pow((rNorm - 1.0) / 0.085, 2));
+                        dh = -depth * (1.0 - wallT) + depth * 0.35 * rimLip;
+
+                        if (isGiantBasin) {
+                            // Terraced slumped cliff walls & rough craggy floor for Engelier / Turgis / Gerin
+                            const nCrag = ridged3D(px * 32 + 2.4, py * 32 - 3.1, pz * 32 + 4.7, 3);
+                            if (rNorm > 0.76) {
+                                const wt = (rNorm - 0.76) / 0.24;
+                                dh += Math.sin(wt * Math.PI * 3.0) * depth * 0.11 * Math.sin(wt * Math.PI);
+                            } else {
+                                dh += (nCrag - 0.45) * depth * 0.24;
+                            }
+                        }
+
+                        if (hasPeak && rNorm < 0.30) {
+                            const peakR = rNorm / 0.30;
+                            const peakH = Math.pow(1.0 - peakR, 1.55) * depth * (isGiantBasin ? 0.68 : 0.56);
+                            dh += peakH;
+                        }
+                        preserve = rNorm < 0.84 ? (isGiantBasin ? 0.18 : 0.28) : (0.28 + ((rNorm - 0.84) / 0.16) * 0.54);
+
+                        // Track concave crater floor interior for thermal dark-dust trapping along the boundary
+                        const floorWeight = (1.0 - wallT) * Math.min(1.0, depth * 2.8);
+                        if (floorWeight > craterFloorMask[idx]) {
+                            craterFloorMask[idx] = floorWeight;
+                        }
+                    } else {
+                        const outT = (rNorm - 1.0) / (isGiantBasin ? 0.40 : 0.38);
+                        const rimFall = Math.pow(Math.max(0, 1.0 - outT), 2.45);
+                        dh = depth * 0.35 * rimFall;
+                        preserve = 0.72 + Math.min(1, outT) * 0.28;
+                    }
+
+                    bumpField[idx] = bumpField[idx] * preserve + dh;
+                }
+            }
+        };
+
+        // 1. Ancient saturated background craters across Iapetus
+        for (let i = 0; i < 20; i++) {
+            stampCrater(rand(), randLat(), 0.085 + rand() * 0.065, 0.28 + rand() * 0.12, rand() > 0.4, 2.9, false);
+        }
+        for (let i = 0; i < 105; i++) {
+            stampCrater(rand(), randLat(), 0.038 + rand() * 0.044, 0.26 + rand() * 0.12, rand() > 0.72, 3.3, false);
+        }
+        for (let i = 0; i < 320; i++) {
+            stampCrater(rand(), randLat(), 0.018 + rand() * 0.022, 0.23 + rand() * 0.10, false, 3.5, false);
+        }
+
+        // 2. Iconic Named Giant Impact Basins of Iapetus (matched to CelestialBody.applyIapetusShape)
+        // Engelier Basin (~504 km in southern bright Saragossa Terra — dominant feature of bright hemisphere!)
+        stampCrater(0.80, -0.58, 0.30, 0.48, true, 3.5, true);
+        // Gerin Basin (~445 km overlapping south-southwest of Engelier)
+        stampCrater(0.71, -0.82, 0.22, 0.38, true, 3.3, true);
+        // Turgis Basin (~580 km inside northern Cassini Regio)
+        stampCrater(0.52, 0.34, 0.32, 0.46, true, 3.4, true);
+        // Falsaron Basin (~424 km near northern transition)
+        stampCrater(0.37, 0.56, 0.21, 0.38, true, 3.3, true);
+        // Roland Basin (~144 km in northern bright Roncevaux Terra)
+        stampCrater(0.89, 0.88, 0.13, 0.34, true, 3.5, false);
+        // Abisme & Malun Basins near the equatorial transition
+        stampCrater(0.24, 0.09, 0.14, 0.33, true, 3.4, false);
+        stampCrater(0.64, -0.22, 0.16, 0.34, true, 3.4, false);
+
+        // 3. Rugged Discontinuous Equatorial Mountain Ridge (Toledo Montes / Voyager Mountains)
+        // Concentrated across dark leading hemisphere Cassini Regio (px > -0.20), breaking into craggy massifs
+        const ridgeBandMinY = Math.max(0, Math.floor((0.5 - 0.11 / Math.PI) * h));
+        const ridgeBandMaxY = Math.min(h - 1, Math.ceil((0.5 + 0.11 / Math.PI) * h));
+        for (let y = ridgeBandMinY; y <= ridgeBandMaxY; y++) {
+            const lat = latLut[y];
+            const absLat = Math.abs(lat);
+            const cLat = cosLatLut[y];
+            const sLat = sinLatLut[y];
+            const rowBase = y * w;
+            for (let x = 0; x < w; x++) {
+                const px = -cosPhiLut[x] * cLat;
+                if (px <= -0.20) continue;
+                const pz = sinPhiLut[x] * cLat;
+                const lon = Math.atan2(pz, px);
+
+                const spanT = Math.max(0, Math.min(1, (px + 0.20) / 0.46));
+                const cassiniSpan = spanT * spanT * (3 - 2 * spanT);
+                const peakMod = 0.62
+                    + 0.22 * Math.sin(lon * 5 + 0.4)
+                    + 0.14 * Math.cos(lon * 11 - 1.1)
+                    + 0.08 * Math.sin(lon * 17 + 2.3);
+                const ridgeWidth = 0.068 + 0.018 * Math.max(0, peakMod);
+                if (absLat >= ridgeWidth) continue;
+
+                const idx = rowBase + x;
+                const ridgeFactor = 1.0 - absLat / ridgeWidth;
+                const crag = ridged3D(px * 26 + 3.1, sLat * 34 - 1.2, pz * 26 + 5.7, 3);
+                const subRidge = ridged3D(px * 64 - 4.3, sLat * 70 + 2.1, pz * 64 - 2.9, 2);
+                const hRidge = Math.pow(ridgeFactor, 1.75) * cassiniSpan * Math.max(0.25, peakMod) * (0.28 + 0.34 * crag + 0.14 * subRidge);
+                bumpField[idx] += hRidge;
+                ridgeMask[idx] = Math.min(1, ridgeFactor * cassiniSpan * (0.55 + 0.65 * crag));
+            }
+        }
+
+        // 4. Younger crisp craters stamped over ALL terrain (including Engelier/Turgis floors & equatorial ridge!)
+        for (let i = 0; i < 85; i++) {
+            stampCrater(rand(), randLat(), 0.014 + rand() * 0.024, 0.24 + rand() * 0.11, false, 3.6, false);
+        }
+        for (let i = 0; i < 520; i++) {
+            stampCrater(rand(), randLat(), 0.007 + rand() * 0.012, 0.19 + rand() * 0.09, false, 3.6, false);
+        }
+        for (let i = 0; i < 1850; i++) {
+            stampCrater(rand(), randLat(), 0.0033 + rand() * 0.0056, 0.15 + rand() * 0.08, false, 3.5, false);
+        }
+
+        return { bumpField, craterFloorMask, ridgeMask, fineNoise, baseNoise };
+    }
+
+    private static iapetusFieldCache: {
+        w: number;
+        h: number;
+        fields: {
+            bumpField: Float32Array;
+            craterFloorMask: Float32Array;
+            ridgeMask: Float32Array;
+            fineNoise: Float32Array;
+            baseNoise: Float32Array;
+        };
+    } | null = null;
+
+    private static getIapetusFields(w: number, h: number) {
+        if (!this.iapetusFieldCache || this.iapetusFieldCache.w !== w || this.iapetusFieldCache.h !== h) {
+            this.iapetusFieldCache = { w, h, fields: this.computeIapetusFields(w, h) };
+        }
+        return this.iapetusFieldCache.fields;
+    }
+
     private static drawIapetus(ctx: CanvasRenderingContext2D, w: number, h: number) {
         const imgData = this.safeCreateImageData(ctx, w, h);
         if (!imgData) return;
@@ -2124,86 +2456,148 @@ export class TextureGenerator {
         const total = w * h;
         const u32 = this.getUint32View(data, total);
 
-        const noiseFine = this.createNoise(w, h, 6, 0.55, 81817);
-        const noiseBroad = this.createNoise(w, h, 4, 0.5, 82997);
+        const { bumpField, craterFloorMask, ridgeMask, fineNoise, baseNoise } = this.getIapetusFields(w, h);
 
-        // Precompute longitude cosine table once per width
-        const cosLonLut = new Float32Array(w);
-        const twoPiOverW = (Math.PI * 2) / w;
+        // Seamless 3D organic noise for Cassini Regio's ovoid boundary & thermal-segregation mottling
+        const hash3 = (ix: number, iy: number, iz: number): number => {
+            let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(iz, 2147483647);
+            n = (n ^ (n >>> 13)) >>> 0;
+            n = Math.imul(n, 1274126177) >>> 0;
+            return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+        };
+        const noise3D = (x: number, y: number, z: number): number => {
+            const ix = Math.floor(x);
+            const iy = Math.floor(y);
+            const iz = Math.floor(z);
+            const fx = x - ix;
+            const fy = y - iy;
+            const fz = z - iz;
+            const ux = fx * fx * (3 - 2 * fx);
+            const uy = fy * fy * (3 - 2 * fy);
+            const uz = fz * fz * (3 - 2 * fz);
+            const n000 = hash3(ix, iy, iz);
+            const n100 = hash3(ix + 1, iy, iz);
+            const n010 = hash3(ix, iy + 1, iz);
+            const n110 = hash3(ix + 1, iy + 1, iz);
+            const n001 = hash3(ix, iy, iz + 1);
+            const n101 = hash3(ix + 1, iy, iz + 1);
+            const n011 = hash3(ix, iy + 1, iz + 1);
+            const n111 = hash3(ix + 1, iy + 1, iz + 1);
+            const nx00 = n000 + (n100 - n000) * ux;
+            const nx10 = n010 + (n110 - n010) * ux;
+            const nx01 = n001 + (n101 - n001) * ux;
+            const nx11 = n011 + (n111 - n011) * ux;
+            const nxy0 = nx00 + (nx10 - nx00) * uy;
+            const nxy1 = nx01 + (nx11 - nx01) * uy;
+            return nxy0 + (nxy1 - nxy0) * uz;
+        };
+        const fbm3D = (x: number, y: number, z: number, octaves: number): number => {
+            let val = 0;
+            let amp = 0.5;
+            let freq = 1;
+            let norm = 0;
+            for (let o = 0; o < octaves; o++) {
+                val += noise3D(x * freq, y * freq, z * freq) * amp;
+                norm += amp;
+                freq *= 2.09;
+                amp *= 0.5;
+            }
+            return val / norm;
+        };
+
+        const cosLatLut = new Float32Array(h);
+        const sinLatLut = new Float32Array(h);
+        for (let y = 0; y < h; y++) {
+            const lat = (0.5 - (y + 0.5) / h) * Math.PI;
+            cosLatLut[y] = Math.cos(lat);
+            sinLatLut[y] = Math.sin(lat);
+        }
+        const cosPhiLut = new Float32Array(w);
+        const sinPhiLut = new Float32Array(w);
         for (let x = 0; x < w; x++) {
-            cosLonLut[x] = Math.cos(x * twoPiOverW - Math.PI);
+            const phi = ((x + 0.5) / w) * Math.PI * 2;
+            cosPhiLut[x] = Math.cos(phi);
+            sinPhiLut[x] = Math.sin(phi);
         }
 
+        const smoothstep = (e0: number, e1: number, v: number) => {
+            const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
+            return t * t * (3 - 2 * t);
+        };
+
         for (let y = 0; y < h; y++) {
-            const lat = (0.5 - y / h) * Math.PI; // -PI/2 (south) to PI/2 (north)
-            const cosLat = Math.cos(lat);
-            const absNy = Math.abs(Math.sin(lat));
-            const latFalloff = Math.max(0, 1.0 - Math.pow(absNy / 0.68, 2.2));
-            const cosLatFalloff = cosLat * latFalloff;
-            const polarBoost = absNy > 0.62 ? (absNy - 0.62) * 65 : 0;
+            const cLat = cosLatLut[y];
+            const sLat = sinLatLut[y];
+            const absSy = Math.abs(sLat);
+            // Smooth polar penalty ensures BOTH poles stay 100% pure bright icy water frost (zero cow-camo poles!)
+            const polarPenalty = Math.pow(absSy / 0.72, 2.45);
+            const rowBase = y * w;
+            const yUp = Math.max(0, y - 1) * w;
+            const yDn = Math.min(h - 1, y + 1) * w;
+            // Sign of hemisphere for pole-facing vs equator-facing thermal slope segregation
+            const hemiSign = sLat >= 0 ? 1 : -1;
 
-            const absLat = Math.abs(lat);
-            const hasRidge = absLat < 0.035;
-            let ridgeR = 0, ridgeG = 0, ridgeB = 0;
-            if (hasRidge) {
-                const ridgeProximity = 1.0 - absLat / 0.035;
-                const ridgeHighlight = ridgeProximity * ridgeProximity * 45;
-                ridgeR = (ridgeHighlight * 1.2) | 0;
-                ridgeG = ridgeR;
-                ridgeB = (ridgeHighlight * 1.3) | 0;
-            }
-
-            const rowOffset = y * w;
             for (let x = 0; x < w; x++) {
-                const idx = rowOffset + x;
-                const nf = noiseFine[idx];
-                const nb = noiseBroad[idx];
+                const idx = rowBase + x;
+                const px = -cosPhiLut[x] * cLat;
+                const py = sLat;
+                const pz = sinPhiLut[x] * cLat;
 
-                // Cassini Regio is centered on leading hemisphere (nx > 0) and equatorial latitudes
-                const leadingDot = cosLatFalloff * cosLonLut[x];
+                const xL = x === 0 ? w - 1 : x - 1;
+                const xR = x === w - 1 ? 0 : x + 1;
+                const hC = bumpField[idx];
+                const hUp = bumpField[yUp + x];
+                const hDn = bumpField[yDn + x];
+                const hAvg = (bumpField[rowBase + xL] + bumpField[rowBase + xR] + hUp + hDn) * 0.25;
+                const curvature = Math.max(-14, Math.min(16, (hC - hAvg) * 52));
 
-                // Organic fractal transition edge between dark and bright hemispheres
-                const edgeNoise = (nb - 0.5) * 0.45 + (nf - 0.5) * 0.18;
-                const terrainValue = leadingDot + edgeNoise;
+                // Slope toward equator vs pole: in northern hemisphere (yUp is north/pole),
+                // hUp > hDn means terrain slopes DOWN toward equator (warm sun-facing -> traps dark dust!)
+                const slopeToEquator = (hUp - hDn) * hemiSign;
 
-                let r: number, g: number, b: number;
+                // Ovoid Cassini Regio signed field: strongly positive inside Cassini Regio,
+                // strongly negative on trailing bright hemisphere AND both polar caps
+                const macroWarp = (fbm3D(px * 2.5 + 1.3, py * 2.5 - 0.9, pz * 2.5 + 2.1, 3) - 0.5) * 0.34;
+                const midPatch = (fbm3D(px * 9.5 - 2.4, py * 9.5 + 3.1, pz * 9.5 - 1.7, 3) - 0.5) * 0.30;
+                const fineMottle = (fbm3D(px * 28 + 4.1, py * 28 - 2.7, pz * 28 + 1.9, 2) - 0.5) * 0.20;
 
-                if (terrainValue > 0.08) {
-                    // Deep Cassini Regio: coal-dark, organic-rich carbonaceous tholin terrain
-                    const baseDark = (26 + nf * 22) | 0;
-                    r = baseDark + 8;
-                    g = baseDark + 4;
-                    b = baseDark;
-                } else if (terrainValue < -0.08) {
-                    // Roncevaux Terra / Saragossa Terra & Polar Caps: bright, reflective water ice
-                    const baseIce = 210 + nf * 38 + polarBoost;
-                    r = Math.min(255, baseIce | 0);
-                    g = Math.min(255, (baseIce + 4) | 0);
-                    b = Math.min(255, (baseIce + 10) | 0);
-                } else {
-                    // High-contrast transition zone with thermal segregation
-                    const t = (terrainValue + 0.08) / 0.16;
-                    const smoothT = t * t * (3 - 2 * t);
-                    const frostMask = (nf * 0.7 + (1.0 - smoothT) * 0.6) > 0.55;
+                // Physically inspired thermal segregation (Spencer & Denk 2010):
+                // Warm crater floors & equator-facing scarps trap dark dust; cold pole-facing slopes & sharp rims keep white frost
+                const craterTrap = craterFloorMask[idx] * 0.36;
+                const thermalSlope = Math.max(-0.28, Math.min(0.28, slopeToEquator * 3.8));
+                const polarGuard = smoothstep(0.76, 0.52, absSy); // Suppresses dust near cold polar caps
 
-                    if (frostMask) {
-                        r = Math.min(255, (215 + nf * 35) | 0);
-                        g = Math.min(255, (218 + nf * 35) | 0);
-                        b = Math.min(255, (225 + nf * 30) | 0);
-                    } else {
-                        const darkBase = (32 + nf * 20) | 0;
-                        r = darkBase + 6;
-                        g = darkBase + 3;
-                        b = darkBase;
-                    }
-                }
+                const baseEnvelope = (px + 0.14) - polarPenalty * 0.95 + macroWarp;
+                const transitionZone = 1.0 - smoothstep(0.18, 0.72, Math.abs(baseEnvelope));
+                const localSegregation = (midPatch + fineMottle + craterTrap + thermalSlope) * (0.30 + 0.95 * transitionZone) * polarGuard;
 
-                // Equatorial ridge highlight on texture
-                if (hasRidge) {
-                    r = Math.min(255, r + ridgeR);
-                    g = Math.min(255, g + ridgeG);
-                    b = Math.min(255, b + ridgeB);
-                }
+                // Smooth-edged high-contrast dark fraction (0 = pure bright Roncevaux ice, 1 = deep dark Cassini Regio)
+                let darkFrac = smoothstep(-0.08, 0.09, baseEnvelope + localSegregation);
+
+                // Subtle cold-slope icy frosting along steep pole-facing scarps of the tallest Cassini Regio ridge peaks
+                const ridgeFrost = ridgeMask[idx] * Math.max(0, -slopeToEquator * 3.2 - 0.08) * 0.42;
+                darkFrac = Math.max(0, Math.min(1, darkFrac - ridgeFrost));
+
+                // Authentic Cassini ISS colors:
+                // Dark Cassini Regio: warm reddish-sepia / dark chocolate-charcoal (NOT flat dead black)
+                const regolith = (baseNoise[idx] - 0.5) * 16 + (fineNoise[idx] - 0.5) * 12;
+                const apexRedness = Math.max(0, px) * 7;
+                const darkR = Math.max(28, Math.min(108, 56 + apexRedness + regolith * 0.55 + curvature * 0.45));
+                const darkG = Math.max(24, Math.min(96, 48 + apexRedness * 0.5 + regolith * 0.48 + curvature * 0.40));
+                const darkB = Math.max(20, Math.min(84, 39 + regolith * 0.40 + curvature * 0.35));
+
+                // Bright Roncevaux / Saragossa Terra & Poles: dusty silver-white water ice
+                const polarSnow = smoothstep(0.62, 0.92, absSy) * 10;
+                const iceBase = 204 + polarSnow + regolith * 0.75 + curvature * 0.65;
+                const brightR = Math.max(152, Math.min(244, iceBase - 1));
+                const brightG = Math.max(154, Math.min(246, iceBase));
+                const brightB = Math.max(156, Math.min(249, iceBase + 3));
+
+                // Warm dusty sepia tint right along the subtle feathered transition rim
+                const dustHalo = darkFrac * (1.0 - darkFrac) * 4.0;
+                const r = Math.max(22, Math.min(246, Math.round(brightR * (1 - darkFrac) + darkR * darkFrac - dustHalo * 6)));
+                const g = Math.max(20, Math.min(248, Math.round(brightG * (1 - darkFrac) + darkG * darkFrac - dustHalo * 9)));
+                const b = Math.max(18, Math.min(250, Math.round(brightB * (1 - darkFrac) + darkB * darkFrac - dustHalo * 13)));
 
                 if (u32) {
                     u32[idx] = 0xFF000000 | (b << 16) | (g << 8) | r;
@@ -2216,140 +2610,485 @@ export class TextureGenerator {
                 }
             }
         }
-
         ctx.putImageData(imgData, 0, 0);
-
-        // Major Impact Basins (drawn with soft natural radial gradients instead of artificial circles)
-        const drawBasin = (cx: number, cy: number, r: number, isDarkTerrain: boolean) => {
-            // Elevated crater rim with subtle lighting
-            const rimGrad = ctx.createRadialGradient(cx - r * 0.15, cy - r * 0.15, r * 0.65, cx, cy, r * 1.12);
-            rimGrad.addColorStop(0, 'rgba(0,0,0,0)');
-            rimGrad.addColorStop(0.75, isDarkTerrain ? 'rgba(75, 65, 55, 0.45)' : 'rgba(255, 255, 255, 0.6)');
-            rimGrad.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = rimGrad;
-            ctx.beginPath();
-            ctx.arc(cx, cy, r * 1.12, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Depressed crater floor with soft shadow
-            const floorGrad = ctx.createRadialGradient(cx + r * 0.1, cy + r * 0.1, 0, cx, cy, r * 0.85);
-            floorGrad.addColorStop(0, isDarkTerrain ? 'rgba(18, 14, 12, 0.55)' : 'rgba(165, 175, 190, 0.35)');
-            floorGrad.addColorStop(0.85, isDarkTerrain ? 'rgba(24, 20, 16, 0.3)' : 'rgba(195, 205, 215, 0.15)');
-            floorGrad.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = floorGrad;
-            ctx.beginPath();
-            ctx.arc(cx, cy, r * 0.85, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Central peak for large basins
-            if (r > w * 0.035) {
-                const peakGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 0.22);
-                peakGrad.addColorStop(0, isDarkTerrain ? 'rgba(80, 70, 60, 0.6)' : 'rgba(255, 255, 255, 0.8)');
-                peakGrad.addColorStop(1, 'rgba(0,0,0,0)');
-                ctx.fillStyle = peakGrad;
-                ctx.beginPath();
-                ctx.arc(cx, cy, r * 0.22, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        };
-
-        // Engelier Basin (~504 km diameter in southern bright Roncevaux Terra)
-        drawBasin(w * 0.82, h * 0.66, w * 0.085, false);
-
-        // Gerin Basin (~445 km diameter)
-        drawBasin(w * 0.74, h * 0.42, w * 0.075, false);
-
-        // Malun Basin (~121 km) near the transition boundary
-        drawBasin(w * 0.28, h * 0.46, w * 0.045, false);
-
-        // Roland Basin (~144 km in northern Roncevaux Terra)
-        drawBasin(w * 0.86, h * 0.28, w * 0.05, false);
-
-        // Degraded ancient basins in Cassini Regio
-        drawBasin(w * 0.42, h * 0.45, w * 0.065, true);
-        drawBasin(w * 0.55, h * 0.58, w * 0.055, true);
-        drawBasin(w * 0.48, h * 0.32, w * 0.048, true);
     }
 
-    private static drawMimas(ctx: CanvasRenderingContext2D, w: number, h: number) {
-        // Mimas is heavily cratered grey icy body dominated by the colossal Herschel crater
+    private static drawIapetusBump(ctx: CanvasRenderingContext2D, w: number, h: number) {
         const imgData = this.safeCreateImageData(ctx, w, h);
         if (!imgData) return;
         const data = imgData.data;
         const total = w * h;
         const u32 = this.getUint32View(data, total);
-        const noise = this.createNoise(w, h, 6, 0.55);
 
-        if (u32) {
-            for (let idx = 0; idx < total; idx++) {
-                const b = (140 + noise[idx] * 70) | 0;
-                u32[idx] = 0xFF000000 | ((b + 4) << 16) | (b << 8) | b;
-            }
-        } else {
-            for (let idx = 0; idx < total; idx++) {
-                const p = idx * 4;
-                const b = (140 + noise[idx] * 70) | 0;
-                data[p] = b;
-                data[p + 1] = b;
-                data[p + 2] = b + 4;
+        const { bumpField } = this.getIapetusFields(w, h);
+        this.iapetusFieldCache = null;
+
+        // Map continuous heightfield cleanly across [8..250] for crisp unclipped 3D crater & mountain ridge normals
+        for (let i = 0; i < total; i++) {
+            const v = Math.max(8, Math.min(250, Math.round(138 + bumpField[i] * 175)));
+            if (u32) {
+                u32[i] = 0xFF000000 | (v << 16) | (v << 8) | v;
+            } else {
+                const p = i * 4;
+                data[p] = v;
+                data[p + 1] = v;
+                data[p + 2] = v;
                 data[p + 3] = 255;
             }
         }
         ctx.putImageData(imgData, 0, 0);
+    }
 
-        // Add standard impact craters
-        let seed = 1789;
-        const rand = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    private static computeMimasFields(w: number, h: number): {
+        bumpField: Float32Array;
+        albedoMod: Float32Array;
+        baseNoise: Float32Array;
+        fineNoise: Float32Array;
+    } {
+        // Synthesizes a true spherical height-field (saturated multi-scale Cassini-style impact craters +
+        // organically terraced Herschel Crater + jagged multi-lobe central mountain massif) used for both
+        // Mimas's silvery-ice albedo map and its full-resolution dedicated heightfield bump map.
+        const total = w * h;
+        const baseNoise = this.createNoise(w, h, 6, 0.56, 178901);
+        const fineNoise = this.createNoise(w, h, 4, 0.62, 178907);
+        const bumpField = new Float32Array(total);
+        const albedoMod = new Float32Array(total);
 
-        ctx.fillStyle = 'rgba(70, 70, 75, 0.4)';
-        ctx.strokeStyle = 'rgba(230, 230, 235, 0.5)';
-        ctx.lineWidth = 1.5;
-        for (let i = 0; i < 300; i++) {
-            const cx = rand() * w;
-            const cy = (0.05 + rand() * 0.9) * h;
-            const r = 2 + rand() * 14;
-            this.drawWrappedCrater(ctx, w, cx, cy, r, (x, y, rad) => {
-                ctx.beginPath();
-                ctx.arc(x, y, rad, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.stroke();
-            });
+        // Precompute spherical unit directions per pixel row/column so craters remain circular across latitudes
+        const cosLatLut = new Float32Array(h);
+        const sinLatLut = new Float32Array(h);
+        for (let y = 0; y < h; y++) {
+            const lat = (0.5 - (y + 0.5) / h) * Math.PI;
+            cosLatLut[y] = Math.cos(lat);
+            sinLatLut[y] = Math.sin(lat);
+        }
+        const cosPhiLut = new Float32Array(w);
+        const sinPhiLut = new Float32Array(w);
+        for (let x = 0; x < w; x++) {
+            const phi = ((x + 0.5) / w) * Math.PI * 2;
+            cosPhiLut[x] = Math.cos(phi);
+            sinPhiLut[x] = Math.sin(phi);
         }
 
-        // Herschel Crater: colossal impact crater spanning ~139 km (almost 1/3 of Mimas' diameter!)
-        const hx = w * 0.42;
-        const hy = h * 0.5;
-        const hr = w * 0.09;
+        // Fast seamless 3D value noise & ridged fBM on unit sphere coordinates (zero polar distortion / periodic petals)
+        const hash3 = (ix: number, iy: number, iz: number): number => {
+            let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(iz, 2147483647);
+            n = (n ^ (n >>> 13)) >>> 0;
+            n = Math.imul(n, 1274126177) >>> 0;
+            return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+        };
+        const noise3D = (x: number, y: number, z: number): number => {
+            const ix = Math.floor(x);
+            const iy = Math.floor(y);
+            const iz = Math.floor(z);
+            const fx = x - ix;
+            const fy = y - iy;
+            const fz = z - iz;
+            const ux = fx * fx * (3 - 2 * fx);
+            const uy = fy * fy * (3 - 2 * fy);
+            const uz = fz * fz * (3 - 2 * fz);
+            const n000 = hash3(ix, iy, iz);
+            const n100 = hash3(ix + 1, iy, iz);
+            const n010 = hash3(ix, iy + 1, iz);
+            const n110 = hash3(ix + 1, iy + 1, iz);
+            const n001 = hash3(ix, iy, iz + 1);
+            const n101 = hash3(ix + 1, iy, iz + 1);
+            const n011 = hash3(ix, iy + 1, iz + 1);
+            const n111 = hash3(ix + 1, iy + 1, iz + 1);
+            const nx00 = n000 + (n100 - n000) * ux;
+            const nx10 = n010 + (n110 - n010) * ux;
+            const nx01 = n001 + (n101 - n001) * ux;
+            const nx11 = n011 + (n111 - n011) * ux;
+            const nxy0 = nx00 + (nx10 - nx00) * uy;
+            const nxy1 = nx01 + (nx11 - nx01) * uy;
+            return nxy0 + (nxy1 - nxy0) * uz;
+        };
+        const fbm3D = (x: number, y: number, z: number, octaves: number): number => {
+            let val = 0;
+            let amp = 0.5;
+            let freq = 1;
+            let norm = 0;
+            for (let o = 0; o < octaves; o++) {
+                val += noise3D(x * freq, y * freq, z * freq) * amp;
+                norm += amp;
+                freq *= 2.07;
+                amp *= 0.5;
+            }
+            return val / norm;
+        };
+        const ridged3D = (x: number, y: number, z: number, octaves: number): number => {
+            let val = 0;
+            let amp = 0.55;
+            let freq = 1;
+            let norm = 0;
+            for (let o = 0; o < octaves; o++) {
+                const n = 1.0 - Math.abs(noise3D(x * freq, y * freq, z * freq) * 2.0 - 1.0);
+                val += n * n * amp;
+                norm += amp;
+                freq *= 2.13;
+                amp *= 0.48;
+            }
+            return val / norm;
+        };
 
-        // Outer elevated crater rim
-        const rimGrad = ctx.createRadialGradient(hx, hy, hr * 0.8, hx, hy, hr * 1.25);
-        rimGrad.addColorStop(0, 'rgba(245, 245, 250, 0.9)');
-        rimGrad.addColorStop(0.5, 'rgba(210, 210, 220, 0.7)');
-        rimGrad.addColorStop(1, 'rgba(160, 160, 170, 0.0)');
-        ctx.fillStyle = rimGrad;
-        ctx.beginPath();
-        ctx.arc(hx, hy, hr * 1.25, 0, Math.PI * 2);
-        ctx.fill();
+        // Base multi-scale icy regolith undulations (subtle regional albedo mottling, zero dark blobs)
+        for (let i = 0; i < total; i++) {
+            bumpField[i] = (baseNoise[i] - 0.5) * 0.14 + (fineNoise[i] - 0.5) * 0.10;
+            albedoMod[i] = (baseNoise[i] - 0.5) * 22 + (fineNoise[i] - 0.5) * 11;
+        }
 
-        // Deep crater floor depression
-        const floorGrad = ctx.createRadialGradient(hx, hy, 0, hx, hy, hr * 0.85);
-        floorGrad.addColorStop(0, 'rgba(80, 80, 85, 0.95)');
-        floorGrad.addColorStop(0.8, 'rgba(50, 50, 55, 0.95)');
-        floorGrad.addColorStop(1, 'rgba(40, 40, 45, 0.95)');
-        ctx.fillStyle = floorGrad;
-        ctx.beginPath();
-        ctx.arc(hx, hy, hr * 0.85, 0, Math.PI * 2);
-        ctx.fill();
+        // Deterministic PRNG for power-law saturated Cassini-style cratering across Mimas
+        let seed = 1789421;
+        const rand = () => {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            return seed / 4294967296;
+        };
 
-        // Prominent central peak (rises ~6 km from the crater floor)
-        const peakGrad = ctx.createRadialGradient(hx, hy, 0, hx, hy, hr * 0.3);
-        peakGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-        peakGrad.addColorStop(0.6, 'rgba(200, 200, 210, 0.8)');
-        peakGrad.addColorStop(1, 'rgba(90, 90, 95, 0.0)');
-        ctx.fillStyle = peakGrad;
-        ctx.beginPath();
-        ctx.arc(hx, hy, hr * 0.3, 0, Math.PI * 2);
-        ctx.fill();
+        const stampCrater = (
+            centerU: number,
+            centerLat: number,
+            angRadius: number,
+            depth: number,
+            hasPeak: boolean,
+            rimBright: number,
+            sharpness: number
+        ) => {
+            const cPhi = centerU * Math.PI * 2;
+            const cCosLat = Math.cos(centerLat);
+            const cx = -Math.cos(cPhi) * cCosLat;
+            const cy = Math.sin(centerLat);
+            const cz = Math.sin(cPhi) * cCosLat;
+
+            const tx = Math.sin(cPhi);
+            const tz = Math.cos(cPhi);
+            const bx = Math.cos(cPhi) * cy;
+            const by = cCosLat;
+            const bz = -Math.sin(cPhi) * cy;
+
+            const p2 = rand() * 6.283;
+            const p3 = rand() * 6.283;
+            const p5 = rand() * 6.283;
+            const a2 = (rand() - 0.5) * 0.055;
+            const a3 = (rand() - 0.5) * 0.048;
+            const a5 = (rand() - 0.5) * 0.032;
+
+            const outerReach = angRadius * 1.46;
+            const minLat = Math.max(-Math.PI * 0.5, centerLat - outerReach);
+            const maxLat = Math.min(Math.PI * 0.5, centerLat + outerReach);
+            const minY = Math.max(0, Math.floor((0.5 - maxLat / Math.PI) * h));
+            const maxY = Math.min(h - 1, Math.ceil((0.5 - minLat / Math.PI) * h));
+
+            const lonHalfSpan = cCosLat > 0.12
+                ? Math.min(Math.PI, outerReach / Math.max(0.14, Math.cos(Math.min(Math.PI * 0.48, Math.abs(centerLat) + outerReach))))
+                : Math.PI;
+            const spanX = Math.ceil((lonHalfSpan / (Math.PI * 2)) * w);
+            const centerPx = Math.round(centerU * w);
+            const cosOuter = Math.cos(outerReach);
+            const useScallop = angRadius > 0.015;
+
+            for (let y = minY; y <= maxY; y++) {
+                const cLat = cosLatLut[y];
+                const sLat = sinLatLut[y];
+                const rowBase = y * w;
+                const fullRow = spanX * 2 >= w;
+                const dxStart = fullRow ? 0 : -spanX;
+                const dxEnd = fullRow ? w - 1 : spanX;
+
+                for (let dx = dxStart; dx <= dxEnd; dx++) {
+                    const x = fullRow ? dx : ((centerPx + dx) % w + w) % w;
+                    const px = -cosPhiLut[x] * cLat;
+                    const py = sLat;
+                    const pz = sinPhiLut[x] * cLat;
+
+                    const dot = cx * px + cy * py + cz * pz;
+                    if (dot < cosOuter) continue;
+
+                    const ang = Math.acos(Math.max(-1, Math.min(1, dot)));
+                    let rNorm: number;
+                    if (useScallop) {
+                        const localX = (px - cx) * tx + (pz - cz) * tz;
+                        const localY = (px - cx) * bx + (py - cy) * by + (pz - cz) * bz;
+                        const az = Math.atan2(localY, localX);
+                        const scallop = 1.0 + a2 * Math.sin(az * 2 + p2) + a3 * Math.cos(az * 3 + p3) + a5 * Math.sin(az * 5 + p5);
+                        rNorm = ang / (angRadius * scallop);
+                    } else {
+                        rNorm = ang / angRadius;
+                    }
+                    if (rNorm >= 1.42) continue;
+
+                    const idx = rowBase + x;
+                    let dh = 0;
+                    let da = 0;
+                    let preserve = 0.88;
+
+                    if (rNorm < 1.0) {
+                        // Steep sharp-walled lunar/icy impact bowl (high exponent gives crisp rim cliff edge)
+                        const wallT = Math.pow(rNorm, sharpness);
+                        const rimLip = Math.exp(-Math.pow((rNorm - 1.0) / 0.085, 2));
+                        dh = -depth * (1.0 - wallT) + depth * 0.36 * rimLip;
+                        // Subtle natural icy albedo modulation (avoid uniform chalk-white outline rings)
+                        const scarp = Math.exp(-Math.pow((rNorm - 0.95) / 0.11, 2));
+                        da = -depth * 6.0 * (1.0 - wallT) + rimBright * 0.32 * scarp;
+                        preserve = rNorm < 0.84 ? 0.28 : (0.28 + ((rNorm - 0.84) / 0.16) * 0.54);
+
+                        if (hasPeak && rNorm < 0.32) {
+                            const peakR = rNorm / 0.32;
+                            const peakH = Math.pow(1.0 - peakR, 1.75) * depth * 0.58;
+                            dh += peakH;
+                            da += peakH * 14;
+                        }
+                    } else {
+                        // Crisp raised exterior rim ridge tapering cleanly into surrounding terrain
+                        const outT = (rNorm - 1.0) / 0.40;
+                        const rimFall = Math.pow(Math.max(0, 1.0 - outT), 2.4);
+                        dh = depth * 0.36 * rimFall;
+                        da = rimBright * 0.30 * rimFall;
+                        preserve = 0.72 + Math.min(1, outT) * 0.28;
+                    }
+
+                    bumpField[idx] = bumpField[idx] * preserve + dh;
+                    albedoMod[idx] = albedoMod[idx] * (0.70 + 0.30 * preserve) + da;
+                }
+            }
+        };
+
+        // 1. Pre-Herschel saturated ancient & mature craters (uniform spherical distribution via asin(2u-1))
+        const randLat = () => Math.asin(Math.max(-0.996, Math.min(0.996, rand() * 2 - 1)));
+        for (let i = 0; i < 24; i++) {
+            stampCrater(rand(), randLat(), 0.080 + rand() * 0.075, 0.32 + rand() * 0.14, rand() > 0.45, 9, 2.9);
+        }
+        for (let i = 0; i < 110; i++) {
+            stampCrater(rand(), randLat(), 0.040 + rand() * 0.044, 0.30 + rand() * 0.14, rand() > 0.72, 10, 3.3);
+        }
+        for (let i = 0; i < 340; i++) {
+            stampCrater(rand(), randLat(), 0.019 + rand() * 0.022, 0.26 + rand() * 0.12, false, 9, 3.5);
+        }
+        for (let i = 0; i < 950; i++) {
+            stampCrater(rand(), randLat(), 0.009 + rand() * 0.011, 0.21 + rand() * 0.10, false, 8, 3.6);
+        }
+
+        // 2. Colossal Herschel Crater (exact match to CelestialBody.applyMimasShape: u = 0.42, lat = 0, angRadius = 0.345 rad)
+        const hU = 0.42;
+        const hPhi = hU * Math.PI * 2;
+        const hCx = -Math.cos(hPhi);
+        const hCy = 0;
+        const hCz = Math.sin(hPhi);
+        const hTx = Math.sin(hPhi);
+        const hTz = Math.cos(hPhi);
+        const hRadius = 0.345;
+        const hOuter = hRadius * 1.54;
+
+        const hMinY = Math.max(0, Math.floor((0.5 - hOuter / Math.PI) * h));
+        const hMaxY = Math.min(h - 1, Math.ceil((0.5 + hOuter / Math.PI) * h));
+        const hSpanX = Math.ceil((hOuter / (Math.PI * 2)) * w * 1.25);
+        const hCenterPx = Math.round(hU * w);
+        const cosHOuter = Math.cos(hOuter);
+
+        for (let y = hMinY; y <= hMaxY; y++) {
+            const cLat = cosLatLut[y];
+            const sLat = sinLatLut[y];
+            const rowBase = y * w;
+            for (let dx = -hSpanX; dx <= hSpanX; dx++) {
+                const x = ((hCenterPx + dx) % w + w) % w;
+                const px = -cosPhiLut[x] * cLat;
+                const py = sLat;
+                const pz = sinPhiLut[x] * cLat;
+
+                const dot = hCx * px + hCy * py + hCz * pz;
+                if (dot < cosHOuter) continue;
+
+                const idx = rowBase + x;
+                const ang = Math.acos(Math.max(-1, Math.min(1, dot)));
+                const localX = (px - hCx) * hTx + (pz - hCz) * hTz;
+                const localY = py;
+                const az = Math.atan2(localY, localX);
+
+                // Seamless 3D organic noise — zero periodic petals or symmetrical star peaks
+                const nRim = fbm3D(px * 9.5 + 3.1, py * 9.5 - 1.7, pz * 9.5 + 2.3, 3) - 0.5;
+                const rimWarp = 1.0
+                    + 0.036 * Math.sin(az * 2 + 0.9)
+                    + 0.028 * Math.cos(az * 3 - 0.5)
+                    + 0.022 * Math.sin(az * 5 + 1.4)
+                    + 0.014 * Math.cos(az * 7 - 0.8)
+                    + nRim * 0.055;
+                const rNorm = ang / (hRadius * rimWarp);
+                if (rNorm >= 1.50) continue;
+
+                const nFloor = ridged3D(px * 26 + 5.4, py * 26 + 1.9, pz * 26 - 4.2, 3);
+                const nCrag = ridged3D(px * 58 - 3.7, py * 58 + 4.1, pz * 58 - 1.8, 3);
+                const nFine = fbm3D(px * 44 - 2.1, py * 44 + 7.3, pz * 44 + 3.6, 2) - 0.5;
+
+                if (rNorm < 1.0) {
+                    // Organic slumped icy landslide chutes along the steep inner wall (radial-stretched 3D noise)
+                    const uxAz = Math.cos(az);
+                    const uyAz = Math.sin(az);
+                    const chuteNoise = fbm3D(uxAz * 5.2 + 1.4, uyAz * 5.2 - 2.8, rNorm * 1.6 + 0.7, 3);
+                    const fineChute = fbm3D(uxAz * 15.0 - 3.2, uyAz * 15.0 + 1.1, rNorm * 2.8, 3);
+
+                    let bowlH: number;
+                    let wallIce = 0;
+                    if (rNorm > 0.72) {
+                        const wt = (rNorm - 0.72) / 0.28; // 0 at floor edge, 1 at sharp rim crest
+                        // Irregular discontinuous slumped cliff terraces & craggy fractured wall chutes
+                        const terraceShift = (chuteNoise - 0.5) * 0.44;
+                        const terracePhase = (wt + terraceShift) * Math.PI * 3.0;
+                        const terraceStep = Math.sin(terracePhase) * 0.075 * Math.sin(wt * Math.PI);
+                        const chuteGroove = ((fineChute - 0.5) * 0.12 + (nCrag - 0.5) * 0.085) * Math.sin(wt * Math.PI);
+                        // Knife-sharp rim crest peak right at rNorm = 1.0
+                        const rimCrest = Math.exp(-Math.pow((1.0 - wt) / 0.11, 2)) * 0.17;
+                        bowlH = -0.52 + Math.pow(wt, 1.55) * 0.84 + terraceStep + chuteGroove + rimCrest;
+                        // Bright fresh water-ice streaks on steeper wall scarps
+                        const wallMask = Math.sin(wt * Math.PI);
+                        wallIce = wallMask * (4.0 + 16.0 * Math.max(0, chuteNoise - 0.42) + 9.0 * Math.max(0, fineChute - 0.48));
+                    } else {
+                        // Broad craggy hummocky icy floor (packed with impact melt ridges & micro-roughness)
+                        const ft = rNorm / 0.72;
+                        bowlH = -0.56 + ft * ft * 0.04 + (nFloor - 0.45) * 0.19 + (nCrag - 0.48) * 0.09 + nFine * 0.07;
+                    }
+
+                    // Prominent asymmetric craggy multi-lobe central mountain massif matching applyMimasShape
+                    let peakH = 0;
+                    if (rNorm < 0.34) {
+                        const lx = localX / hRadius;
+                        const ly = localY / hRadius;
+                        const d1 = Math.hypot((lx - 0.018) * 1.12, (ly - 0.012) * 0.92);
+                        const d2 = Math.hypot((lx + 0.072) * 1.02, (ly + 0.036) * 1.22);
+                        const d3 = Math.hypot((lx - 0.062) * 1.28, (ly + 0.054) * 1.08);
+                        const p1 = d1 < 0.25 ? Math.pow(1.0 - d1 / 0.25, 1.35) * 0.74 : 0;
+                        const p2 = d2 < 0.19 ? Math.pow(1.0 - d2 / 0.19, 1.45) * 0.46 : 0;
+                        const p3 = d3 < 0.17 ? Math.pow(1.0 - d3 / 0.17, 1.50) * 0.38 : 0;
+                        const peakRidge = ridged3D(px * 34 - 4.1, py * 34 + 2.2, pz * 34 + 6.7, 3);
+                        const rawPeak = Math.max(p1, Math.max(p2, p3) + p1 * 0.35);
+                        peakH = rawPeak * (0.64 + 0.62 * peakRidge);
+                    }
+
+                    bumpField[idx] = bumpField[idx] * 0.12 + bowlH + peakH;
+
+                    // Authentic bright Cassini icy albedo: Herschel's floor stays silver-grey (NOT dark!)
+                    // while exposed upper icy scarps and rocky central summit catch subtle bright albedo lift
+                    const subtleFloorAO = -4.5 * (1.0 - Math.pow(rNorm, 2.4));
+                    const peakBright = peakH * 20.0;
+                    albedoMod[idx] = albedoMod[idx] * 0.42 + subtleFloorAO + wallIce + peakBright + (nFloor - 0.5) * 9.0;
+                } else if (rNorm < 1.38) {
+                    // Crisp raised outer rim & hummocky ejecta apron fading organically into cratered plains
+                    const outT = (rNorm - 1.0) / 0.38;
+                    const rimDecay = Math.pow(1.0 - outT, 2.2);
+                    const ejectaNoise = fbm3D(Math.cos(az) * 4.5 + 6.2, Math.sin(az) * 4.5 - 1.5, outT * 2.2, 3);
+                    const hummock = ((nFloor - 0.45) * 0.16 + (nCrag - 0.48) * 0.08) * rimDecay;
+                    const blendOld = 0.24 + 0.76 * outT;
+                    bumpField[idx] = bumpField[idx] * blendOld + (0.38 * rimDecay + hummock);
+                    albedoMod[idx] += rimDecay * (5.0 + 13.0 * ejectaNoise);
+                }
+            }
+        }
+
+        // 3. Post-Herschel crisp younger impacts stamped across ALL terrain (including Herschel's floor, walls & rim!)
+        // Notable craters breaking Herschel's southern rim & pockmarking its floor (as seen in Cassini ISS imagery)
+        stampCrater(0.402, -0.310, 0.044, 0.34, false, 12, 3.6);
+        stampCrater(0.448, 0.275, 0.030, 0.29, false, 11, 3.6);
+        stampCrater(0.394, 0.070, 0.025, 0.27, false, 10, 3.6);
+        stampCrater(0.438, -0.105, 0.023, 0.26, false, 10, 3.6);
+        stampCrater(0.408, -0.155, 0.018, 0.23, false, 9, 3.6);
+        stampCrater(0.428, 0.165, 0.019, 0.23, false, 9, 3.6);
+        stampCrater(0.382, -0.085, 0.017, 0.22, false, 9, 3.6);
+        stampCrater(0.454, -0.020, 0.020, 0.24, false, 9, 3.6);
+
+        for (let i = 0; i < 95; i++) {
+            stampCrater(rand(), randLat(), 0.014 + rand() * 0.024, 0.24 + rand() * 0.12, false, 10, 3.6);
+        }
+        for (let i = 0; i < 450; i++) {
+            stampCrater(rand(), randLat(), 0.007 + rand() * 0.011, 0.19 + rand() * 0.09, false, 8, 3.6);
+        }
+        for (let i = 0; i < 1600; i++) {
+            stampCrater(rand(), randLat(), 0.0034 + rand() * 0.0055, 0.15 + rand() * 0.08, false, 7, 3.5);
+        }
+
+        return { bumpField, albedoMod, baseNoise, fineNoise };
+    }
+
+    private static mimasFieldCache: {
+        w: number;
+        h: number;
+        fields: { bumpField: Float32Array; albedoMod: Float32Array; baseNoise: Float32Array; fineNoise: Float32Array };
+    } | null = null;
+
+    private static getMimasFields(w: number, h: number) {
+        if (!this.mimasFieldCache || this.mimasFieldCache.w !== w || this.mimasFieldCache.h !== h) {
+            this.mimasFieldCache = { w, h, fields: this.computeMimasFields(w, h) };
+        }
+        return this.mimasFieldCache.fields;
+    }
+
+    private static drawMimas(ctx: CanvasRenderingContext2D, w: number, h: number) {
+        const imgData = this.safeCreateImageData(ctx, w, h);
+        if (!imgData) return;
+        const data = imgData.data;
+        const total = w * h;
+        const u32 = this.getUint32View(data, total);
+
+        const { bumpField, albedoMod, fineNoise } = this.getMimasFields(w, h);
+
+        // Render authentic silvery-grey Cassini water-ice albedo (zero painted dark-gray crater blobs
+        // or chalky uniform white outlines; crisp 3D shadows & sunlit cliffs come from geometry + Mimas_bump.webp)
+        for (let y = 0; y < h; y++) {
+            const rowBase = y * w;
+            const yUp = Math.max(0, y - 1) * w;
+            const yDn = Math.min(h - 1, y + 1) * w;
+            for (let x = 0; x < w; x++) {
+                const idx = rowBase + x;
+                const xL = x === 0 ? w - 1 : x - 1;
+                const xR = x === w - 1 ? 0 : x + 1;
+
+                const hC = bumpField[idx];
+                const hAvg = (bumpField[rowBase + xL] + bumpField[rowBase + xR] + bumpField[yUp + x] + bumpField[yDn + x]) * 0.25;
+                // Subtle high-frequency edge gleam & pit micro-AO without bright chalky ring artifacts
+                const curvature = Math.max(-14, Math.min(16, (hC - hAvg) * 58));
+                const regolithGrit = (fineNoise[idx] - 0.5) * 14;
+
+                const baseGrey = 172 + albedoMod[idx] + curvature + regolithGrit;
+                const r = Math.max(108, Math.min(240, Math.round(baseGrey - 1)));
+                const g = Math.max(110, Math.min(242, Math.round(baseGrey)));
+                const b = Math.max(113, Math.min(246, Math.round(baseGrey + 3)));
+
+                if (u32) {
+                    u32[idx] = 0xFF000000 | (b << 16) | (g << 8) | r;
+                } else {
+                    const p = idx * 4;
+                    data[p] = r;
+                    data[p + 1] = g;
+                    data[p + 2] = b;
+                    data[p + 3] = 255;
+                }
+            }
+        }
+        ctx.putImageData(imgData, 0, 0);
+    }
+
+    private static drawMimasBump(ctx: CanvasRenderingContext2D, w: number, h: number) {
+        const imgData = this.safeCreateImageData(ctx, w, h);
+        if (!imgData) return;
+        const data = imgData.data;
+        const total = w * h;
+        const u32 = this.getUint32View(data, total);
+
+        const { bumpField } = this.getMimasFields(w, h);
+        // Release cached intermediate heightfield once both albedo and bump have been extracted
+        this.mimasFieldCache = null;
+
+        // Map continuous heightfield cleanly across [12..246] for crisp unclipped 3D bump normals
+        for (let i = 0; i < total; i++) {
+            const v = Math.max(8, Math.min(250, Math.round(142 + bumpField[i] * 175)));
+            if (u32) {
+                u32[i] = 0xFF000000 | (v << 16) | (v << 8) | v;
+            } else {
+                const p = i * 4;
+                data[p] = v;
+                data[p + 1] = v;
+                data[p + 2] = v;
+                data[p + 3] = 255;
+            }
+        }
+        ctx.putImageData(imgData, 0, 0);
     }
 
     private static drawGenericPlanet(ctx: CanvasRenderingContext2D, w: number, h: number, name: string) {
