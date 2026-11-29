@@ -2558,21 +2558,27 @@ export class TextureGenerator {
                 // Ovoid Cassini Regio signed field: strongly positive inside Cassini Regio,
                 // strongly negative on trailing bright hemisphere AND both polar caps
                 const macroWarp = (fbm3D(px * 2.5 + 1.3, py * 2.5 - 0.9, pz * 2.5 + 2.1, 3) - 0.5) * 0.34;
-                const midPatch = (fbm3D(px * 9.5 - 2.4, py * 9.5 + 3.1, pz * 9.5 - 1.7, 3) - 0.5) * 0.30;
-                const fineMottle = (fbm3D(px * 28 + 4.1, py * 28 - 2.7, pz * 28 + 1.9, 2) - 0.5) * 0.20;
-
-                // Physically inspired thermal segregation (Spencer & Denk 2010):
-                // Warm crater floors & equator-facing scarps trap dark dust; cold pole-facing slopes & sharp rims keep white frost
-                const craterTrap = craterFloorMask[idx] * 0.36;
-                const thermalSlope = Math.max(-0.28, Math.min(0.28, slopeToEquator * 3.8));
-                const polarGuard = smoothstep(0.76, 0.52, absSy); // Suppresses dust near cold polar caps
-
                 const baseEnvelope = (px + 0.14) - polarPenalty * 0.95 + macroWarp;
-                const transitionZone = 1.0 - smoothstep(0.18, 0.72, Math.abs(baseEnvelope));
-                const localSegregation = (midPatch + fineMottle + craterTrap + thermalSlope) * (0.30 + 0.95 * transitionZone) * polarGuard;
 
                 // Smooth-edged high-contrast dark fraction (0 = pure bright Roncevaux ice, 1 = deep dark Cassini Regio)
-                let darkFrac = smoothstep(-0.08, 0.09, baseEnvelope + localSegregation);
+                // Short-circuit outside the transition envelope where thermal segregation cannot flip the clamp
+                let darkFrac: number;
+                if (baseEnvelope < -0.72) {
+                    darkFrac = 0;
+                } else if (baseEnvelope > 0.62) {
+                    darkFrac = 1;
+                } else {
+                    const midPatch = (fbm3D(px * 9.5 - 2.4, py * 9.5 + 3.1, pz * 9.5 - 1.7, 3) - 0.5) * 0.30;
+                    const fineMottle = (fbm3D(px * 28 + 4.1, py * 28 - 2.7, pz * 28 + 1.9, 2) - 0.5) * 0.20;
+                    // Physically inspired thermal segregation (Spencer & Denk 2010):
+                    // Warm crater floors & equator-facing scarps trap dark dust; cold pole-facing slopes & sharp rims keep white frost
+                    const craterTrap = craterFloorMask[idx] * 0.36;
+                    const thermalSlope = Math.max(-0.28, Math.min(0.28, slopeToEquator * 3.8));
+                    const polarGuard = smoothstep(0.76, 0.52, absSy); // Suppresses dust near cold polar caps
+                    const transitionZone = 1.0 - smoothstep(0.18, 0.72, Math.abs(baseEnvelope));
+                    const localSegregation = (midPatch + fineMottle + craterTrap + thermalSlope) * (0.30 + 0.95 * transitionZone) * polarGuard;
+                    darkFrac = smoothstep(-0.08, 0.09, baseEnvelope + localSegregation);
+                }
 
                 // Subtle cold-slope icy frosting along steep pole-facing scarps of the tallest Cassini Regio ridge peaks
                 const ridgeFrost = ridgeMask[idx] * Math.max(0, -slopeToEquator * 3.2 - 0.08) * 0.42;

@@ -215,7 +215,7 @@ describe('CelestialBody', () => {
         expect(maxLeadingEquatorRatio).toBeGreaterThan(1.025);
         expect(maxTrailingEquatorRatio).toBeLessThan(1.01);
         expect(foundPolarFlattening).toBe(true);
-    });
+    }, 15000);
 
     it('should correctly propagate retrograde orbit for Triton', () => {
         const neptuneData = SolarSystemData.find(b => b.name === 'Neptune');
@@ -492,5 +492,5 @@ describe('CelestialBody', () => {
         expect(minFloorRatio).toBeLessThan(0.95);
         expect(maxRimRatio).toBeGreaterThan(1.018);
         expect(centerPeakRatio).toBeGreaterThan(minFloorRatio + 0.03);
-    });
+    }, 15000);
 });

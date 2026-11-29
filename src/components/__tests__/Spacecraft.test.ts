@@ -183,4 +183,87 @@ describe('Spacecraft', () => {
         expect(voyager.escapeLine?.visible).toBe(false);
         expect(beacon?.visible).toBe(false);
     });
+
+    it('builds detailed multi-material Apollo 11 CSM + Lunar Module Eagle geometry with centered bounds', () => {
+        const apolloData: SpacecraftData = {
+            name: 'Apollo 11',
+            targetBody: 'Moon',
+            launchDate: '1969-07-16T13:32:00Z',
+            endDate: '1969-07-24T16:50:35Z',
+            distance: 1.1,
+            period: 0.005,
+            color: 0xffffff
+        };
+
+        const apollo = new Spacecraft(apolloData, parentGroup);
+        const pbrMeshes = apollo.mesh.children.filter(
+            c => (c as THREE.Mesh).isMesh && ((c as THREE.Mesh).material as THREE.MeshStandardMaterial)?.isMeshStandardMaterial
+        ) as THREE.Mesh[];
+
+        // Batched into distinct PBR buckets (metal, gold Kapton foil, matte radiators, dark windows/nozzles)
+        expect(pbrMeshes.length).toBe(4);
+        const totalVerts = pbrMeshes.reduce((acc, m) => acc + (m.geometry.getAttribute('position')?.count || 0), 0);
+        expect(totalVerts).toBeGreaterThan(2000);
+
+        // Full docked stack spans SPS engine (-X) through LM Descent landing legs (+X)
+        const box = new THREE.Box3();
+        for (const m of pbrMeshes) {
+            m.geometry.computeBoundingBox();
+            if (m.geometry.boundingBox) box.union(m.geometry.boundingBox);
+        }
+        expect(box.min.x).toBeLessThan(-0.34);
+        expect(box.max.x).toBeGreaterThan(0.38);
+    });
+
+    it('builds high-detail mirror-polished Sputnik 1 sphere with 4 symmetric swept-back whip antennas', () => {
+        const sputnikData: SpacecraftData = {
+            name: 'Sputnik 1',
+            targetBody: 'Earth',
+            launchDate: '1957-10-04T19:28:34Z',
+            endDate: '1958-01-04T00:00:00Z',
+            distance: 2.38,
+            period: 0.04,
+            color: 0xcccccc
+        };
+
+        const sputnik = new Spacecraft(sputnikData, parentGroup);
+        const pbrMeshes = sputnik.mesh.children.filter(
+            c => (c as THREE.Mesh).isMesh && ((c as THREE.Mesh).material as THREE.MeshStandardMaterial)?.isMeshStandardMaterial
+        ) as THREE.Mesh[];
+
+        // Uses polished chrome shell, brushed metal mounts/bolts, and dark Bakelite insulators
+        expect(pbrMeshes.length).toBe(3);
+        const box = new THREE.Box3();
+        for (const m of pbrMeshes) {
+            m.geometry.computeBoundingBox();
+            if (m.geometry.boundingBox) box.union(m.geometry.boundingBox);
+        }
+        // Symmetric Y and Z antenna sweep cone trailing behind the forward (+X) sphere
+        expect(Math.abs(box.max.y + box.min.y)).toBeLessThan(0.01);
+        expect(Math.abs(box.max.z + box.min.z)).toBeLessThan(0.01);
+        expect(box.max.x).toBeGreaterThan(0.18);
+        expect(box.min.x).toBeLessThan(-0.28);
+    });
+
+    it('builds detailed multi-material PBR models for ISS, Hubble, JWST, Cassini-Huygens, and Voyager', () => {
+        const names = [
+            'ISS (International Space Station)',
+            'Hubble Space Telescope',
+            'James Webb Space Telescope',
+            'Cassini',
+            'Voyager 1'
+        ];
+        for (const name of names) {
+            const craft = new Spacecraft(
+                { name, targetBody: 'Earth', distance: 3, period: 0.1, color: 0xffffff },
+                parentGroup
+            );
+            const pbrMeshes = craft.mesh.children.filter(
+                c => (c as THREE.Mesh).isMesh && ((c as THREE.Mesh).material as THREE.MeshStandardMaterial)?.isMeshStandardMaterial
+            ) as THREE.Mesh[];
+            expect(pbrMeshes.length).toBeGreaterThanOrEqual(3);
+            const totalVerts = pbrMeshes.reduce((acc, m) => acc + (m.geometry.getAttribute('position')?.count || 0), 0);
+            expect(totalVerts).toBeGreaterThan(1500);
+        }
+    });
 });
