@@ -27,6 +27,32 @@
     &.obs-dialog-modal {
         z-index: $z-dialog;
         animation: dialogFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+
+        &.journey-event-toast {
+            top: 84px !important;
+            left: 20px !important;
+            right: auto !important;
+            transform: none !important;
+            width: 320px;
+            max-width: calc(100vw - 40px);
+            padding: 14px 16px;
+            border-radius: 14px;
+            animation: journeyToastIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+
+            .modal-header {
+                margin-bottom: 8px;
+
+                h2, .modal-title {
+                    font-size: 15.5px;
+                }
+            }
+
+            @media (max-width: 768px) {
+                top: 70px !important;
+                left: 12px !important;
+                width: calc(100vw - 24px);
+            }
+        }
     }
 
     .sheet-drag-handle {
@@ -401,6 +427,17 @@
     to {
         opacity: 1;
         transform: translate(-50%, -50%) scale(1);
+    }
+}
+
+@keyframes journeyToastIn {
+    from {
+        opacity: 0;
+        transform: translateX(-16px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0) scale(1);
     }
 }
 

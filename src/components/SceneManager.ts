@@ -31,6 +31,32 @@ export interface BootWebGLContext {
     context: WebGL2RenderingContext;
 }
 
+export type SpacecraftJourneyPhase =
+    | 'launch'
+    | 'transfer'
+    | 'cruise'
+    | 'orbit'
+    | 'interstellar'
+    | 'arrived';
+
+export interface SpacecraftJourneyState {
+    spacecraftName: string;
+    spacecraft: Spacecraft;
+    startMs: number;
+    endMs: number;
+    splitMs: number | null;
+    splitProgress: number;
+    holdDuration: number;
+    duration: number;
+    elapsed: number;
+    progress: number;
+    isPaused: boolean;
+    isComplete: boolean;
+    restoreTimeScale: number;
+    userTookCamera: boolean;
+    phase: SpacecraftJourneyPhase;
+}
+
 let pointLightReversedDepthPatched = false;
 
 /**
@@ -147,6 +173,9 @@ export class SceneManager {
         unitMkm: string;
     } | null = null;
     onTimeScaleChange?: (newScale: number) => void;
+    spacecraftJourney: SpacecraftJourneyState | null = null;
+    onJourneyStateChange?: (state: SpacecraftJourneyState | null) => void;
+    private isInternalJourneySync: boolean = false;
     private unregisterI18n?: () => void;
     private shadowFrameCounter: number = 0;
     private lastShadowSimTime: number = NaN;
@@ -201,6 +230,11 @@ export class SceneManager {
     private static readonly _vAuB = new THREE.Vector3();
     private static readonly _vOldFocusPos = new THREE.Vector3();
     private static readonly _vOldTransPos = new THREE.Vector3();
+    private static readonly _vJourneyPos = new THREE.Vector3();
+    private static readonly _vJourneyTarget = new THREE.Vector3();
+    private static readonly _vJourneyOffset = new THREE.Vector3();
+    private static readonly _vJourneyEarth = new THREE.Vector3();
+    private static readonly _vJourneyDesiredCam = new THREE.Vector3();
     private static readonly _keplerState: KeplerianState = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: -1 };
 
     public static readonly EARTH_YEAR_SIM_SECONDS = (2 * Math.PI) / 0.5;
@@ -431,6 +465,9 @@ export class SceneManager {
     }
 
     setSimDate(newDate: Date) {
+        if (!this.isInternalJourneySync && this.spacecraftJourney) {
+            this.stopSpacecraftJourney(false);
+        }
         let hasOldFocusedPos = false;
         if (this.focusedBody?.mesh) {
             (this.focusedBody as CelestialBody).ensureTransformUpToDate?.();
@@ -866,6 +903,9 @@ export class SceneManager {
         };
         this.controls.addEventListener('start', () => {
             this.cameraTransition = null;
+            if (this.spacecraftJourney) {
+                this.spacecraftJourney.userTookCamera = true;
+            }
             this.renderDirty = true;
             this.updateZoomLimits();
         });
@@ -1098,7 +1138,34 @@ export class SceneManager {
         });
     }
 
+    public getPlanetPositionAtDate(bodyName: string, dateMs: number, out: THREE.Vector3): boolean {
+        const body = this.planets.find(p => p.data.name === bodyName);
+        if (!body || !body.data || body.data.distance === 0) return false;
+        const dir = body.data.retrograde ? -1 : 1;
+        const speed = body.data.period === 0 ? 0 : (dir / body.data.period) * 0.5;
+        const yearsSince2000 = (dateMs - this.baseDate.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
+        const simTimePassed = yearsSince2000 * SceneManager.EARTH_YEAR_SIM_SECONDS;
+        const baseAngle = typeof body.data.baseLongitude === 'number' ? body.data.baseLongitude : 0;
+        const angle = (((baseAngle + speed * simTimePassed) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        const a = this.realisticDistances && body.data.distanceAU ? body.data.distanceAU * 130 : body.data.distance;
+        const st = computeKeplerianState(
+            angle,
+            a,
+            body.data.eccentricity ?? 0,
+            !this.realisticDistances,
+            body.data.inclination ?? 0,
+            body.data.longitudeOfPerihelion ?? 0,
+            body.data.longitudeOfAscendingNode ?? 0,
+            dir,
+            SceneManager._keplerState
+        );
+        out.set(st.x, st.y, st.z);
+        return true;
+    }
+
     createSpacecrafts() {
+        const earthBody = this.planets.find(p => p.data.name === 'Earth');
+
         SpacecraftDataList.forEach(data => {
             let parentObject: THREE.Object3D = this.scene;
             let matchedTargetBody: CelestialBody | undefined;
@@ -1125,9 +1192,32 @@ export class SceneManager {
                 }
             }
 
+            const targetRef = matchedTargetBody;
             const spacecraft = new Spacecraft(data, parentObject, {
                 lazyModel: true,
-                getEnvironmentMap: () => this.getOrCreateSpacecraftEnvMap()
+                getEnvironmentMap: () => this.getOrCreateSpacecraftEnvMap(),
+                getEarthWorldPosition: earthBody
+                    ? (out: THREE.Vector3) => {
+                        earthBody.ensureTransformUpToDate?.();
+                        earthBody.orbitGroup.updateWorldMatrix?.(true, false);
+                        earthBody.orbitGroup.getWorldPosition(out);
+                        return true;
+                    }
+                    : undefined,
+                getEarthPositionAtDate: (dateMs: number, out: THREE.Vector3) =>
+                    this.getPlanetPositionAtDate('Earth', dateMs, out),
+                getTargetBodyWorldPosition: targetRef
+                    ? (out: THREE.Vector3) => {
+                        targetRef.ensureTransformUpToDate?.();
+                        targetRef.orbitGroup.updateWorldMatrix?.(true, false);
+                        targetRef.orbitGroup.getWorldPosition(out);
+                        return true;
+                    }
+                    : undefined,
+                getTargetPositionAtDate: targetRef && !targetRef.isMoon
+                    ? (dateMs: number, out: THREE.Vector3) =>
+                        this.getPlanetPositionAtDate(targetRef.data.name, dateMs, out)
+                    : undefined
             });
             spacecraft.parentCelestialBody = matchedTargetBody;
             this.spacecrafts.push(spacecraft);
@@ -1357,9 +1447,28 @@ export class SceneManager {
         const deltaTime = rawDelta * this.timeScale;
 
         const earthYearInSimSeconds = SceneManager.EARTH_YEAR_SIM_SECONDS;
-        const yearsPassed = deltaTime / earthYearInSimSeconds;
-        const msPassed = yearsPassed * 365.25 * 24 * 60 * 60 * 1000;
-        this.simDate.setTime(this.simDate.getTime() + msPassed);
+        const journey = this.spacecraftJourney;
+        const journeyPlaying = Boolean(journey && !journey.isPaused && !journey.isComplete);
+        let journeyJustCompleted = false;
+
+        if (journeyPlaying && journey) {
+            journey.elapsed += rawDelta;
+            const p = journey.elapsed <= journey.holdDuration
+                ? 0
+                : Math.min(1, (journey.elapsed - journey.holdDuration) / Math.max(0.1, journey.duration));
+            journey.progress = p;
+            const targetMs = this.computeJourneyDateMs(journey, p);
+            this.simDate.setTime(targetMs);
+            if (p >= 1) {
+                journey.isComplete = true;
+                journey.phase = 'arrived';
+                journeyJustCompleted = true;
+            }
+        } else {
+            const yearsPassed = deltaTime / earthYearInSimSeconds;
+            const msPassed = yearsPassed * 365.25 * 24 * 60 * 60 * 1000;
+            this.simDate.setTime(this.simDate.getTime() + msPassed);
+        }
 
         const yearsSince2000 = (this.simDate.getTime() - this.baseDate.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
         const simTimePassed = yearsSince2000 * earthYearInSimSeconds;
@@ -1375,12 +1484,13 @@ export class SceneManager {
             }
         }
 
-        const effectiveRawDelta = this.timeScale > 0 ? rawDelta : 0;
+        const effectiveRawDelta = (this.timeScale > 0 || journeyPlaying) ? rawDelta : 0;
 
         this.starfieldHandle?.update(rawDelta);
 
         const shouldUpdateEphemeris =
             this.timeScale !== 0 ||
+            journeyPlaying ||
             simTimePassed !== this.lastUpdatedSimTime ||
             this.realisticDistances !== this.lastUpdatedRealisticDistances;
 
@@ -1414,9 +1524,31 @@ export class SceneManager {
             this.syncBelts(simTimePassed, false);
         }
 
+        if (journeyPlaying && journey) {
+            const nextPhase = this.computeJourneyPhase(journey);
+            const phaseChanged = nextPhase !== journey.phase;
+            journey.phase = nextPhase;
+
+            if (journeyJustCompleted) {
+                this.timeScale = journey.restoreTimeScale;
+                this.onTimeScaleChange?.(this.timeScale);
+                if (this.controls) {
+                    this.controls.autoRotate = this.focusedBody === journey.spacecraft;
+                }
+                this.updateZoomLimits();
+                this.onJourneyStateChange?.(journey);
+            } else if (phaseChanged) {
+                this.onJourneyStateChange?.(journey);
+            }
+        }
+
         if (this.surfaceViewBody?.mesh) {
             this.controls.enabled = false;
             this.updateSurfaceCamera(this.surfaceViewBody);
+        } else if (journeyPlaying && journey && !journey.userTookCamera && this.focusedBody === journey.spacecraft) {
+            this.applyJourneyCamera(journey, rawDelta, false);
+            this.controls.enabled = true;
+            this.controls.update();
         } else if (this.cameraTransition) {
             this.cameraTransition.progress += rawDelta / this.cameraTransition.duration;
             const p = Math.min(this.cameraTransition.progress, 1);
@@ -1472,6 +1604,7 @@ export class SceneManager {
             (1 - Math.abs(this.camera.quaternion.dot(this.lastRenderedCamQuat))) > 1e-12;
         const isActiveOrDirty =
             this.timeScale !== 0 ||
+            journeyPlaying ||
             this.cameraTransition !== null ||
             this.tourMode ||
             shouldUpdateEphemeris ||
@@ -1555,6 +1688,362 @@ export class SceneManager {
         // directly to the canvas would require a second set of shader program variants (tone mapping
         // + sRGB output baked in), causing a multi-second compile stall whenever bloom is toggled.
         this.composer.render();
+    }
+
+    private computeJourneyDateMs(journey: SpacecraftJourneyState, progress: number): number {
+        const p = Math.max(0, Math.min(1, progress));
+        if (p <= 0) return journey.startMs;
+        if (p >= 1) return journey.endMs;
+
+        if (journey.splitMs !== null && journey.splitProgress > 0 && journey.splitProgress < 1) {
+            if (p <= journey.splitProgress) {
+                const u = p / journey.splitProgress;
+                // Smooth start out of launch hold, steady cruise across transfer phase
+                const ease = u < 0.2 ? 0.2 * Math.pow(u / 0.2, 1.35) : u;
+                return journey.startMs + (journey.splitMs - journey.startMs) * ease;
+            } else {
+                const v = (p - journey.splitProgress) / (1 - journey.splitProgress);
+                const ease = v < 0.5
+                    ? 2 * v * v
+                    : 1 - Math.pow(-2 * v + 2, 2) / 2;
+                return journey.splitMs + (journey.endMs - journey.splitMs) * ease;
+            }
+        }
+
+        // Single-phase smooth ease-in-out
+        const ease = p < 0.5
+            ? 2 * p * p
+            : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        return journey.startMs + (journey.endMs - journey.startMs) * ease;
+    }
+
+    private computeJourneyPhase(journey: SpacecraftJourneyState): SpacecraftJourneyPhase {
+        if (journey.isComplete || journey.progress >= 0.999) return 'arrived';
+        if (journey.progress <= 0.015) return 'launch';
+        const sc = journey.spacecraft;
+        if (sc.data.escaping) {
+            return sc.isInTransit ? 'cruise' : 'interstellar';
+        }
+        if (sc.isInTransit) {
+            return sc.data.name.includes('Cassini') ? 'cruise' : 'transfer';
+        }
+        return 'orbit';
+    }
+
+    private applyJourneyCamera(journey: SpacecraftJourneyState, rawDelta: number, immediate: boolean): void {
+        const sc = journey.spacecraft;
+        if (!sc?.mesh || !this.camera || !this.controls) return;
+
+        sc.mesh.updateWorldMatrix?.(true, false);
+        sc.mesh.getWorldPosition(SceneManager._vJourneyPos);
+
+        const p = Math.max(0, Math.min(1, journey.progress));
+        const bell = Math.sin(p * Math.PI);
+        const closeDist = Math.max(this.realisticDistances ? 0.015 : 1.8, sc.getVisualRadius() * 4.8);
+        const name = sc.data.name;
+
+        SceneManager._vJourneyTarget.copy(SceneManager._vJourneyPos);
+
+        let desiredDist = closeDist;
+        let elevRatio = 0.40;
+        let azOffset = 0.72;
+
+        if (name.includes('Apollo 11')) {
+            if (sc.isInTransit) {
+                const u = sc.transitProgress;
+                const tBell = Math.sin(u * Math.PI);
+                desiredDist = this.realisticDistances
+                    ? (0.045 + 0.24 * tBell)
+                    : (6.2 + 8.0 * tBell);
+                elevRatio = 0.44 + 0.16 * tBell;
+                const earth = this.planets.find(pl => pl.data.name === 'Earth');
+                if (earth) {
+                    earth.orbitGroup.updateWorldMatrix?.(true, false);
+                    earth.orbitGroup.getWorldPosition(SceneManager._vJourneyEarth);
+                    SceneManager._vJourneyTarget.lerp(SceneManager._vJourneyEarth, 0.28 * tBell);
+                }
+            } else {
+                const rem = Math.max(0, Math.min(1, (1 - p) / Math.max(0.05, 1 - (journey.splitProgress || 0.5))));
+                desiredDist = closeDist + (this.realisticDistances ? 0.04 : 3.2) * rem;
+                elevRatio = 0.40;
+            }
+        } else if (name.includes('Cassini')) {
+            if (sc.isInTransit) {
+                const u = sc.transitProgress;
+                const tBell = Math.sin(u * Math.PI);
+                desiredDist = this.realisticDistances
+                    ? (0.08 + 720 * Math.pow(tBell, 0.85))
+                    : (11 + 215 * Math.pow(tBell, 0.85));
+                elevRatio = 0.38 + 0.34 * tBell;
+                azOffset = 0.72 + 0.35 * tBell;
+            } else {
+                const postU = Math.max(0, Math.min(1, (p - journey.splitProgress) / Math.max(0.05, 1 - journey.splitProgress)));
+                const saturnFrame = this.realisticDistances ? 0.22 : 34;
+                desiredDist = closeDist + (saturnFrame - closeDist) * Math.pow(1 - postU, 1.35);
+                elevRatio = 0.42;
+            }
+        } else if (sc.data.escaping) {
+            const radial = SceneManager._vJourneyPos.length();
+            const wideSpan = this.realisticDistances
+                ? Math.min(radial * 0.26, 3200)
+                : Math.min(radial * 0.44, 460);
+            const launchDist = this.realisticDistances ? 0.06 : 9.0;
+            const endDist = closeDist;
+            const baseDist = launchDist * (1 - p) + endDist * p;
+            desiredDist = Math.max(closeDist, baseDist + wideSpan * Math.pow(bell, 0.75));
+            elevRatio = 0.38 + 0.30 * bell;
+            azOffset = 0.72 + 0.45 * bell;
+        } else if (name.includes('James Webb')) {
+            const wideDist = this.realisticDistances ? Math.max(0.16, closeDist * 6) : 8.2;
+            desiredDist = closeDist + (wideDist - closeDist) * Math.pow(bell, 0.65);
+            elevRatio = 0.40 + 0.14 * bell;
+        } else {
+            // Earth orbiters: ISS, Hubble, Sputnik 1
+            const wideDist = this.realisticDistances ? Math.max(0.055, closeDist * 4.5) : 7.0;
+            desiredDist = closeDist + (wideDist - closeDist) * Math.pow(bell, 0.65);
+            elevRatio = 0.40 + 0.10 * bell;
+        }
+
+        const planarDistSq = SceneManager._vJourneyPos.x * SceneManager._vJourneyPos.x + SceneManager._vJourneyPos.z * SceneManager._vJourneyPos.z;
+        if (planarDistSq > 1e-4) {
+            const invLen = 1 / Math.sqrt(planarDistSq);
+            const toSunX = -SceneManager._vJourneyPos.x * invLen;
+            const toSunZ = -SceneManager._vJourneyPos.z * invLen;
+            const cosA = Math.cos(azOffset);
+            const sinA = Math.sin(azOffset);
+            const dirX = toSunX * cosA - toSunZ * sinA;
+            const dirZ = toSunX * sinA + toSunZ * cosA;
+            SceneManager._vJourneyOffset.set(dirX * desiredDist, desiredDist * elevRatio, dirZ * desiredDist);
+        } else {
+            SceneManager._vJourneyOffset.set(desiredDist * 0.85, desiredDist * elevRatio, desiredDist * 0.85);
+        }
+
+        SceneManager._vJourneyDesiredCam.copy(SceneManager._vJourneyTarget).add(SceneManager._vJourneyOffset);
+
+        if (immediate) {
+            this.camera.position.copy(SceneManager._vJourneyDesiredCam);
+            this.controls.target.copy(SceneManager._vJourneyTarget);
+        } else {
+            const alpha = 1 - Math.exp(-Math.max(rawDelta, 0.001) * 4.2);
+            // Translate with target motion first so high-speed heliocentric flight never lags behind
+            if (this.previousBodyPosition) {
+                SceneManager._vDelta.copy(SceneManager._vJourneyPos).sub(this.previousBodyPosition);
+                this.camera.position.add(SceneManager._vDelta);
+                this.controls.target.add(SceneManager._vDelta);
+            }
+            this.camera.position.lerp(SceneManager._vJourneyDesiredCam, alpha);
+            this.controls.target.lerp(SceneManager._vJourneyTarget, alpha);
+        }
+
+        if (this.previousBodyPosition) {
+            this.previousBodyPosition.copy(SceneManager._vJourneyPos);
+        } else {
+            this.previousBodyPosition = SceneManager._vJourneyPos.clone();
+        }
+    }
+
+    public startSpacecraftJourney(
+        spacecraftName: string,
+        launchDate: Date,
+        endDate: Date,
+        restoreTimeScale?: number
+    ): boolean {
+        const sc = this.spacecrafts.find(s => s.data.name === spacecraftName);
+        if (!sc || Number.isNaN(launchDate.getTime())) return false;
+
+        if (this.spacecraftJourney) {
+            this.spacecraftJourney.spacecraft.setJourneyHighlight?.(false);
+            this.spacecraftJourney = null;
+        }
+
+        const startMs = launchDate.getTime();
+        const rawEndMs = Number.isNaN(endDate.getTime()) ? Date.now() : endDate.getTime();
+        const endMs = rawEndMs > startMs + 60_000
+            ? rawEndMs
+            : Math.max(startMs + 86_400_000, Date.now());
+
+        const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
+        let splitMs: number | null = null;
+        let splitProgress = 0;
+        let duration = 10.5;
+
+        if (spacecraftName.includes('Apollo 11')) {
+            splitMs = sc.endTimestamp ?? sc.arrivalTimestamp;
+            splitProgress = 0.68;
+            duration = 12.0;
+        } else if (spacecraftName.includes('Cassini')) {
+            splitMs = sc.arrivalTimestamp;
+            splitProgress = 0.56;
+            duration = 12.5;
+        } else if (spacecraftName.includes('James Webb')) {
+            splitMs = sc.arrivalTimestamp;
+            splitProgress = 0.48;
+            duration = 11.5;
+        } else if (spacecraftName.includes('Voyager 1')) {
+            splitMs = startMs + 4.2 * YEAR_MS;
+            splitProgress = 0.42;
+            duration = 12.5;
+        } else if (spacecraftName.includes('Voyager 2')) {
+            splitMs = startMs + 12.2 * YEAR_MS;
+            splitProgress = 0.46;
+            duration = 12.5;
+        } else if (spacecraftName.includes('Sputnik 1')) {
+            splitMs = sc.endTimestamp;
+            splitProgress = 0.55;
+            duration = 10.5;
+        }
+
+        if (splitMs !== null && !(splitMs > startMs + 60_000 && splitMs < endMs - 60_000)) {
+            splitMs = null;
+            splitProgress = 0;
+        }
+
+        if (!this.showSpacecrafts) {
+            this.toggleSpacecrafts(true);
+        }
+        if ((sc.parentCelestialBody as CelestialBody | undefined)?.isMoon && !this.showMoons) {
+            this.toggleMoons(true);
+        }
+        this.clearSpacecraftFocusedPreviews(sc);
+        sc.setFocusedPreview?.(false);
+        sc.ensureModelBuilt?.();
+        sc.setJourneyHighlight?.(true);
+
+        const savedScale = (restoreTimeScale !== undefined && restoreTimeScale > 0)
+            ? restoreTimeScale
+            : (this.timeScale > 0 ? this.timeScale : SceneManager.DEFAULT_TIME_SCALE);
+
+        this.timeScale = 0;
+        this.onTimeScaleChange?.(0);
+
+        const journey: SpacecraftJourneyState = {
+            spacecraftName: sc.data.name,
+            spacecraft: sc,
+            startMs,
+            endMs,
+            splitMs,
+            splitProgress,
+            holdDuration: 0.75,
+            duration,
+            elapsed: 0,
+            progress: 0,
+            isPaused: false,
+            isComplete: false,
+            restoreTimeScale: savedScale,
+            userTookCamera: false,
+            phase: 'launch'
+        };
+        this.spacecraftJourney = journey;
+
+        this.isInternalJourneySync = true;
+        this.planets.forEach(planet => planet.clearTrail?.());
+        this.simDate = new Date(startMs);
+        this.syncEphemeris(false);
+        this.isInternalJourneySync = false;
+
+        this.focusedBody = sc;
+        this.surfaceViewBody = null;
+        this.focusedStar = null;
+        this.focusedConstellation = null;
+        this.cameraTransition = null;
+        this.camera.up.set(0, 1, 0);
+        this.spacecrafts.forEach(s => s.setShadowCasting?.(s === sc));
+        if (this.controls) {
+            this.controls.autoRotate = false;
+            this.controls.enabled = true;
+        }
+
+        this.applyJourneyCamera(journey, 0, true);
+        this.updateZoomLimits();
+        this.finalizeEphemerisSync();
+        this.onJourneyStateChange?.(journey);
+        return true;
+    }
+
+    public setSpacecraftJourneyPaused(paused: boolean): void {
+        const journey = this.spacecraftJourney;
+        if (!journey) return;
+        if (!paused && journey.isComplete) {
+            this.replaySpacecraftJourney();
+            return;
+        }
+        journey.isPaused = paused;
+        this.renderDirty = true;
+        this.onJourneyStateChange?.(journey);
+    }
+
+    public seekSpacecraftJourney(progress: number): void {
+        const journey = this.spacecraftJourney;
+        if (!journey) return;
+        const p = Math.max(0, Math.min(1, progress));
+        journey.progress = p;
+        journey.elapsed = p <= 0 ? 0 : journey.holdDuration + p * journey.duration;
+        journey.isComplete = p >= 1;
+
+        this.isInternalJourneySync = true;
+        this.simDate = new Date(this.computeJourneyDateMs(journey, p));
+        this.syncEphemeris(false);
+        this.isInternalJourneySync = false;
+
+        journey.phase = this.computeJourneyPhase(journey);
+        if (!journey.userTookCamera && this.focusedBody === journey.spacecraft) {
+            this.applyJourneyCamera(journey, 0, true);
+        }
+        this.finalizeEphemerisSync();
+        this.onJourneyStateChange?.(journey);
+    }
+
+    public replaySpacecraftJourney(): void {
+        const journey = this.spacecraftJourney;
+        if (!journey) return;
+        journey.elapsed = 0;
+        journey.progress = 0;
+        journey.isPaused = false;
+        journey.isComplete = false;
+        journey.userTookCamera = false;
+        journey.phase = 'launch';
+        journey.spacecraft.setJourneyHighlight?.(true);
+
+        this.timeScale = 0;
+        this.onTimeScaleChange?.(0);
+        if (this.controls) {
+            this.controls.autoRotate = false;
+        }
+        this.focusedBody = journey.spacecraft;
+
+        this.isInternalJourneySync = true;
+        this.planets.forEach(planet => planet.clearTrail?.());
+        this.simDate = new Date(journey.startMs);
+        this.syncEphemeris(false);
+        this.isInternalJourneySync = false;
+
+        this.applyJourneyCamera(journey, 0, true);
+        this.updateZoomLimits();
+        this.finalizeEphemerisSync();
+        this.onJourneyStateChange?.(journey);
+    }
+
+    public stopSpacecraftJourney(restoreClock: boolean = true): void {
+        const journey = this.spacecraftJourney;
+        if (!journey) return;
+        journey.spacecraft.setJourneyHighlight?.(false);
+        const savedScale = journey.restoreTimeScale;
+        const wasFocused = this.focusedBody === journey.spacecraft;
+        this.spacecraftJourney = null;
+        if (restoreClock && this.timeScale === 0 && savedScale > 0) {
+            this.timeScale = savedScale;
+            this.onTimeScaleChange?.(this.timeScale);
+        }
+        if (this.controls && wasFocused) {
+            this.controls.autoRotate = true;
+        }
+        this.updateZoomLimits();
+        this.renderDirty = true;
+        this.onJourneyStateChange?.(null);
+    }
+
+    public getSpacecraftJourneyState(): SpacecraftJourneyState | null {
+        return this.spacecraftJourney;
     }
 
     toggleOrbits(visible: boolean) {
@@ -1787,6 +2276,9 @@ export class SceneManager {
     }
 
     focusOnBody(name: string, smooth: boolean = true) {
+        if (this.spacecraftJourney && this.spacecraftJourney.spacecraftName !== name) {
+            this.stopSpacecraftJourney(true);
+        }
         this.renderDirty = true;
         let target: CelestialBody | Comet | Spacecraft | undefined;
 
@@ -1928,6 +2420,9 @@ export class SceneManager {
     }
 
     focusOnStar(starMesh: THREE.Object3D, smooth: boolean = true) {
+        if (this.spacecraftJourney) {
+            this.stopSpacecraftJourney(true);
+        }
         this.renderDirty = true;
         this.clearSpacecraftFocusedPreviews();
         this.focusedBody = null;
@@ -1964,6 +2459,9 @@ export class SceneManager {
     focusOnConstellation(name: string, smooth: boolean = true) {
         const group = this.constellationManager.constellationMeshes.find(g => g.userData.name === name);
         if (!group) return;
+        if (this.spacecraftJourney) {
+            this.stopSpacecraftJourney(true);
+        }
         this.renderDirty = true;
 
         if (!this.constellationManager.isVisible) {
@@ -2024,7 +2522,7 @@ export class SceneManager {
     updateZoomLimits(): void {
         if (!this.controls) return;
 
-        if (this.cameraTransition) {
+        if (this.cameraTransition || (this.spacecraftJourney && !this.spacecraftJourney.isComplete)) {
             this.controls.minDistance = 0.0005;
             this.controls.maxDistance = 100000;
             return;
@@ -2531,6 +3029,9 @@ export class SceneManager {
     }
 
     detachCamera() {
+        if (this.spacecraftJourney) {
+            this.stopSpacecraftJourney(true);
+        }
         this.clearSpacecraftFocusedPreviews();
         this.focusedBody = null;
         this.surfaceViewBody = null;
@@ -2568,6 +3069,9 @@ export class SceneManager {
         this.planets.forEach(findTarget);
 
         if (target && target.mesh) {
+            if (this.spacecraftJourney) {
+                this.stopSpacecraftJourney(true);
+            }
             TextureGenerator.ensureDeferredLoaded?.(target.data.name, () => {
                 this.renderDirty = true;
             });
@@ -2605,6 +3109,10 @@ export class SceneManager {
     }
 
     dispose() {
+        if (this.spacecraftJourney) {
+            this.spacecraftJourney.spacecraft.setJourneyHighlight?.(false);
+            this.spacecraftJourney = null;
+        }
         if (typeof window !== 'undefined') {
             window.removeEventListener('resize', this.onResizeBound);
             window.removeEventListener('orientationchange', this.onOrientationChangeBound);

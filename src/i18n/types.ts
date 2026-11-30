@@ -399,6 +399,21 @@ export interface TranslationSchema {
         activate?: string;
     };
 
+    journey?: {
+        title: string;
+        play: string;
+        pause: string;
+        replay: string;
+        close: string;
+        timelineAria: string;
+        phaseLaunch: string;
+        phaseTransfer: string;
+        phaseCruise: string;
+        phaseOrbit: string;
+        phaseInterstellar: string;
+        phaseArrived: string;
+    };
+
     bodies: Record<string, ItemTranslation>;
     spacecraft: Record<string, ItemTranslation>;
     comets: Record<string, ItemTranslation>;

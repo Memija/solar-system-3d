@@ -395,6 +395,20 @@ export const sr: TranslationSchema = {
         close: 'Изађи из мерења',
         activate: 'Активирај'
     },
+    journey: {
+        title: 'Путовање мисије',
+        play: 'Настави путовање',
+        pause: 'Паузирај путовање',
+        replay: 'Понови',
+        close: 'Затвори путовање',
+        timelineAria: 'Временска линија путовања мисије',
+        phaseLaunch: 'Полетање са Земље',
+        phaseTransfer: 'Трансферна путања',
+        phaseCruise: 'Међупланетарни лет',
+        phaseOrbit: 'У орбити',
+        phaseInterstellar: 'Међузвездани простор',
+        phaseArrived: 'Стигло'
+    },
     bodies: {
         Sun: {
             name: 'Сунце',

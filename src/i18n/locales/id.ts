@@ -395,6 +395,20 @@ export const id: TranslationSchema = {
         close: 'Keluar dari Pengukuran',
         activate: 'Aktifkan'
     },
+    journey: {
+        title: 'Perjalanan Misi',
+        play: 'Lanjutkan Perjalanan',
+        pause: 'Jeda Perjalanan',
+        replay: 'Ulangi',
+        close: 'Tutup Perjalanan',
+        timelineAria: 'Linimasa Perjalanan Misi',
+        phaseLaunch: 'Keberangkatan Peluncuran',
+        phaseTransfer: 'Lintasan Transfer',
+        phaseCruise: 'Jelajah Antariksa',
+        phaseOrbit: 'Di Orbit',
+        phaseInterstellar: 'Ruang Antarbintang',
+        phaseArrived: 'Tiba'
+    },
     bodies: {
         Sun: {
             name: 'Matahari',

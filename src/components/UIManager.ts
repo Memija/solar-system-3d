@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SceneManager } from './SceneManager';
+import { SceneManager, SpacecraftJourneyPhase, SpacecraftJourneyState } from './SceneManager';
 import { Modal } from './Modal';
 import { Minimap } from './Minimap';
 import {
@@ -91,6 +91,19 @@ export class UIManager {
     private measureHudTextEl: HTMLElement | null = null;
     private measureHudClearBtn: HTMLElement | null = null;
     private measureHudCloseBtn: HTMLElement | null = null;
+    private journeyHudBar: HTMLElement | null = null;
+    private journeyNameEl: HTMLElement | null = null;
+    private journeyPhaseEl: HTMLElement | null = null;
+    private journeyDateEl: HTMLElement | null = null;
+    private journeySliderEl: HTMLInputElement | null = null;
+    private journeyPlayPauseBtn: HTMLButtonElement | null = null;
+    private journeyReplayBtn: HTMLButtonElement | null = null;
+    private journeyCloseBtn: HTMLButtonElement | null = null;
+    private lastJourneyDateStr: string = '';
+    private lastJourneyPhase: string = '';
+    private lastJourneyPaused: boolean | null = null;
+    private lastJourneyComplete: boolean | null = null;
+    private lastJourneySliderVal: number = -1;
     private static readonly _measurePosA = new THREE.Vector3();
     private static readonly _measurePosB = new THREE.Vector3();
 
@@ -141,8 +154,14 @@ export class UIManager {
 
         this.createMeasureHudBar();
         this.updateMeasureHud();
+        this.createJourneyHudBar();
+        this.sceneManager.onJourneyStateChange = () => {
+            this.updateJourneyHud();
+        };
+        this.updateJourneyHud();
         this.unsubscribeMeasureMode = EventBus.on('measure-mode-changed', () => {
             this.updateMeasureHud();
+            this.updateJourneyHud();
             this.controlCenter?.syncSwitches();
             if (this.headerSlotsContainer) {
                 HeaderSlotsManager.updateSlotStates(this.headerSlotsContainer, this);
@@ -182,10 +201,20 @@ export class UIManager {
             const customEvent = e as CustomEvent;
             const dateStr = customEvent.detail;
             if (dateStr && typeof this.sceneManager.setSimDate === 'function') {
+                const prevDate = this.sceneManager.simDate
+                    ? new Date(this.sceneManager.simDate.getTime())
+                    : new Date();
+                const prevSpeed = (this.sceneManager.timeScale ?? 0) > 0
+                    ? this.sceneManager.timeScale
+                    : ((this.previousTimeSpeed && this.previousTimeSpeed > 0)
+                        ? this.previousTimeSpeed
+                        : SceneManager.DEFAULT_TIME_SCALE);
+
                 const newDate = new Date(dateStr);
                 this.applySimDateChange(newDate, true);
 
-                // If jumping to a spacecraft's launch date while its dossier modal is open, re-focus it and show its launch importance modal
+                // If jumping to a spacecraft's launch date while its dossier modal is open, re-focus it,
+                // start an animated journey from Launch Date to the destination date, and show its launch importance card
                 const openModalData = this._modal?.isOpen ? this._modal.currentData : null;
                 const targetName = (openModalData && 'launchDate' in openModalData && openModalData.name)
                     ? openModalData.name
@@ -208,12 +237,21 @@ export class UIManager {
                     : null;
                 const isJumpingToTargetLaunch = Boolean(modalLaunchDate && isSameDay(newDate, modalLaunchDate));
 
+                if (isJumpingToTargetLaunch && targetName && typeof this.sceneManager.startSpacecraftJourney === 'function') {
+                    const destDate = prevDate.getTime() > newDate.getTime() + 60_000
+                        ? prevDate
+                        : new Date();
+                    this.sceneManager.startSpacecraftJourney(targetName, newDate, destDate, prevSpeed);
+                    this.updateJourneyHud();
+                }
+
                 const matchedEvent = HISTORICAL_SPACE_EVENTS.find(evt =>
                     (isJumpingToTargetLaunch && targetName && evt.target === targetName) ||
                     isSameDay(newDate, evt.date)
                 );
                 if (matchedEvent) {
                     this.activeHistoricalEventId = matchedEvent.id;
+                    this.eventModal.modalElement.classList.toggle('journey-event-toast', isJumpingToTargetLaunch);
                     this.eventModal.show({
                         name: getLocalizedEventName(matchedEvent),
                         description: `<div style="padding: 10px; background-color: rgba(255, 215, 0, 0.2); margin-bottom: 10px; color: white;">${getLocalizedEventImpact(matchedEvent)}</div>`
@@ -258,6 +296,7 @@ export class UIManager {
                 this.showModal(foundData);
                 if (eventName && eventImpact) {
                     this.activeHistoricalEventId = customEvent.detail?.eventId || null;
+                    this.eventModal.modalElement.classList.remove('journey-event-toast');
                     this.eventModal.show({
                         name: `${eventName}`,
                         description: `<div style="padding: 10px; background-color: rgba(255, 215, 0, 0.2); margin-bottom: 10px; color: white;">${eventImpact}</div>`
@@ -530,6 +569,7 @@ export class UIManager {
         if (this.sceneManager.measureMode && this.sceneManager.measureTargetA && this.sceneManager.measureTargetB) {
             this.updateMeasureHud();
         }
+        this.updateJourneyHud();
     }
 
     private static readonly ORBITAL_VELOCITIES: ReadonlyArray<readonly [string, number, string]> = [
@@ -670,6 +710,9 @@ export class UIManager {
         if (this.sceneManager.measureMode && this.sceneManager.measureTargetA && this.sceneManager.measureTargetB) {
             this.updateMeasureHud();
         }
+        if (this.sceneManager.getSpacecraftJourneyState?.()) {
+            this.updateJourneyHud();
+        }
     }
 
     public syncTransportState(): void {
@@ -738,6 +781,10 @@ export class UIManager {
 
     private applyTimeSpeed(nextSpeed: number): void {
         if (!this.sceneManager) return;
+        if (nextSpeed > 0 && this.sceneManager.getSpacecraftJourneyState?.()) {
+            this.sceneManager.stopSpacecraftJourney?.(false);
+            this.updateJourneyHud();
+        }
         if (nextSpeed === 0 && (this.sceneManager.timeScale ?? 0) > 0) {
             this.previousTimeSpeed = this.sceneManager.timeScale;
         } else if (nextSpeed > 0) {
@@ -752,6 +799,12 @@ export class UIManager {
 
     public togglePause(): void {
         if (!this.sceneManager) return;
+        const journey = this.sceneManager.getSpacecraftJourneyState?.();
+        if (journey && !journey.isComplete) {
+            this.sceneManager.setSpacecraftJourneyPaused?.(!journey.isPaused);
+            this.updateJourneyHud();
+            return;
+        }
         if (this.sceneManager.timeScale === 0) {
             const restored = (this.previousTimeSpeed && this.previousTimeSpeed > 0)
                 ? this.previousTimeSpeed
@@ -1395,6 +1448,10 @@ export class UIManager {
             }
 
             this.updateMeasureHud();
+            this.lastJourneyPhase = '';
+            this.lastJourneyPaused = null;
+            this.lastJourneyComplete = null;
+            this.updateJourneyHud();
         });
 
         this.uiContainer.appendChild(menuContainer);
@@ -1462,6 +1519,207 @@ export class UIManager {
         this.measureHudCloseBtn = closeBtn;
         this.uiContainer.appendChild(hud);
         return hud;
+    }
+
+    private createJourneyHudBar(): HTMLElement {
+        if (this.journeyHudBar) return this.journeyHudBar;
+
+        const hud = document.createElement('div');
+        hud.className = 'journey-hud-bar';
+        hud.id = 'journeyHudBar';
+        hud.style.display = 'none';
+
+        const icon = document.createElement('span');
+        icon.className = 'journey-hud-icon';
+        icon.innerHTML = svgIcon('rocket');
+        hud.appendChild(icon);
+
+        const meta = document.createElement('div');
+        meta.className = 'journey-hud-meta';
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'journey-hud-name';
+        meta.appendChild(nameEl);
+
+        const phaseEl = document.createElement('span');
+        phaseEl.className = 'journey-hud-phase';
+        meta.appendChild(phaseEl);
+
+        hud.appendChild(meta);
+
+        const dateEl = document.createElement('span');
+        dateEl.className = 'journey-hud-date';
+        hud.appendChild(dateEl);
+
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = '0';
+        slider.max = '1000';
+        slider.value = '0';
+        slider.className = 'journey-hud-scrubber';
+        slider.setAttribute('aria-label', i18n.t('journey.timelineAria') || 'Mission Journey Timeline');
+        slider.addEventListener('input', (e) => {
+            e.stopPropagation();
+            const frac = Math.max(0, Math.min(1, Number(slider.value) / 1000));
+            this.sceneManager.seekSpacecraftJourney?.(frac);
+            this.updateJourneyHud();
+        });
+        hud.appendChild(slider);
+
+        const actions = document.createElement('div');
+        actions.className = 'journey-hud-actions';
+
+        const playPauseBtn = document.createElement('button');
+        playPauseBtn.type = 'button';
+        playPauseBtn.className = 'journey-action-btn play-pause-btn';
+        playPauseBtn.innerHTML = svgIcon('pause');
+        playPauseBtn.onclick = (e) => {
+            e.stopPropagation();
+            const state = this.sceneManager.getSpacecraftJourneyState?.();
+            if (!state) return;
+            if (state.isComplete) {
+                this.sceneManager.replaySpacecraftJourney?.();
+            } else {
+                this.sceneManager.setSpacecraftJourneyPaused?.(!state.isPaused);
+            }
+            this.updateJourneyHud();
+        };
+        actions.appendChild(playPauseBtn);
+
+        const replayBtn = document.createElement('button');
+        replayBtn.type = 'button';
+        replayBtn.className = 'journey-action-btn replay-btn';
+        replayBtn.innerHTML = `${svgIcon('reset')} <span class="journey-btn-label">${i18n.t('journey.replay') || 'Replay'}</span>`;
+        replayBtn.title = i18n.t('journey.replay') || 'Replay';
+        replayBtn.setAttribute('aria-label', i18n.t('journey.replay') || 'Replay');
+        replayBtn.onclick = (e) => {
+            e.stopPropagation();
+            this.sceneManager.replaySpacecraftJourney?.();
+            this.updateJourneyHud();
+        };
+        actions.appendChild(replayBtn);
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'journey-action-btn close-btn';
+        closeBtn.innerHTML = svgIcon('close');
+        closeBtn.title = i18n.t('journey.close') || 'Close Journey';
+        closeBtn.setAttribute('aria-label', i18n.t('journey.close') || 'Close Journey');
+        closeBtn.onclick = (e) => {
+            e.stopPropagation();
+            this.sceneManager.stopSpacecraftJourney?.(true);
+            this.updateJourneyHud();
+        };
+        actions.appendChild(closeBtn);
+
+        hud.appendChild(actions);
+
+        this.journeyHudBar = hud;
+        this.journeyNameEl = nameEl;
+        this.journeyPhaseEl = phaseEl;
+        this.journeyDateEl = dateEl;
+        this.journeySliderEl = slider;
+        this.journeyPlayPauseBtn = playPauseBtn;
+        this.journeyReplayBtn = replayBtn;
+        this.journeyCloseBtn = closeBtn;
+        this.uiContainer.appendChild(hud);
+        return hud;
+    }
+
+    private getJourneyPhaseLabel(phase: SpacecraftJourneyPhase): string {
+        const keyMap: Record<SpacecraftJourneyPhase, [string, string]> = {
+            launch: ['journey.phaseLaunch', 'Launch Departure'],
+            transfer: ['journey.phaseTransfer', 'Transfer Trajectory'],
+            cruise: ['journey.phaseCruise', 'Deep Space Cruise'],
+            orbit: ['journey.phaseOrbit', 'In Orbit'],
+            interstellar: ['journey.phaseInterstellar', 'Interstellar Space'],
+            arrived: ['journey.phaseArrived', 'Arrived']
+        };
+        const [key, fallback] = keyMap[phase] || ['journey.phaseCruise', 'Deep Space Cruise'];
+        const val = i18n.t(key);
+        return val && val !== key ? val : fallback;
+    }
+
+    public updateJourneyHud(): void {
+        if (!this.journeyHudBar) return;
+        const state: SpacecraftJourneyState | null | undefined = this.sceneManager.getSpacecraftJourneyState?.();
+        if (!state) {
+            if (this.journeyHudBar.style.display !== 'none') {
+                this.journeyHudBar.style.display = 'none';
+            }
+            this.lastJourneyDateStr = '';
+            this.lastJourneyPhase = '';
+            this.lastJourneyPaused = null;
+            this.lastJourneyComplete = null;
+            this.lastJourneySliderVal = -1;
+            return;
+        }
+
+        if (this.journeyHudBar.style.display !== 'flex') {
+            this.journeyHudBar.style.display = 'flex';
+        }
+
+        const measureVisible = Boolean(this.measureHudBar && this.measureHudBar.style.display !== 'none');
+        this.journeyHudBar.classList.toggle('has-measure-hud', measureVisible);
+
+        const localizedName = i18n.getSpacecraftName(state.spacecraftName) || state.spacecraftName;
+        if (this.journeyNameEl && this.journeyNameEl.textContent !== localizedName) {
+            this.journeyNameEl.textContent = localizedName;
+        }
+
+        const simDate = this.sceneManager.simDate || new Date(state.startMs);
+        const yyyy = simDate.getUTCFullYear();
+        const mm = String(simDate.getUTCMonth() + 1).padStart(2, '0');
+        const dd = String(simDate.getUTCDate()).padStart(2, '0');
+        const dateStr = `${yyyy}-${mm}-${dd}`;
+        if (dateStr !== this.lastJourneyDateStr) {
+            this.lastJourneyDateStr = dateStr;
+            if (this.journeyDateEl) {
+                this.journeyDateEl.textContent = dateStr;
+            }
+        }
+
+        const sliderVal = Math.round(Math.max(0, Math.min(1, state.progress)) * 1000);
+        if (sliderVal !== this.lastJourneySliderVal && this.journeySliderEl) {
+            this.lastJourneySliderVal = sliderVal;
+            this.journeySliderEl.value = String(sliderVal);
+            this.journeySliderEl.style.setProperty('--journey-pct', `${(sliderVal / 10).toFixed(1)}%`);
+        }
+
+        if (state.phase !== this.lastJourneyPhase && this.journeyPhaseEl) {
+            this.lastJourneyPhase = state.phase;
+            this.journeyPhaseEl.textContent = this.getJourneyPhaseLabel(state.phase);
+            this.journeyPhaseEl.setAttribute('data-phase', state.phase);
+        }
+
+        if (state.isPaused !== this.lastJourneyPaused || state.isComplete !== this.lastJourneyComplete) {
+            this.lastJourneyPaused = state.isPaused;
+            this.lastJourneyComplete = state.isComplete;
+            const showPlayIcon = state.isPaused || state.isComplete;
+            if (this.journeyPlayPauseBtn) {
+                this.journeyPlayPauseBtn.innerHTML = svgIcon(showPlayIcon ? 'play' : 'pause');
+                const label = showPlayIcon
+                    ? (i18n.t('journey.play') || 'Resume Journey')
+                    : (i18n.t('journey.pause') || 'Pause Journey');
+                this.journeyPlayPauseBtn.title = label;
+                this.journeyPlayPauseBtn.setAttribute('aria-label', label);
+            }
+            if (this.journeyReplayBtn) {
+                const replayLabel = i18n.t('journey.replay') || 'Replay';
+                this.journeyReplayBtn.innerHTML = `${svgIcon('reset')} <span class="journey-btn-label">${replayLabel}</span>`;
+                this.journeyReplayBtn.title = replayLabel;
+                this.journeyReplayBtn.setAttribute('aria-label', replayLabel);
+            }
+            if (this.journeyCloseBtn) {
+                const closeLabel = i18n.t('journey.close') || 'Close Journey';
+                this.journeyCloseBtn.title = closeLabel;
+                this.journeyCloseBtn.setAttribute('aria-label', closeLabel);
+            }
+            if (this.journeySliderEl) {
+                this.journeySliderEl.setAttribute('aria-label', i18n.t('journey.timelineAria') || 'Mission Journey Timeline');
+            }
+            this.journeyHudBar.classList.toggle('is-complete', state.isComplete);
+        }
     }
 
     public updateMeasureHud(): void {
@@ -1921,6 +2179,14 @@ export class UIManager {
         if (this.measureHudBar?.parentElement) {
             this.measureHudBar.parentElement.removeChild(this.measureHudBar);
             this.measureHudBar = null;
+        }
+
+        if (this.journeyHudBar?.parentElement) {
+            this.journeyHudBar.parentElement.removeChild(this.journeyHudBar);
+            this.journeyHudBar = null;
+        }
+        if (this.sceneManager) {
+            this.sceneManager.onJourneyStateChange = undefined;
         }
 
         if (this.menuContainer?.parentElement) {

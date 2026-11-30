@@ -395,6 +395,20 @@ export const en: TranslationSchema = {
         close: 'Exit Measurement',
         activate: 'Activate'
     },
+    journey: {
+        title: 'Mission Journey',
+        play: 'Resume Journey',
+        pause: 'Pause Journey',
+        replay: 'Replay',
+        close: 'Close Journey',
+        timelineAria: 'Mission Journey Timeline',
+        phaseLaunch: 'Launch Departure',
+        phaseTransfer: 'Transfer Trajectory',
+        phaseCruise: 'Deep Space Cruise',
+        phaseOrbit: 'In Orbit',
+        phaseInterstellar: 'Interstellar Space',
+        phaseArrived: 'Arrived'
+    },
     bodies: {
         Sun: {
             name: 'Sun',

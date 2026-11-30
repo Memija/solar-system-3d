@@ -395,6 +395,20 @@ export const pl: TranslationSchema = {
         close: 'Zakończ pomiar',
         activate: 'Aktywuj'
     },
+    journey: {
+        title: 'Podróż misji',
+        play: 'Wznów podróż',
+        pause: 'Wstrzymaj podróż',
+        replay: 'Powtórz',
+        close: 'Zamknij podróż',
+        timelineAria: 'Oś czasu podróży misji',
+        phaseLaunch: 'Start z Ziemi',
+        phaseTransfer: 'Trajektoria transferowa',
+        phaseCruise: 'Przelot międzyplanetarny',
+        phaseOrbit: 'Na orbicie',
+        phaseInterstellar: 'Przestrzeń międzygwiazdowa',
+        phaseArrived: 'Dotarto'
+    },
     bodies: {
         Sun: {
             name: 'Słońce',

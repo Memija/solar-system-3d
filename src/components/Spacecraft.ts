@@ -10,6 +10,7 @@ export class Spacecraft {
     mesh: THREE.Group; // Spacecraft usually composed of multiple parts
     orbitLine: THREE.LineLoop | null;
     escapeLine: THREE.Line | null = null;
+    transitLine: THREE.Line | null = null;
     markerSprite: THREE.Sprite | null = null;
     orbitGroup: THREE.Group;
     baseGroup: THREE.Group;
@@ -18,9 +19,13 @@ export class Spacecraft {
     isActive: boolean = true;
     spacecraftEnabled: boolean = true;
     isFocusedPreview: boolean = false;
+    isInTransit: boolean = false;
+    transitProgress: number = 1;
+    journeyHighlight: boolean = false;
     materials: THREE.Material[] = [];
     parentCelestialBody?: { data: { radius: number; displayRadius?: number } };
     readonly launchTimestamp: number | null = null;
+    readonly arrivalTimestamp: number | null = null;
     readonly endTimestamp: number | null = null;
     private baseModelScale: number = 1.0;
     private beaconMesh: THREE.Mesh | null = null;
@@ -31,31 +36,62 @@ export class Spacecraft {
     private lazyModel: boolean = false;
     private modelBuilt: boolean = false;
     private getEnvironmentMap?: () => THREE.Texture | null;
-    private shadowCastingEnabled: boolean = false;
+    private getEarthWorldPosition?: (out: THREE.Vector3) => boolean;
+    private getEarthPositionAtDate?: (dateMs: number, out: THREE.Vector3) => boolean;
+    private getTargetBodyWorldPosition?: (out: THREE.Vector3) => boolean;
+    private getTargetPositionAtDate?: (dateMs: number, out: THREE.Vector3) => boolean;
     private currentScaleFactor: number = 1.0;
+    private shadowCastingEnabled: boolean = false;
     private currentSizeRatio: number = 1.0;
     private orbitEnabled: boolean = true;
     private static _sharedBeaconGeo: THREE.SphereGeometry | null = null;
     private static _sharedActiveMarkerTex: THREE.Texture | null = null;
     private static _sharedInactiveMarkerTex: THREE.Texture | null = null;
     private static readonly _tempWorldPos = new THREE.Vector3();
+    private static readonly _vLaunchEarth = new THREE.Vector3();
+    private static readonly _vLiveEarth = new THREE.Vector3();
+    private static readonly _vTargetWorld = new THREE.Vector3();
+    private static readonly _vTransitPoint = new THREE.Vector3();
+    private static readonly _vTransitLocal = new THREE.Vector3();
+    private static readonly _vTransitCtrl = new THREE.Vector3();
+    private static readonly _vTransitEntry = new THREE.Vector3();
+    private static readonly _vTransitDir = new THREE.Vector3();
 
     constructor(
         data: SpacecraftData,
         parent: THREE.Object3D,
-        options?: { lazyModel?: boolean; getEnvironmentMap?: () => THREE.Texture | null }
+        options?: {
+            lazyModel?: boolean;
+            getEnvironmentMap?: () => THREE.Texture | null;
+            getEarthWorldPosition?: (out: THREE.Vector3) => boolean;
+            getEarthPositionAtDate?: (dateMs: number, out: THREE.Vector3) => boolean;
+            getTargetBodyWorldPosition?: (out: THREE.Vector3) => boolean;
+            getTargetPositionAtDate?: (dateMs: number, out: THREE.Vector3) => boolean;
+        }
     ) {
         this.data = data;
         this.parent = parent;
         this.orbitLine = null;
         this.lazyModel = Boolean(options?.lazyModel);
         this.getEnvironmentMap = options?.getEnvironmentMap;
+        this.getEarthWorldPosition = options?.getEarthWorldPosition;
+        this.getEarthPositionAtDate = options?.getEarthPositionAtDate;
+        this.getTargetBodyWorldPosition = options?.getTargetBodyWorldPosition;
+        this.getTargetPositionAtDate = options?.getTargetPositionAtDate;
 
         if (this.data.launchDate) {
             this.launchTimestamp = new Date(this.data.launchDate).getTime();
         }
         if (this.data.endDate) {
             this.endTimestamp = new Date(this.data.endDate).getTime();
+        }
+        // Historical transit arrival milestones for missions departing Earth to distant destinations
+        if (this.data.name.includes('Apollo 11')) {
+            this.arrivalTimestamp = Date.UTC(1969, 6, 19, 17, 21, 0); // Lunar Orbit Insertion
+        } else if (this.data.name.includes('Cassini')) {
+            this.arrivalTimestamp = Date.UTC(2004, 6, 1, 2, 48, 0); // Saturn Orbit Insertion
+        } else if (this.data.name.includes('James Webb')) {
+            this.arrivalTimestamp = Date.UTC(2022, 0, 24, 19, 0, 0); // Sun-Earth L2 Halo Insertion
         }
 
         // Secure random angle
@@ -90,6 +126,9 @@ export class Spacecraft {
 
         if (!this.data.escaping) {
             this.createOrbit();
+            if (this.arrivalTimestamp !== null) {
+                this.createTransitLine();
+            }
         } else {
             // For escaping spacecraft, set initial position
             this.orbitGroup.position.set(this.data.distance, 0, 0);
@@ -2201,52 +2240,178 @@ export class Spacecraft {
         this.baseGroup.add(this.orbitLine);
     }
 
+    private static readonly ESCAPE_LINE_SAMPLES = 72;
+    private static readonly TRANSIT_LINE_SAMPLES = 64;
+
+    private createTransitLine(): void {
+        const count = Spacecraft.TRANSIT_LINE_SAMPLES + 1;
+        const positions = new Float32Array(count * 3);
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setDrawRange(0, 0);
+        const material = new THREE.LineBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.78,
+            depthWrite: false
+        });
+        this.transitLine = new THREE.Line(geometry, material);
+        this.transitLine.visible = false;
+        this.transitLine.frustumCulled = false;
+        this.transitLine.matrixAutoUpdate = false;
+        this.transitLine.updateMatrix?.();
+        markLineBatchable(this.transitLine);
+        this.baseGroup.add(this.transitLine);
+    }
+
+    private computeVoyagerHelioPos(yearsSinceLaunch: number, out: THREE.Vector3): void {
+        const isVoyager1 = this.data.name.includes('Voyager 1');
+        const auPerYear = isVoyager1 ? 3.483 : 2.914;
+        const azimuth = isVoyager1 ? 1.8059 : 1.2175;
+        const elevation = THREE.MathUtils.degToRad(isVoyager1 ? 35.01 : -38.45);
+        const cosEl = Math.cos(elevation);
+        const sinEl = Math.sin(elevation);
+        const rAsym = (yr: number) => this.realisticDistances
+            ? (1.0 + yr * auPerYear) * 130
+            : 130 + yr * (isVoyager1 ? 16.5 : 14.2);
+
+        const cruiseYears = isVoyager1 ? 4.2 : 12.2;
+        if (
+            yearsSinceLaunch >= cruiseYears ||
+            !this.getEarthPositionAtDate ||
+            this.launchTimestamp === null ||
+            !this.getEarthPositionAtDate(this.launchTimestamp, Spacecraft._vLaunchEarth)
+        ) {
+            const radialDist = rAsym(yearsSinceLaunch);
+            out.set(
+                radialDist * cosEl * Math.cos(azimuth),
+                radialDist * sinEl,
+                radialDist * cosEl * Math.sin(azimuth)
+            );
+            return;
+        }
+
+        // Smooth Grand Tour trajectory departing Earth's real launch-day heliocentric position in the ecliptic plane,
+        // curving prograde through the outer planetary zone and bending into the true interstellar escape vector.
+        const r0 = Math.hypot(Spacecraft._vLaunchEarth.x, Spacecraft._vLaunchEarth.z);
+        const theta0 = Math.atan2(Spacecraft._vLaunchEarth.z, Spacecraft._vLaunchEarth.x);
+        const rStart = r0 + (this.realisticDistances ? 0.04 : 2.6);
+        const rEnd = rAsym(cruiseYears);
+
+        // Counter-clockwise prograde sweep around +Y decreases atan2(z, x)
+        let dTheta = azimuth - theta0;
+        while (dTheta > 0) dTheta -= Math.PI * 2;
+        while (dTheta < -Math.PI * 2) dTheta += Math.PI * 2;
+        if (Math.abs(dTheta) < 0.45) dTheta -= Math.PI * 2;
+
+        const u = Math.max(0, Math.min(1, yearsSinceLaunch / cruiseYears));
+        const s = u * u * (3 - 2 * u);
+        const r = rStart + (rEnd - rStart) * Math.pow(u, 1.15);
+        const theta = theta0 + dTheta * s;
+        const el = elevation * Math.pow(s, 1.9);
+        const cEl = Math.cos(el);
+        out.set(
+            r * cEl * Math.cos(theta),
+            r * Math.sin(el),
+            r * cEl * Math.sin(theta)
+        );
+    }
+
     private createEscapeTrajectory(): void {
         const isVoyager1 = this.data.name.includes('Voyager 1');
         const isVoyager2 = this.data.name.includes('Voyager 2');
         if (!isVoyager1 && !isVoyager2) return;
 
-        const positions = new Float32Array(6);
+        const count = Spacecraft.ESCAPE_LINE_SAMPLES + 1;
+        const positions = new Float32Array(count * 3);
         const azimuth = isVoyager1 ? 1.8059 : 1.2175;
         const elevation = THREE.MathUtils.degToRad(isVoyager1 ? 35.01 : -38.45);
         const cosEl = Math.cos(elevation);
         const startDist = 130;
-        positions[0] = startDist * cosEl * Math.cos(azimuth);
-        positions[1] = startDist * Math.sin(elevation);
-        positions[2] = startDist * cosEl * Math.sin(azimuth);
-        positions[3] = this.orbitGroup.position.x || positions[0];
-        positions[4] = this.orbitGroup.position.y || positions[1];
-        positions[5] = this.orbitGroup.position.z || positions[2];
+        const sx = startDist * cosEl * Math.cos(azimuth);
+        const sy = startDist * Math.sin(elevation);
+        const sz = startDist * cosEl * Math.sin(azimuth);
+        for (let i = 0; i < count; i++) {
+            positions[i * 3] = sx;
+            positions[i * 3 + 1] = sy;
+            positions[i * 3 + 2] = sz;
+        }
 
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setDrawRange(0, 2);
         const material = new THREE.LineBasicMaterial({
             color: 0x38bdf8,
             transparent: true,
-            opacity: 0.42,
+            opacity: 0.56,
             depthWrite: false
         });
         this.escapeLine = new THREE.Line(geometry, material);
         this.escapeLine.visible = this.spacecraftEnabled && this.orbitEnabled && this.baseGroup.visible;
+        this.escapeLine.frustumCulled = false;
         this.escapeLine.matrixAutoUpdate = false;
         this.escapeLine.updateMatrix?.();
         markLineBatchable(this.escapeLine);
         this.baseGroup.add(this.escapeLine);
     }
 
-    private updateEscapeTrajectory(): void {
+    private updateEscapeTrajectory(yearsSinceLaunch?: number): void {
         if (!this.escapeLine) return;
         const posAttr = this.escapeLine.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
         if (!posAttr) return;
         const arr = posAttr.array as Float32Array;
-        const px = this.orbitGroup.position.x;
-        const py = this.orbitGroup.position.y;
-        const pz = this.orbitGroup.position.z;
-        if (arr[3] !== px || arr[4] !== py || arr[5] !== pz) {
-            arr[3] = px;
-            arr[4] = py;
-            arr[5] = pz;
+        const samples = Spacecraft.ESCAPE_LINE_SAMPLES;
+
+        if (yearsSinceLaunch === undefined) {
+            const px = this.orbitGroup.position.x;
+            const py = this.orbitGroup.position.y;
+            const pz = this.orbitGroup.position.z;
+            if (arr[3] !== px || arr[4] !== py || arr[5] !== pz) {
+                arr[3] = px;
+                arr[4] = py;
+                arr[5] = pz;
+                this.escapeLine.geometry.setDrawRange(0, 2);
+                posAttr.needsUpdate = true;
+            }
+            return;
+        }
+
+        if (yearsSinceLaunch <= 1e-4) {
+            this.escapeLine.geometry.setDrawRange(0, 0);
             posAttr.needsUpdate = true;
+            return;
+        }
+
+        for (let i = 0; i <= samples; i++) {
+            const ySample = (i / samples) * yearsSinceLaunch;
+            this.computeVoyagerHelioPos(ySample, Spacecraft._vTransitPoint);
+            arr[i * 3] = Spacecraft._vTransitPoint.x;
+            arr[i * 3 + 1] = Spacecraft._vTransitPoint.y;
+            arr[i * 3 + 2] = Spacecraft._vTransitPoint.z;
+        }
+        this.escapeLine.geometry.setDrawRange(0, samples + 1);
+        posAttr.needsUpdate = true;
+    }
+
+    private setTransitLinePointWorld(arr: Float32Array, index: number, worldPos: THREE.Vector3): void {
+        // Convert world coordinate into this.baseGroup local frame (caller ensures baseGroup world matrix is current)
+        Spacecraft._vTransitLocal.copy(worldPos);
+        this.baseGroup.worldToLocal(Spacecraft._vTransitLocal);
+        arr[index * 3] = Spacecraft._vTransitLocal.x;
+        arr[index * 3 + 1] = Spacecraft._vTransitLocal.y;
+        arr[index * 3 + 2] = Spacecraft._vTransitLocal.z;
+    }
+
+    setJourneyHighlight(active: boolean): void {
+        this.journeyHighlight = active;
+        if (this.orbitLine) {
+            (this.orbitLine.material as THREE.LineBasicMaterial).opacity = active ? 0.85 : 0.58;
+        }
+        if (this.escapeLine) {
+            (this.escapeLine.material as THREE.LineBasicMaterial).opacity = active ? 0.88 : 0.56;
+        }
+        if (this.transitLine) {
+            (this.transitLine.material as THREE.LineBasicMaterial).opacity = active ? 0.90 : 0.72;
         }
     }
 
@@ -2260,12 +2425,14 @@ export class Spacecraft {
             if (this.beaconMesh) this.beaconMesh.visible = false;
             if (this.orbitLine) this.orbitLine.visible = false;
             if (this.escapeLine) this.escapeLine.visible = false;
+            if (this.transitLine) this.transitLine.visible = false;
         } else {
             this.mesh.visible = true;
             if (this.markerSprite) this.markerSprite.visible = true;
             if (this.beaconMesh) this.beaconMesh.visible = this.beaconInLodRange;
-            if (this.orbitLine) this.orbitLine.visible = this.orbitEnabled;
+            if (this.orbitLine) this.orbitLine.visible = this.orbitEnabled && (!this.isInTransit || this.transitProgress > 0.88);
             if (this.escapeLine) this.escapeLine.visible = this.orbitEnabled;
+            if (this.transitLine) this.transitLine.visible = this.orbitEnabled && this.isInTransit;
         }
     }
 
@@ -2282,7 +2449,10 @@ export class Spacecraft {
                 if (this.markerSprite) this.markerSprite.visible = false;
                 if (this.orbitLine) this.orbitLine.visible = false;
                 if (this.escapeLine) this.escapeLine.visible = false;
+                if (this.transitLine) this.transitLine.visible = false;
                 if (this.beaconMesh) this.beaconMesh.visible = false;
+                this.isInTransit = false;
+                this.transitProgress = 0;
                 this.orbitGroup.position.set(0, 0, 0);
                 return;
             } else {
@@ -2340,25 +2510,12 @@ export class Spacecraft {
                 const isVoyager2 = this.data.name.includes('Voyager 2');
 
                 if (isVoyager1 || isVoyager2) {
-                    // Heliocentric interstellar escape trajectory departing 1 AU (130 units):
-                    // Voyager 1 climbs +35.01 deg north toward Ophiuchus (~3.483 AU/yr, ecliptic lon 256.53 deg);
-                    // Voyager 2 dives -38.45 deg south toward Pavo (~2.914 AU/yr, ecliptic lon 290.24 deg).
-                    const auPerYear = isVoyager1 ? 3.483 : 2.914;
-                    const radialDist = this.realisticDistances
-                        ? (1.0 + yearsSinceLaunch * auPerYear) * 130
-                        : 130 + yearsSinceLaunch * (isVoyager1 ? 16.5 : 14.2);
-                    const azimuth = isVoyager1 ? 1.8059 : 1.2175;
-                    const elevation = THREE.MathUtils.degToRad(isVoyager1 ? 35.01 : -38.45);
-                    const cosEl = Math.cos(elevation);
-
-                    this.orbitGroup.position.set(
-                        radialDist * cosEl * Math.cos(azimuth),
-                        radialDist * Math.sin(elevation),
-                        radialDist * cosEl * Math.sin(azimuth)
-                    );
+                    this.isInTransit = yearsSinceLaunch < (isVoyager1 ? 4.2 : 12.2);
+                    this.transitProgress = Math.min(1, yearsSinceLaunch / (isVoyager1 ? 4.2 : 12.2));
+                    this.computeVoyagerHelioPos(yearsSinceLaunch, this.orbitGroup.position);
                     // Orient high-gain antenna dish (-Z) back toward inner Solar System / Earth
                     this.mesh.lookAt(0, 0, 0);
-                    this.updateEscapeTrajectory();
+                    this.updateEscapeTrajectory(yearsSinceLaunch);
                 } else {
                     const earthYearInSimSeconds = 2 * Math.PI / 0.5;
                     const effectiveSimTimePassed = yearsSinceLaunch * earthYearInSimSeconds;
@@ -2410,8 +2567,209 @@ export class Spacecraft {
                 z = -Math.sin(this.angle) * a;
             }
 
+            // Authentic Earth-to-destination transfer trajectories between Launch Date and Arrival Date
+            // (Apollo 11: Earth -> Moon TLI; Cassini: Earth -> Saturn interplanetary cruise; JWST: Earth -> Sun-Earth L2)
+            const simMs = simDate ? simDate.getTime() : NaN;
+            const hasTransitWindow =
+                this.launchTimestamp !== null &&
+                this.arrivalTimestamp !== null &&
+                !Number.isNaN(simMs) &&
+                simMs >= this.launchTimestamp &&
+                simMs < this.arrivalTimestamp;
+
+            if (hasTransitWindow && this.launchTimestamp !== null && this.arrivalTimestamp !== null) {
+                const u = Math.max(0, Math.min(1, (simMs - this.launchTimestamp) / (this.arrivalTimestamp - this.launchTimestamp)));
+                this.isInTransit = true;
+                this.transitProgress = u;
+
+                if (this.data.name.includes('James Webb')) {
+                    // 30-day ballistic outward transfer from low Earth orbit out to Sun-Earth L2
+                    const rStart = this.realisticDistances ? 0.014 : 2.38;
+                    const easeOut = 1 - Math.pow(1 - u, 2.15);
+                    const rCur = rStart + (a - rStart) * easeOut;
+                    const dirX = Math.cos(this.angle);
+                    const dirZ = -Math.sin(this.angle);
+                    const haloY = Math.sin(u * Math.PI) * (this.realisticDistances ? 0.004 : 0.22);
+                    this.orbitGroup.position.set(dirX * rCur, haloY, dirZ * rCur);
+                    this.mesh.rotation.y = this.angle;
+
+                    if (this.transitLine) {
+                        const posAttr = this.transitLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+                        const arr = posAttr.array as Float32Array;
+                        const samples = Spacecraft.TRANSIT_LINE_SAMPLES;
+                        for (let i = 0; i <= samples; i++) {
+                            const s = (i / samples) * u;
+                            const rs = rStart + (a - rStart) * (1 - Math.pow(1 - s, 2.15));
+                            const ys = Math.sin(s * Math.PI) * (this.realisticDistances ? 0.004 : 0.22);
+                            arr[i * 3] = dirX * rs;
+                            arr[i * 3 + 1] = ys;
+                            arr[i * 3 + 2] = dirZ * rs;
+                        }
+                        this.transitLine.geometry.setDrawRange(0, u > 0.002 ? samples + 1 : 0);
+                        posAttr.needsUpdate = true;
+                        this.transitLine.visible = this.spacecraftEnabled && this.orbitEnabled && this.baseGroup.visible;
+                    }
+                    if (this.orbitLine) {
+                        this.orbitLine.visible = this.spacecraftEnabled && this.orbitEnabled && this.baseGroup.visible && u > 0.85;
+                    }
+                    return;
+                }
+
+                if (
+                    this.data.name.includes('Apollo 11') &&
+                    this.getEarthWorldPosition &&
+                    this.getTargetBodyWorldPosition &&
+                    this.getEarthWorldPosition(Spacecraft._vLiveEarth) &&
+                    this.getTargetBodyWorldPosition(Spacecraft._vTargetWorld)
+                ) {
+                    // 75.8-hour Translunar Injection (TLI) curved arc from Earth parking orbit to Moon orbit
+                    const earthPos = Spacecraft._vLiveEarth;
+                    const moonPos = Spacecraft._vTargetWorld;
+                    this.baseGroup.updateWorldMatrix?.(true, false);
+                    const entryWorld = Spacecraft._vTransitEntry.set(x, 0, z);
+                    this.baseGroup.localToWorld(entryWorld);
+
+                    const toMoon = Spacecraft._vTransitDir.subVectors(moonPos, earthPos);
+                    const distEM = Math.max(0.01, toMoon.length());
+                    toMoon.divideScalar(distEM);
+                    const earthClear = this.realisticDistances ? 0.014 : 2.38;
+                    const p0 = Spacecraft._vLaunchEarth.copy(earthPos).addScaledVector(toMoon, Math.min(earthClear, distEM * 0.35));
+                    // Prograde curved cislunar control point
+                    const perpX = toMoon.z;
+                    const perpZ = -toMoon.x;
+                    const pCtrl = Spacecraft._vTransitCtrl
+                        .addVectors(p0, entryWorld)
+                        .multiplyScalar(0.5);
+                    pCtrl.x += perpX * distEM * 0.34;
+                    pCtrl.y += distEM * 0.06;
+                    pCtrl.z += perpZ * distEM * 0.34;
+
+                    const evalBezier = (t: number, out: THREE.Vector3) => {
+                        const inv = 1 - t;
+                        out.set(
+                            inv * inv * p0.x + 2 * inv * t * pCtrl.x + t * t * entryWorld.x,
+                            inv * inv * p0.y + 2 * inv * t * pCtrl.y + t * t * entryWorld.y,
+                            inv * inv * p0.z + 2 * inv * t * pCtrl.z + t * t * entryWorld.z
+                        );
+                    };
+
+                    const smoothU = u * u * (3 - 2 * u);
+                    evalBezier(smoothU, Spacecraft._vTransitPoint);
+                    Spacecraft._vTransitLocal.copy(Spacecraft._vTransitPoint);
+                    this.baseGroup.worldToLocal(Spacecraft._vTransitLocal);
+                    this.orbitGroup.position.copy(Spacecraft._vTransitLocal);
+
+                    // Orient Apollo 11 along its translunar flight tangent
+                    const tAhead = Math.min(1, smoothU + 0.02);
+                    evalBezier(tAhead, Spacecraft._vTransitPoint);
+                    const curX = this.orbitGroup.position.x;
+                    const curZ = this.orbitGroup.position.z;
+                    Spacecraft._vTransitLocal.copy(Spacecraft._vTransitPoint);
+                    this.baseGroup.worldToLocal(Spacecraft._vTransitLocal);
+                    const dx = Spacecraft._vTransitLocal.x - curX;
+                    const dz = Spacecraft._vTransitLocal.z - curZ;
+                    if (dx * dx + dz * dz > 1e-8) {
+                        this.mesh.rotation.y = Math.atan2(-dz, dx);
+                    }
+
+                    if (this.transitLine) {
+                        const posAttr = this.transitLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+                        const arr = posAttr.array as Float32Array;
+                        const samples = Spacecraft.TRANSIT_LINE_SAMPLES;
+                        for (let i = 0; i <= samples; i++) {
+                            evalBezier((i / samples) * smoothU, Spacecraft._vTransitPoint);
+                            this.setTransitLinePointWorld(arr, i, Spacecraft._vTransitPoint);
+                        }
+                        this.transitLine.geometry.setDrawRange(0, smoothU > 0.002 ? samples + 1 : 0);
+                        posAttr.needsUpdate = true;
+                        this.transitLine.visible = this.spacecraftEnabled && this.orbitEnabled && this.baseGroup.visible;
+                    }
+                    if (this.orbitLine) {
+                        this.orbitLine.visible = this.spacecraftEnabled && this.orbitEnabled && this.baseGroup.visible && u > 0.88;
+                    }
+                    return;
+                }
+
+                if (
+                    this.data.name.includes('Cassini') &&
+                    this.getEarthPositionAtDate &&
+                    this.getEarthPositionAtDate(this.launchTimestamp, Spacecraft._vLaunchEarth) &&
+                    (
+                        (this.getTargetPositionAtDate && this.getTargetPositionAtDate(this.arrivalTimestamp, Spacecraft._vTargetWorld)) ||
+                        (this.getTargetBodyWorldPosition && this.getTargetBodyWorldPosition(Spacecraft._vTargetWorld))
+                    )
+                ) {
+                    // 6.7-year fixed heliocentric Lambert-style intercept spiral from Earth (1997-10-15) to Saturn (2004-07-01)
+                    this.baseGroup.updateWorldMatrix?.(true, false);
+                    let entryWorld = Spacecraft._vTransitEntry;
+                    if (this.getTargetPositionAtDate) {
+                        // Compute Cassini's exact Saturn-orbit insertion point at arrivalTimestamp
+                        const arrivalYears = (this.arrivalTimestamp - this.launchTimestamp) / (365.25 * 24 * 60 * 60 * 1000);
+                        const earthYearInSimSeconds = 2 * Math.PI / 0.5;
+                        const arrivalAngle = ((((this.data.baseLongitude || 0) + speed * arrivalYears * earthYearInSimSeconds) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+                        const ax = Math.cos(arrivalAngle) * a;
+                        const az = -Math.sin(arrivalAngle) * a;
+                        entryWorld.copy(Spacecraft._vTargetWorld).add(Spacecraft._vTransitLocal.set(ax, 0, az));
+                    } else {
+                        entryWorld.set(x, 0, z);
+                        this.baseGroup.localToWorld(entryWorld);
+                    }
+
+                    const p0 = Spacecraft._vLaunchEarth;
+                    const r0 = Math.hypot(p0.x, p0.z) + (this.realisticDistances ? 0.04 : 2.5);
+                    const theta0 = Math.atan2(p0.z, p0.x);
+                    const r1 = Math.hypot(entryWorld.x, entryWorld.z);
+                    const theta1 = Math.atan2(entryWorld.z, entryWorld.x);
+
+                    // Prograde counter-clockwise interplanetary sweep around the Sun (decreasing atan2)
+                    let dTheta = theta1 - theta0;
+                    while (dTheta > 0) dTheta -= Math.PI * 2;
+                    while (dTheta < -Math.PI * 2) dTheta += Math.PI * 2;
+                    if (Math.abs(dTheta) < Math.PI * 0.55) dTheta -= Math.PI * 2;
+
+                    const evalSpiral = (t: number, out: THREE.Vector3) => {
+                        const s = t * t * (3 - 2 * t);
+                        const r = r0 + (r1 - r0) * s;
+                        const th = theta0 + dTheta * t;
+                        const y = p0.y + (entryWorld.y - p0.y) * s;
+                        out.set(r * Math.cos(th), y, r * Math.sin(th));
+                    };
+
+                    evalSpiral(u, Spacecraft._vTransitPoint);
+                    Spacecraft._vTransitLocal.copy(Spacecraft._vTransitPoint);
+                    this.baseGroup.worldToLocal(Spacecraft._vTransitLocal);
+                    this.orbitGroup.position.copy(Spacecraft._vTransitLocal);
+                    this.mesh.rotation.y = this.angle;
+
+                    if (this.transitLine) {
+                        const posAttr = this.transitLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+                        const arr = posAttr.array as Float32Array;
+                        const samples = Spacecraft.TRANSIT_LINE_SAMPLES;
+                        for (let i = 0; i <= samples; i++) {
+                            evalSpiral((i / samples) * u, Spacecraft._vTransitPoint);
+                            this.setTransitLinePointWorld(arr, i, Spacecraft._vTransitPoint);
+                        }
+                        this.transitLine.geometry.setDrawRange(0, u > 0.002 ? samples + 1 : 0);
+                        posAttr.needsUpdate = true;
+                        this.transitLine.visible = this.spacecraftEnabled && this.orbitEnabled && this.baseGroup.visible;
+                    }
+                    if (this.orbitLine) {
+                        this.orbitLine.visible = this.spacecraftEnabled && this.orbitEnabled && this.baseGroup.visible && u > 0.90;
+                    }
+                    return;
+                }
+            }
+
+            this.isInTransit = false;
+            this.transitProgress = 1;
             this.orbitGroup.position.set(x, 0, z);
             this.mesh.rotation.y = this.angle;
+            if (this.transitLine) {
+                this.transitLine.visible = false;
+            }
+            if (this.orbitLine) {
+                this.orbitLine.visible = this.spacecraftEnabled && this.orbitEnabled && this.baseGroup.visible;
+            }
         }
     }
 
@@ -2421,6 +2779,7 @@ export class Spacecraft {
             if (this.markerSprite) this.markerSprite.visible = false;
             if (this.orbitLine) this.orbitLine.visible = false;
             if (this.escapeLine) this.escapeLine.visible = false;
+            if (this.transitLine) this.transitLine.visible = false;
             this.beaconInLodRange = false;
             if (this.beaconMesh) this.beaconMesh.visible = false;
             return;
@@ -2433,10 +2792,13 @@ export class Spacecraft {
         }
         this.mesh.visible = showMesh;
         if (this.orbitLine) {
-            this.orbitLine.visible = this.orbitEnabled;
+            this.orbitLine.visible = this.orbitEnabled && (!this.isInTransit || this.transitProgress > 0.88);
         }
         if (this.escapeLine) {
             this.escapeLine.visible = this.orbitEnabled;
+        }
+        if (this.transitLine) {
+            this.transitLine.visible = this.orbitEnabled && this.isInTransit;
         }
         const closeFadeDist = this.getVisualRadius() * 12;
         if (this.markerSprite) {
@@ -2452,10 +2814,13 @@ export class Spacecraft {
         this.orbitEnabled = visible;
         const canShow = visible && this.spacecraftEnabled && this.baseGroup.visible;
         if (this.orbitLine) {
-            this.orbitLine.visible = canShow;
+            this.orbitLine.visible = canShow && (!this.isInTransit || this.transitProgress > 0.88);
         }
         if (this.escapeLine) {
             this.escapeLine.visible = canShow;
+        }
+        if (this.transitLine) {
+            this.transitLine.visible = canShow && this.isInTransit;
         }
     }
 
@@ -2502,6 +2867,16 @@ export class Spacecraft {
                 (this.escapeLine.material as any)?.dispose?.();
             }
             this.escapeLine = null;
+        }
+
+        if (this.transitLine) {
+            this.transitLine.geometry?.dispose();
+            if (Array.isArray(this.transitLine.material)) {
+                this.transitLine.material.forEach(m => m.dispose());
+            } else {
+                (this.transitLine.material as any)?.dispose?.();
+            }
+            this.transitLine = null;
         }
 
         this.materials.forEach(m => m.dispose());

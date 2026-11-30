@@ -558,6 +558,242 @@ canvas.minimap-radar {
 }
 
 // ==========================================
+// SPACECRAFT MISSION JOURNEY HUD BAR
+// ==========================================
+.journey-hud-bar {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: rgba(8, 14, 30, 0.92);
+    backdrop-filter: blur(18px) saturate(155%);
+    -webkit-backdrop-filter: blur(18px) saturate(155%);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    border-radius: 999px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72), 0 0 24px rgba(56, 189, 248, 0.22);
+    font-family: $font-sans;
+    font-size: 13px;
+    color: #e2e8f0;
+    z-index: 1005;
+    user-select: none;
+    animation: measureSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    max-width: min(94vw, 760px);
+    pointer-events: auto;
+    transition: bottom 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+
+    &.has-measure-hud {
+        bottom: 78px;
+    }
+
+    &.is-complete {
+        border-color: rgba(74, 222, 128, 0.5);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72), 0 0 22px rgba(74, 222, 128, 0.22);
+    }
+
+    .journey-hud-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: rgba(56, 189, 248, 0.14);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        color: $neon-cyan;
+        flex-shrink: 0;
+    }
+
+    .journey-hud-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        flex-shrink: 0;
+
+        .journey-hud-name {
+            font-family: $font-display;
+            font-size: 13px;
+            font-weight: 700;
+            color: #ffffff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 170px;
+        }
+
+        .journey-hud-phase {
+            font-family: $font-display;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: rgba(56, 189, 248, 0.16);
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            color: #7dd3fc;
+            white-space: nowrap;
+
+            &[data-phase='launch'] {
+                background: rgba(251, 191, 36, 0.18);
+                border-color: rgba(251, 191, 36, 0.5);
+                color: #fde68a;
+            }
+
+            &[data-phase='interstellar'] {
+                background: rgba(129, 140, 248, 0.2);
+                border-color: rgba(129, 140, 248, 0.5);
+                color: #c7d2fe;
+            }
+
+            &[data-phase='arrived'] {
+                background: rgba(74, 222, 128, 0.18);
+                border-color: rgba(74, 222, 128, 0.5);
+                color: #86efac;
+            }
+        }
+    }
+
+    .journey-hud-date {
+        font-family: $font-mono;
+        font-size: 12px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: #f8fafc;
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 999px;
+        padding: 3px 9px;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .journey-hud-scrubber {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 150px;
+        min-width: 90px;
+        height: 5px;
+        border-radius: 999px;
+        background: linear-gradient(
+            90deg,
+            $neon-cyan 0%,
+            $neon-cyan var(--journey-pct, 0%),
+            rgba(255, 255, 255, 0.16) var(--journey-pct, 0%),
+            rgba(255, 255, 255, 0.16) 100%
+        );
+        outline: none;
+        cursor: pointer;
+        flex: 1 1 120px;
+
+        &::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid $neon-cyan;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.75);
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+
+        &::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+        }
+
+        &::-moz-range-thumb {
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid $neon-cyan;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.75);
+            cursor: pointer;
+        }
+    }
+
+    .journey-hud-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+
+        .journey-action-btn {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: #e2e8f0;
+            height: 28px;
+            padding: 0 10px;
+            border-radius: 999px;
+            font-family: $font-display;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            white-space: nowrap;
+
+            svg {
+                width: 13px;
+                height: 13px;
+            }
+
+            &:hover {
+                background: rgba(56, 189, 248, 0.22);
+                border-color: $neon-cyan;
+                color: #ffffff;
+            }
+
+            &.play-pause-btn {
+                width: 28px;
+                padding: 0;
+                background: rgba(56, 189, 248, 0.18);
+                border-color: rgba(56, 189, 248, 0.45);
+                color: #38bdf8;
+
+                &:hover {
+                    background: rgba(56, 189, 248, 0.35);
+                    color: #ffffff;
+                }
+            }
+
+            &.close-btn {
+                width: 28px;
+                padding: 0;
+            }
+        }
+    }
+
+    @media (max-width: 768px) {
+        flex-wrap: wrap;
+        justify-content: center;
+        border-radius: 18px;
+        padding: 10px 12px;
+        gap: 8px;
+        bottom: 16px;
+        width: calc(100vw - 24px);
+
+        .journey-hud-scrubber {
+            order: 5;
+            flex: 1 0 100%;
+            width: 100%;
+        }
+
+        .journey-btn-label {
+            display: none;
+        }
+    }
+}
+
+// ==========================================
 // DYNAMIC HEADER SLOTS & CUSTOMIZER MODAL
 // ==========================================
 .obs-header-slots {
