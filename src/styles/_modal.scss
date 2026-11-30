@@ -334,6 +334,29 @@
         }
     }
 
+    // Mission Status Banner (outside active mission window)
+    .mission-status-banner {
+        margin-top: 12px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        font-family: $font-sans;
+        font-size: 12px;
+        line-height: 1.45;
+        font-weight: 500;
+
+        &.is-ended {
+            background: rgba(251, 146, 60, 0.14);
+            border: 1px solid rgba(251, 146, 60, 0.42);
+            color: #fed7aa;
+        }
+
+        &.is-prelaunch {
+            background: rgba(129, 140, 248, 0.14);
+            border: 1px solid rgba(129, 140, 248, 0.42);
+            color: #c7d2fe;
+        }
+    }
+
     // Jump to Date Button
     .jump-to-date-btn {
         background: linear-gradient(135deg, $neon-cyan, $neon-indigo) !important;

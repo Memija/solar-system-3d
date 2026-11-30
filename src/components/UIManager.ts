@@ -220,7 +220,8 @@ export class UIManager {
                     ? openModalData.name
                     : null;
 
-                if (targetName && this.cameraTarget !== targetName) {
+                const focusedName = (this.sceneManager.focusedBody as any)?.data?.name;
+                if (targetName && (this.cameraTarget !== targetName || focusedName !== targetName)) {
                     this.focusOrSurfaceTarget(targetName);
                     this.syncDropdownSelection(targetName);
                 }
@@ -1632,8 +1633,10 @@ export class UIManager {
             transfer: ['journey.phaseTransfer', 'Transfer Trajectory'],
             cruise: ['journey.phaseCruise', 'Deep Space Cruise'],
             orbit: ['journey.phaseOrbit', 'In Orbit'],
+            return: ['journey.phaseReturn', 'Earth Return'],
             interstellar: ['journey.phaseInterstellar', 'Interstellar Space'],
-            arrived: ['journey.phaseArrived', 'Arrived']
+            arrived: ['journey.phaseArrived', 'Arrived'],
+            ended: ['journey.phaseEnded', 'Mission Ended']
         };
         const [key, fallback] = keyMap[phase] || ['journey.phaseCruise', 'Deep Space Cruise'];
         const val = i18n.t(key);

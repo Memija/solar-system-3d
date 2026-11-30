@@ -406,8 +406,12 @@ export const pl: TranslationSchema = {
         phaseTransfer: 'Trajektoria transferowa',
         phaseCruise: 'Przelot międzyplanetarny',
         phaseOrbit: 'Na orbicie',
+        phaseReturn: 'Powrót na Ziemię',
         phaseInterstellar: 'Przestrzeń międzygwiazdowa',
-        phaseArrived: 'Dotarto'
+        phaseArrived: 'Dotarto',
+        phaseEnded: 'Misja zakończona',
+        missionEndedNotice: 'Misja zakończyła się {date} — obiekt nie znajduje się w kosmosie w wybranej dacie.',
+        notYetLaunchedNotice: 'Jeszcze nie wystrzelono ({date}) — obiekt nie znajduje się w kosmosie w wybranej dacie.'
     },
     bodies: {
         Sun: {

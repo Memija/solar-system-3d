@@ -406,8 +406,12 @@ export const en: TranslationSchema = {
         phaseTransfer: 'Transfer Trajectory',
         phaseCruise: 'Deep Space Cruise',
         phaseOrbit: 'In Orbit',
+        phaseReturn: 'Earth Return',
         phaseInterstellar: 'Interstellar Space',
-        phaseArrived: 'Arrived'
+        phaseArrived: 'Arrived',
+        phaseEnded: 'Mission Ended',
+        missionEndedNotice: 'Mission ended on {date} — not in space on the selected date.',
+        notYetLaunchedNotice: 'Not yet launched ({date}) — not in space on the selected date.'
     },
     bodies: {
         Sun: {

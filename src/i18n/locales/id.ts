@@ -406,8 +406,12 @@ export const id: TranslationSchema = {
         phaseTransfer: 'Lintasan Transfer',
         phaseCruise: 'Jelajah Antariksa',
         phaseOrbit: 'Di Orbit',
+        phaseReturn: 'Kembali ke Bumi',
         phaseInterstellar: 'Ruang Antarbintang',
-        phaseArrived: 'Tiba'
+        phaseArrived: 'Tiba',
+        phaseEnded: 'Misi Berakhir',
+        missionEndedNotice: 'Misi berakhir pada {date} — tidak berada di antariksa pada tanggal ini.',
+        notYetLaunchedNotice: 'Belum diluncurkan ({date}) — tidak berada di antariksa pada tanggal ini.'
     },
     bodies: {
         Sun: {

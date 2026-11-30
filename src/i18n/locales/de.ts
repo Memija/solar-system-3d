@@ -406,8 +406,12 @@ export const de: TranslationSchema = {
         phaseTransfer: 'Transferbahn',
         phaseCruise: 'Interplanetarer Flug',
         phaseOrbit: 'Im Orbit',
+        phaseReturn: 'Rückkehr zur Erde',
         phaseInterstellar: 'Interstellarer Raum',
-        phaseArrived: 'Angekommen'
+        phaseArrived: 'Angekommen',
+        phaseEnded: 'Mission beendet',
+        missionEndedNotice: 'Mission endete am {date} – am gewählten Datum nicht im All.',
+        notYetLaunchedNotice: 'Noch nicht gestartet ({date}) – am gewählten Datum nicht im All.'
     },
     bodies: {
         Sun: {

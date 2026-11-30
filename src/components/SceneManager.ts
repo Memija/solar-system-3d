@@ -36,14 +36,17 @@ export type SpacecraftJourneyPhase =
     | 'transfer'
     | 'cruise'
     | 'orbit'
+    | 'return'
     | 'interstellar'
-    | 'arrived';
+    | 'arrived'
+    | 'ended';
 
 export interface SpacecraftJourneyState {
     spacecraftName: string;
     spacecraft: Spacecraft;
     startMs: number;
     endMs: number;
+    endsAtMissionEnd: boolean;
     splitMs: number | null;
     splitProgress: number;
     holdDuration: number;
@@ -1461,7 +1464,7 @@ export class SceneManager {
             this.simDate.setTime(targetMs);
             if (p >= 1) {
                 journey.isComplete = true;
-                journey.phase = 'arrived';
+                journey.phase = journey.endsAtMissionEnd ? 'ended' : 'arrived';
                 journeyJustCompleted = true;
             }
         } else {
@@ -1530,8 +1533,10 @@ export class SceneManager {
             journey.phase = nextPhase;
 
             if (journeyJustCompleted) {
-                this.timeScale = journey.restoreTimeScale;
-                this.onTimeScaleChange?.(this.timeScale);
+                if (!journey.endsAtMissionEnd) {
+                    this.timeScale = journey.restoreTimeScale;
+                    this.onTimeScaleChange?.(this.timeScale);
+                }
                 if (this.controls) {
                     this.controls.autoRotate = this.focusedBody === journey.spacecraft;
                 }
@@ -1718,11 +1723,16 @@ export class SceneManager {
     }
 
     private computeJourneyPhase(journey: SpacecraftJourneyState): SpacecraftJourneyPhase {
-        if (journey.isComplete || journey.progress >= 0.999) return 'arrived';
+        if (journey.isComplete || journey.progress >= 0.999) {
+            return journey.endsAtMissionEnd ? 'ended' : 'arrived';
+        }
         if (journey.progress <= 0.015) return 'launch';
         const sc = journey.spacecraft;
         if (sc.data.escaping) {
             return sc.isInTransit ? 'cruise' : 'interstellar';
+        }
+        if (sc.isReturning) {
+            return 'return';
         }
         if (sc.isInTransit) {
             return sc.data.name.includes('Cassini') ? 'cruise' : 'transfer';
@@ -1858,9 +1868,19 @@ export class SceneManager {
 
         const startMs = launchDate.getTime();
         const rawEndMs = Number.isNaN(endDate.getTime()) ? Date.now() : endDate.getTime();
-        const endMs = rawEndMs > startMs + 60_000
+        const requestedEndMs = rawEndMs > startMs + 60_000
             ? rawEndMs
             : Math.max(startMs + 86_400_000, Date.now());
+        // Completed historical missions (Sputnik 1, Apollo 11, Cassini) end at their historical mission endDate
+        // rather than continuing to orbit after atmospheric reentry, splashdown, or Grand Finale.
+        const endsAtMissionEnd = Boolean(
+            sc.endTimestamp !== null &&
+            sc.endTimestamp > startMs + 60_000 &&
+            requestedEndMs >= sc.endTimestamp
+        );
+        const endMs = endsAtMissionEnd && sc.endTimestamp !== null
+            ? sc.endTimestamp
+            : requestedEndMs;
 
         const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
         let splitMs: number | null = null;
@@ -1868,9 +1888,9 @@ export class SceneManager {
         let duration = 10.5;
 
         if (spacecraftName.includes('Apollo 11')) {
-            splitMs = sc.endTimestamp ?? sc.arrivalTimestamp;
-            splitProgress = 0.68;
-            duration = 12.0;
+            // Full 8.14-day mission naturally spans ~39% outbound TLI, ~30% lunar orbit, ~31% return TEI
+            splitMs = null;
+            duration = 11.5;
         } else if (spacecraftName.includes('Cassini')) {
             splitMs = sc.arrivalTimestamp;
             splitProgress = 0.56;
@@ -1888,8 +1908,7 @@ export class SceneManager {
             splitProgress = 0.50;
             duration = 12.5;
         } else if (spacecraftName.includes('Sputnik 1')) {
-            splitMs = sc.endTimestamp;
-            splitProgress = 0.55;
+            splitMs = null;
             duration = 10.5;
         }
 
@@ -1921,6 +1940,7 @@ export class SceneManager {
             spacecraft: sc,
             startMs,
             endMs,
+            endsAtMissionEnd,
             splitMs,
             splitProgress,
             holdDuration: 0.75,
@@ -2029,8 +2049,9 @@ export class SceneManager {
         journey.spacecraft.setJourneyHighlight?.(false);
         const savedScale = journey.restoreTimeScale;
         const wasFocused = this.focusedBody === journey.spacecraft;
+        const atHistoricEnd = journey.endsAtMissionEnd && this.simDate.getTime() >= journey.endMs;
         this.spacecraftJourney = null;
-        if (restoreClock && this.timeScale === 0 && savedScale > 0) {
+        if (restoreClock && !atHistoricEnd && this.timeScale === 0 && savedScale > 0) {
             this.timeScale = savedScale;
             this.onTimeScaleChange?.(this.timeScale);
         }
@@ -2296,17 +2317,29 @@ export class SceneManager {
         if (target && target.mesh) {
             if (this.spacecrafts.includes(target as Spacecraft)) {
                 const sc = target as Spacecraft;
-                this.clearSpacecraftFocusedPreviews(sc);
+                this.clearSpacecraftFocusedPreviews();
                 if (!this.showSpacecrafts) {
                     this.toggleSpacecrafts(true);
                 }
                 if ((sc.parentCelestialBody as CelestialBody | undefined)?.isMoon && !this.showMoons) {
                     this.toggleMoons(true);
                 }
-                // Show a focused pre-launch spacecraft in 3D without mutating simDate, so its modal still offers "Jump to Launch Date"
-                if (typeof sc.launchTimestamp === 'number' && this.simDate.getTime() < sc.launchTimestamp) {
-                    sc.setFocusedPreview?.(true);
+                // Never materialize a spacecraft in 3D space before its launch date or after its mission end date.
+                // Instead, smoothly focus its host celestial body while keeping simDate unchanged so the dossier's
+                // "Jump to Launch Date" button can replay the historical mission on demand.
+                const simMs = this.simDate.getTime();
+                const isOutsideMissionWindow =
+                    (typeof sc.launchTimestamp === 'number' && simMs < sc.launchTimestamp) ||
+                    (typeof sc.endTimestamp === 'number' && simMs > sc.endTimestamp);
+                if (isOutsideMissionWindow) {
+                    sc.setFocusedPreview?.(false);
                     sc.update(0, this.getSimTimePassed(), this.simDate, 0);
+                    const fallbackName =
+                        (sc as any).parentCelestialBody?.data?.name ||
+                        sc.data?.targetBody ||
+                        'Earth';
+                    this.focusOnBody(fallbackName, smooth);
+                    return;
                 }
             } else {
                 this.clearSpacecraftFocusedPreviews();

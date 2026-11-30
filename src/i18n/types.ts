@@ -410,8 +410,12 @@ export interface TranslationSchema {
         phaseTransfer: string;
         phaseCruise: string;
         phaseOrbit: string;
+        phaseReturn: string;
         phaseInterstellar: string;
         phaseArrived: string;
+        phaseEnded: string;
+        missionEndedNotice?: string;
+        notYetLaunchedNotice?: string;
     };
 
     bodies: Record<string, ItemTranslation>;

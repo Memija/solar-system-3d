@@ -87,10 +87,19 @@ describe('Spacecraft', () => {
         // Active
         spacecraft.update(1, 0, new Date('2019-01-01'));
         expect(spacecraft.isActive).toBe(true);
+        expect(spacecraft.baseGroup.visible).toBe(true);
 
-        // Inactive
+        // Past end date: retired craft is inactive and hidden by default (not orbiting today)
         spacecraft.update(1, 0, new Date('2021-01-01'));
         expect(spacecraft.isActive).toBe(false);
+        expect(spacecraft.isOutsideMissionWindow).toBe(true);
+        expect(spacecraft.baseGroup.visible).toBe(false);
+
+        // Focused preview allows inspecting the retired craft without rendering an active orbit line
+        spacecraft.setFocusedPreview(true);
+        spacecraft.update(1, 0, new Date('2021-01-01'));
+        expect(spacecraft.baseGroup.visible).toBe(true);
+        expect(spacecraft.orbitLine?.visible).toBe(false);
     });
 
     it('should pulse beacon when active and update is called', () => {
@@ -314,7 +323,15 @@ describe('Spacecraft', () => {
         const postLOI = new Date('1969-07-20T20:00:00Z');
         apollo.update(0, 0, postLOI, 0);
         expect(apollo.isInTransit).toBe(false);
+        expect(apollo.isReturning).toBe(false);
         expect(apollo.orbitGroup.position.length()).toBeCloseTo(1.1, 2);
+
+        // Return leg (Trans-Earth Injection) arcs back from Moon toward Earth before splashdown
+        const midTEI = new Date('1969-07-23T12:00:00Z');
+        apollo.update(0, 0, midTEI, 0);
+        expect(apollo.isInTransit).toBe(true);
+        expect(apollo.isReturning).toBe(true);
+        expect(apollo.transitLine?.visible).toBe(true);
 
         // 2. Cassini: departs Earth on 1997-10-15, curves to Saturn by 2004-07-01
         const saturnGroup = new THREE.Group();

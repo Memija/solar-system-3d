@@ -1481,9 +1481,17 @@ describe('UIManager', () => {
         });
 
         uiManager.showModal(cassiniData);
+        const endedBanner = uiManager.modal.contentElement.querySelector<HTMLElement>('.mission-status-banner');
+        expect(endedBanner).not.toBeNull();
+        expect(endedBanner!.classList.contains('is-ended')).toBe(true);
+        expect(endedBanner!.textContent).toContain('2017-09-15');
+
         const jumpBtn = uiManager.modal.contentElement.querySelector<HTMLButtonElement>('.jump-to-date-btn');
         expect(jumpBtn).not.toBeNull();
         jumpBtn!.click();
+
+        // Notice disappears once simDate enters the mission's active launch epoch
+        expect(uiManager.modal.contentElement.querySelector('.mission-status-banner')).toBeNull();
 
         expect(sceneManager.startSpacecraftJourney).toHaveBeenCalledTimes(1);
         expect(sceneManager.startSpacecraftJourney.mock.calls[0][0]).toBe('Cassini');

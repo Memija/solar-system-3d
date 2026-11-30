@@ -391,6 +391,49 @@ export class Modal {
         return `<button type="button" class="jump-to-date-btn" data-date="${escapeAttr(launchDate)}">${i18n.t('ui.jumpToDate', { date: formatted })}</button>`;
     }
 
+    private getMissionStatusNotice(
+        data: ModalData | CustomModalData,
+        simDateOverride?: Date | null
+    ): { kind: 'ended' | 'prelaunch'; text: string } | null {
+        const currentSimDate = simDateOverride !== undefined ? simDateOverride : this.getSimDate?.();
+        if (!(currentSimDate instanceof Date) || Number.isNaN(currentSimDate.getTime())) return null;
+        const curMs = currentSimDate.getTime();
+
+        if ('endDate' in data && data.endDate) {
+            const endObj = new Date(data.endDate);
+            if (!Number.isNaN(endObj.getTime()) && curMs > endObj.getTime()) {
+                const formatted = Modal.formatLaunchDateLabel(data.endDate);
+                const msg = i18n.t('journey.missionEndedNotice', { date: formatted });
+                return {
+                    kind: 'ended',
+                    text: msg && msg !== 'journey.missionEndedNotice'
+                        ? msg
+                        : `Mission ended on ${formatted} — not in space on the selected date.`
+                };
+            }
+        }
+
+        if ('launchDate' in data && data.launchDate) {
+            const launchObj = new Date(data.launchDate);
+            if (!Number.isNaN(launchObj.getTime()) && curMs < launchObj.getTime()) {
+                const formatted = Modal.formatLaunchDateLabel(data.launchDate);
+                const msg = i18n.t('journey.notYetLaunchedNotice', { date: formatted });
+                return {
+                    kind: 'prelaunch',
+                    text: msg && msg !== 'journey.notYetLaunchedNotice'
+                        ? msg
+                        : `Not yet launched (${formatted}) — not in space on the selected date.`
+                };
+            }
+        }
+
+        return null;
+    }
+
+    private createMissionStatusBannerHtml(notice: { kind: 'ended' | 'prelaunch'; text: string }): string {
+        return `<div class="mission-status-banner is-${notice.kind}">${escapeAttr(notice.text)}</div>`;
+    }
+
     private getExtraInfo(data: ModalData | CustomModalData): string {
         const stats: { label: string; value: string; tooltipTitle: string; tooltipText: string; subValue?: string }[] = [];
         let additionalHtml = '';
@@ -413,6 +456,11 @@ export class Modal {
                 tooltipTitle: i18n.t('modal.tooltipTitles.spacecraft'),
                 tooltipText: i18n.t('modal.tooltips.spacecraft')
             });
+
+            const statusNotice = this.getMissionStatusNotice(data);
+            if (statusNotice) {
+                additionalHtml += this.createMissionStatusBannerHtml(statusNotice);
+            }
 
             if (this.shouldShowLaunchDateButton(data)) {
                 additionalHtml += this.createLaunchDateButtonHtml((data as SpacecraftData).launchDate!);
@@ -609,6 +657,24 @@ export class Modal {
 
         const shouldShow = this.shouldShowLaunchDateButton(this.currentData, simDate);
         const existingBtn = this.contentElement.querySelector<HTMLElement>('.jump-to-date-btn');
+        const statusNotice = this.getMissionStatusNotice(this.currentData, simDate);
+        const existingBanner = this.contentElement.querySelector<HTMLElement>('.mission-status-banner');
+
+        if (!statusNotice && existingBanner) {
+            existingBanner.remove();
+        } else if (statusNotice) {
+            const banner = existingBanner || document.createElement('div');
+            banner.className = `mission-status-banner is-${statusNotice.kind}`;
+            banner.textContent = statusNotice.text;
+            if (!existingBanner) {
+                const anchor = existingBtn || this.contentElement.querySelector('.modal-links-section');
+                if (anchor) {
+                    this.contentElement.insertBefore(banner, anchor);
+                } else {
+                    this.contentElement.appendChild(banner);
+                }
+            }
+        }
 
         if (!shouldShow && existingBtn) {
             existingBtn.remove();

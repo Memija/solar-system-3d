@@ -649,10 +649,22 @@ canvas.minimap-radar {
                 color: #c7d2fe;
             }
 
+            &[data-phase='return'] {
+                background: rgba(56, 189, 248, 0.22);
+                border-color: rgba(125, 211, 252, 0.55);
+                color: #bae6fd;
+            }
+
             &[data-phase='arrived'] {
                 background: rgba(74, 222, 128, 0.18);
                 border-color: rgba(74, 222, 128, 0.5);
                 color: #86efac;
+            }
+
+            &[data-phase='ended'] {
+                background: rgba(251, 146, 60, 0.2);
+                border-color: rgba(251, 146, 60, 0.55);
+                color: #fed7aa;
             }
         }
     }

@@ -271,11 +271,13 @@ describe('Astronomical Ephemeris, Orbits & Real-Time Day/Night Accuracy', () => 
         );
         expect(antiSunAngleDeg).toBeLessThan(3.0);
 
-        // 4. Cassini: ended mission on 2017-09-15 (inactive in 2026, active in 2010)
+        // 4. Cassini: ended mission on 2017-09-15 (inactive & hidden in 2026, active & visible in 2010)
         const cassini = manager.spacecrafts.find(s => s.data.name === 'Cassini')!;
         expect(cassini.isActive).toBe(false);
+        expect(cassini.baseGroup.visible).toBe(false);
         manager.setSimDate(new Date('2010-06-01T00:00:00Z'));
         expect(cassini.isActive).toBe(true);
+        expect(cassini.baseGroup.visible).toBe(true);
     });
 
     it('synchronizes trails, asteroid & Kuiper belts, culled moons, camera tracking, and pre-launch spacecraft fallback on setSimDate', () => {
@@ -357,11 +359,19 @@ describe('Astronomical Ephemeris, Orbits & Real-Time Day/Night Accuracy', () => 
         manager.camera.position.set(0, 100, 400);
         (manager as any).refreshAllLODs();
 
-        // 1. From default Solar System overview, all 8 launched spacecraft display visible locator markers
+        // 1. From default Solar System overview in 2026, only the 5 active missions display visible locator markers;
+        // ended missions (Sputnik 1, Apollo 11, Cassini) do not orbit today
         expect(manager.spacecrafts.length).toBe(8);
+        const retiredNames = new Set(['Sputnik 1', 'Apollo 11', 'Cassini']);
         for (const sc of manager.spacecrafts) {
-            expect(sc.baseGroup.visible).toBe(true);
-            expect(sc.markerSprite?.visible).toBe(true);
+            if (retiredNames.has(sc.data.name)) {
+                expect(sc.baseGroup.visible).toBe(false);
+                expect(sc.markerSprite?.visible).toBe(false);
+                expect(sc.orbitLine?.visible).toBe(false);
+            } else {
+                expect(sc.baseGroup.visible).toBe(true);
+                expect(sc.markerSprite?.visible).toBe(true);
+            }
         }
 
         // 2. Focusing ISS builds local-centered geometry, hides close-up marker, and frames tightly in Realistic Scale
@@ -379,11 +389,38 @@ describe('Astronomical Ephemeris, Orbits & Real-Time Day/Night Accuracy', () => 
         const apollo = manager.spacecrafts.find(s => s.data.name === 'Apollo 11')!;
         const earthRealRadius = (earth.data.displayRadius ?? earth.data.radius) * 0.005536;
         const moonRealRadius = (moon.data.displayRadius ?? moon.data.radius) * 0.005536;
-        expect(sputnik.orbitGroup.position.length()).toBeGreaterThan(earthRealRadius);
-        expect(apollo.orbitGroup.position.length()).toBeGreaterThan(moonRealRadius);
-        manager.toggleRealisticDistances(false);
 
-        // 3. Focusing a pre-launch spacecraft while layer is hidden enables spacecraft & previews it in 3D WITHOUT mutating simDate
+        // Verify surface clearance during each spacecraft's active historical mission window
+        manager.setSimDate(new Date('1957-10-15T12:00:00Z'));
+        expect(sputnik.baseGroup.visible).toBe(true);
+        expect(sputnik.orbitGroup.position.length()).toBeGreaterThan(earthRealRadius);
+
+        manager.setSimDate(new Date('1969-07-20T20:17:00Z'));
+        expect(apollo.baseGroup.visible).toBe(true);
+        expect(apollo.orbitGroup.position.length()).toBeGreaterThan(moonRealRadius);
+
+        // Focusing retired spacecraft (Apollo 11, Sputnik 1) in 2026 keeps them hidden (never spawning next to Moon/Earth)
+        // and smoothly focuses their host celestial body without mutating simDate
+        manager.toggleRealisticDistances(false);
+        manager.setSimDate(new Date('2026-11-30T12:00:00Z'));
+        expect(apollo.baseGroup.visible).toBe(false);
+        expect(sputnik.baseGroup.visible).toBe(false);
+
+        manager.focusOnBody('Apollo 11', false);
+        expect(manager.simDate.toISOString()).toBe('2026-11-30T12:00:00.000Z');
+        expect(apollo.baseGroup.visible).toBe(false);
+        expect(apollo.mesh.visible).toBe(false);
+        expect(apollo.orbitLine?.visible).toBe(false);
+        expect(manager.focusedBody?.data.name).toBe('Moon');
+
+        manager.focusOnBody('Sputnik 1', false);
+        expect(manager.simDate.toISOString()).toBe('2026-11-30T12:00:00.000Z');
+        expect(sputnik.baseGroup.visible).toBe(false);
+        expect(sputnik.mesh.visible).toBe(false);
+        expect(manager.focusedBody?.data.name).toBe('Earth');
+
+        // 3. Focusing a pre-launch spacecraft while layer is hidden enables the layer, keeps the unlaunched craft hidden,
+        // focuses its host planet, and does NOT mutate simDate
         manager.toggleSpacecrafts(false);
         manager.setSimDate(new Date('1969-07-20T20:17:00Z'));
         const jwst = manager.spacecrafts.find(s => s.data.name === 'James Webb Space Telescope')!;
@@ -392,13 +429,9 @@ describe('Astronomical Ephemeris, Orbits & Real-Time Day/Night Accuracy', () => 
         manager.focusOnBody('James Webb Space Telescope', false);
         expect(manager.showSpacecrafts).toBe(true);
         expect(manager.simDate.toISOString()).toBe('1969-07-20T20:17:00.000Z');
-        expect(jwst.baseGroup.visible).toBe(true);
-        expect(jwst.mesh.visible).toBe(true);
-        expect(jwst.orbitGroup.position.length()).toBeGreaterThan(0);
-
-        // Switching focus away from pre-launch JWST while still in 1969 hides JWST again
-        manager.focusOnBody('Earth', false);
         expect(jwst.baseGroup.visible).toBe(false);
+        expect(jwst.mesh.visible).toBe(false);
+        expect(manager.focusedBody?.data.name).toBe('Earth');
     });
 
     it('animates spacecraft journeys from authentic Earth launch departure to destination date with pause, seek, replay, and clock restoration', () => {
@@ -449,15 +482,16 @@ describe('Astronomical Ephemeris, Orbits & Real-Time Day/Night Accuracy', () => 
         manager.update();
         expect(manager.getSpacecraftJourneyState()!.progress).toBe(pausedProgress);
 
-        // Resume and advance through completion -> arrives at Saturn on currentDate & restores simulation clock
+        // Resume and advance through completion -> retired Cassini concludes at its historical 2017-09-15 Grand Finale (paused)
         manager.setSpacecraftJourneyPaused(false);
         const state = manager.getSpacecraftJourneyState()!;
+        expect(state.endsAtMissionEnd).toBe(true);
         state.elapsed = state.holdDuration + state.duration - 0.05;
         manager.update();
         expect(state.isComplete).toBe(true);
-        expect(state.phase).toBe('arrived');
-        expect(manager.simDate.getTime()).toBe(currentDate.getTime());
-        expect(manager.timeScale).toBe(restoreScale);
+        expect(state.phase).toBe('ended');
+        expect(manager.simDate.toISOString()).toBe('2017-09-15T11:55:46.000Z');
+        expect(manager.timeScale).toBe(0);
         expect(cassini.isInTransit).toBe(false);
 
         cassini.orbitGroup.updateWorldMatrix(true, false);
@@ -472,11 +506,22 @@ describe('Astronomical Ephemeris, Orbits & Real-Time Day/Night Accuracy', () => 
         expect(manager.getSpacecraftJourneyState()?.isComplete).toBe(false);
         expect(manager.simDate.toISOString()).toBe(launchDate.toISOString());
 
-        // Stopping journey clears highlight and restores clock
+        // Active mission (Voyager 1) journeys all the way to currentDate (2026) and restores simulation clock
+        const voyagerLaunch = new Date('1977-09-05T12:56:00Z');
+        expect(manager.startSpacecraftJourney('Voyager 1', voyagerLaunch, currentDate, restoreScale)).toBe(true);
+        const vState = manager.getSpacecraftJourneyState()!;
+        expect(vState.endsAtMissionEnd).toBe(false);
+        vState.elapsed = vState.holdDuration + vState.duration - 0.05;
+        manager.update();
+        expect(vState.isComplete).toBe(true);
+        expect(vState.phase).toBe('arrived');
+        expect(manager.simDate.getTime()).toBe(currentDate.getTime());
+        expect(manager.timeScale).toBe(restoreScale);
+
+        // Stopping journey clears highlight cleanly
         manager.stopSpacecraftJourney(true);
         expect(manager.getSpacecraftJourneyState()).toBeNull();
         expect(cassini.journeyHighlight).toBe(false);
-        expect(manager.timeScale).toBe(restoreScale);
         expect(onStateChange).toHaveBeenCalled();
     });
 });

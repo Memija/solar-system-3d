@@ -406,8 +406,12 @@ export const bs: TranslationSchema = {
         phaseTransfer: 'Transferna putanja',
         phaseCruise: 'Međuplanetarni let',
         phaseOrbit: 'U orbiti',
+        phaseReturn: 'Povratak na Zemlju',
         phaseInterstellar: 'Međuzvjezdani prostor',
-        phaseArrived: 'Stiglo'
+        phaseArrived: 'Stiglo',
+        phaseEnded: 'Misija završena',
+        missionEndedNotice: 'Misija je završena {date} — letjelica nije u svemiru na odabrani datum.',
+        notYetLaunchedNotice: 'Još nije lansirano ({date}) — letjelica nije u svemiru na odabrani datum.'
     },
     bodies: {
         Sun: {
