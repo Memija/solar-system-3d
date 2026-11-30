@@ -2275,7 +2275,9 @@ export class Spacecraft {
             ? (1.0 + yr * auPerYear) * 130
             : 130 + yr * (isVoyager1 ? 16.5 : 14.2);
 
-        const cruiseYears = isVoyager1 ? 4.2 : 12.2;
+        const cruiseYears = this.realisticDistances
+            ? (isVoyager1 ? 4.2 : 12.2)
+            : (isVoyager1 ? 16.0 : 24.0);
         if (
             yearsSinceLaunch >= cruiseYears ||
             !this.getEarthPositionAtDate ||
@@ -2291,11 +2293,21 @@ export class Spacecraft {
             return;
         }
 
-        // Smooth Grand Tour trajectory departing Earth's real launch-day heliocentric position in the ecliptic plane,
-        // curving prograde through the outer planetary zone and bending into the true interstellar escape vector.
-        const r0 = Math.hypot(Spacecraft._vLaunchEarth.x, Spacecraft._vLaunchEarth.z);
-        const theta0 = Math.atan2(Spacecraft._vLaunchEarth.z, Spacecraft._vLaunchEarth.x);
-        const rStart = r0 + (this.realisticDistances ? 0.04 : 2.6);
+        // Smooth C1-continuous Grand Tour trajectory departing Earth's sunlit prograde limb at launch epoch,
+        // sweeping outward across the outer planets and bending smoothly into the true JPL escape vector.
+        const e0x = Spacecraft._vLaunchEarth.x;
+        const e0z = Spacecraft._vLaunchEarth.z;
+        const r0 = Math.max(0.01, Math.hypot(e0x, e0z));
+        // Sunlit prograde-leading departure offset outside Earth's surface (keeps probe unobstructed by Earth)
+        const toSunX = -e0x / r0;
+        const toSunZ = -e0z / r0;
+        const progX = e0z / r0;
+        const progZ = -e0x / r0;
+        const clear = this.realisticDistances ? 0.04 : 3.25;
+        const startX = e0x + (progX * 0.88 + toSunX * 0.47) * clear;
+        const startZ = e0z + (progZ * 0.88 + toSunZ * 0.47) * clear;
+        const rStart = Math.hypot(startX, startZ);
+        const theta0 = Math.atan2(startZ, startX);
         const rEnd = rAsym(cruiseYears);
 
         // Counter-clockwise prograde sweep around +Y decreases atan2(z, x)
@@ -2306,9 +2318,10 @@ export class Spacecraft {
 
         const u = Math.max(0, Math.min(1, yearsSinceLaunch / cruiseYears));
         const s = u * u * (3 - 2 * u);
-        const r = rStart + (rEnd - rStart) * Math.pow(u, 1.15);
+        // Linear radial progression matches rAsym'(cruiseYears) for a C1-smooth join at u = 1
+        const r = rStart + (rEnd - rStart) * u;
         const theta = theta0 + dTheta * s;
-        const el = elevation * Math.pow(s, 1.9);
+        const el = elevation * Math.pow(s, 1.45);
         const cEl = Math.cos(el);
         out.set(
             r * cEl * Math.cos(theta),
@@ -2510,8 +2523,11 @@ export class Spacecraft {
                 const isVoyager2 = this.data.name.includes('Voyager 2');
 
                 if (isVoyager1 || isVoyager2) {
-                    this.isInTransit = yearsSinceLaunch < (isVoyager1 ? 4.2 : 12.2);
-                    this.transitProgress = Math.min(1, yearsSinceLaunch / (isVoyager1 ? 4.2 : 12.2));
+                    const cruiseYears = this.realisticDistances
+                        ? (isVoyager1 ? 4.2 : 12.2)
+                        : (isVoyager1 ? 16.0 : 24.0);
+                    this.isInTransit = yearsSinceLaunch < cruiseYears;
+                    this.transitProgress = Math.min(1, yearsSinceLaunch / cruiseYears);
                     this.computeVoyagerHelioPos(yearsSinceLaunch, this.orbitGroup.position);
                     // Orient high-gain antenna dish (-Z) back toward inner Solar System / Earth
                     this.mesh.lookAt(0, 0, 0);
@@ -2716,8 +2732,17 @@ export class Spacecraft {
                     }
 
                     const p0 = Spacecraft._vLaunchEarth;
-                    const r0 = Math.hypot(p0.x, p0.z) + (this.realisticDistances ? 0.04 : 2.5);
-                    const theta0 = Math.atan2(p0.z, p0.x);
+                    const e0r = Math.max(0.01, Math.hypot(p0.x, p0.z));
+                    // Depart from Earth's sunlit prograde-leading flank so Cassini is clearly visible beside Earth on launch day
+                    const toSunX = -p0.x / e0r;
+                    const toSunZ = -p0.z / e0r;
+                    const progX = p0.z / e0r;
+                    const progZ = -p0.x / e0r;
+                    const clear = this.realisticDistances ? 0.04 : 3.2;
+                    const startX = p0.x + (progX * 0.88 + toSunX * 0.47) * clear;
+                    const startZ = p0.z + (progZ * 0.88 + toSunZ * 0.47) * clear;
+                    const r0 = Math.hypot(startX, startZ);
+                    const theta0 = Math.atan2(startZ, startX);
                     const r1 = Math.hypot(entryWorld.x, entryWorld.z);
                     const theta1 = Math.atan2(entryWorld.z, entryWorld.x);
 

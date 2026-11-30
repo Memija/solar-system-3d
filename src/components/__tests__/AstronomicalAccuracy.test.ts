@@ -400,4 +400,83 @@ describe('Astronomical Ephemeris, Orbits & Real-Time Day/Night Accuracy', () => 
         manager.focusOnBody('Earth', false);
         expect(jwst.baseGroup.visible).toBe(false);
     });
+
+    it('animates spacecraft journeys from authentic Earth launch departure to destination date with pause, seek, replay, and clock restoration', () => {
+        const earth = manager.planets.find(p => p.data.name === 'Earth')!;
+        const saturn = manager.planets.find(p => p.data.name === 'Saturn')!;
+        const cassini = manager.spacecrafts.find(s => s.data.name === 'Cassini')!;
+        expect(earth).toBeDefined();
+        expect(saturn).toBeDefined();
+        expect(cassini).toBeDefined();
+
+        const launchDate = new Date('1997-10-15T08:43:00Z');
+        const currentDate = new Date('2026-11-30T12:00:00Z');
+        const restoreScale = SceneManager.SPEED_PRESETS.oneDay;
+
+        const onStateChange = vi.fn();
+        manager.onJourneyStateChange = onStateChange;
+
+        const started = manager.startSpacecraftJourney('Cassini', launchDate, currentDate, restoreScale);
+        expect(started).toBe(true);
+        expect(manager.getSpacecraftJourneyState()?.phase).toBe('launch');
+        expect(manager.simDate.toISOString()).toBe(launchDate.toISOString());
+        expect(manager.timeScale).toBe(0);
+        expect(manager.focusedBody).toBe(cassini);
+        expect(cassini.journeyHighlight).toBe(true);
+        expect(cassini.isInTransit).toBe(true);
+
+        // At launch departure (progress = 0), Cassini starts right beside Earth rather than Saturn
+        const earthPos = new THREE.Vector3();
+        const cassiniPos = new THREE.Vector3();
+        const saturnPos = new THREE.Vector3();
+        earth.orbitGroup.getWorldPosition(earthPos);
+        cassini.orbitGroup.getWorldPosition(cassiniPos);
+        saturn.orbitGroup.getWorldPosition(saturnPos);
+        expect(cassiniPos.distanceTo(earthPos)).toBeLessThan(4.5);
+        expect(cassiniPos.distanceTo(saturnPos)).toBeGreaterThan(200);
+
+        // Scrub into mid interplanetary cruise
+        manager.seekSpacecraftJourney(0.28);
+        expect(manager.getSpacecraftJourneyState()?.progress).toBeCloseTo(0.28, 4);
+        expect(manager.getSpacecraftJourneyState()?.phase).toBe('cruise');
+        expect(cassini.isInTransit).toBe(true);
+        expect(cassini.transitLine?.visible).toBe(true);
+
+        // Pause prevents update() from advancing journey timeline
+        manager.setSpacecraftJourneyPaused(true);
+        vi.spyOn(manager.clock, 'getDelta').mockReturnValue(0.1);
+        const pausedProgress = manager.getSpacecraftJourneyState()!.progress;
+        manager.update();
+        expect(manager.getSpacecraftJourneyState()!.progress).toBe(pausedProgress);
+
+        // Resume and advance through completion -> arrives at Saturn on currentDate & restores simulation clock
+        manager.setSpacecraftJourneyPaused(false);
+        const state = manager.getSpacecraftJourneyState()!;
+        state.elapsed = state.holdDuration + state.duration - 0.05;
+        manager.update();
+        expect(state.isComplete).toBe(true);
+        expect(state.phase).toBe('arrived');
+        expect(manager.simDate.getTime()).toBe(currentDate.getTime());
+        expect(manager.timeScale).toBe(restoreScale);
+        expect(cassini.isInTransit).toBe(false);
+
+        cassini.orbitGroup.updateWorldMatrix(true, false);
+        saturn.orbitGroup.updateWorldMatrix(true, false);
+        cassini.orbitGroup.getWorldPosition(cassiniPos);
+        saturn.orbitGroup.getWorldPosition(saturnPos);
+        expect(cassiniPos.distanceTo(saturnPos)).toBeCloseTo(cassini.data.distance, 1);
+
+        // Replay resets cleanly back to Earth launch departure
+        manager.replaySpacecraftJourney();
+        expect(manager.getSpacecraftJourneyState()?.progress).toBe(0);
+        expect(manager.getSpacecraftJourneyState()?.isComplete).toBe(false);
+        expect(manager.simDate.toISOString()).toBe(launchDate.toISOString());
+
+        // Stopping journey clears highlight and restores clock
+        manager.stopSpacecraftJourney(true);
+        expect(manager.getSpacecraftJourneyState()).toBeNull();
+        expect(cassini.journeyHighlight).toBe(false);
+        expect(manager.timeScale).toBe(restoreScale);
+        expect(onStateChange).toHaveBeenCalled();
+    });
 });

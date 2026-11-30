@@ -1772,9 +1772,9 @@ export class SceneManager {
                 const u = sc.transitProgress;
                 const tBell = Math.sin(u * Math.PI);
                 desiredDist = this.realisticDistances
-                    ? (0.08 + 720 * Math.pow(tBell, 0.85))
-                    : (11 + 215 * Math.pow(tBell, 0.85));
-                elevRatio = 0.38 + 0.34 * tBell;
+                    ? (0.06 + 720 * Math.pow(tBell, 0.85))
+                    : (5.8 + 218 * Math.pow(tBell, 0.85));
+                elevRatio = 0.36 + 0.34 * tBell;
                 azOffset = 0.72 + 0.35 * tBell;
             } else {
                 const postU = Math.max(0, Math.min(1, (p - journey.splitProgress) / Math.max(0.05, 1 - journey.splitProgress)));
@@ -1787,11 +1787,11 @@ export class SceneManager {
             const wideSpan = this.realisticDistances
                 ? Math.min(radial * 0.26, 3200)
                 : Math.min(radial * 0.44, 460);
-            const launchDist = this.realisticDistances ? 0.06 : 9.0;
+            const launchDist = this.realisticDistances ? 0.05 : 6.0;
             const endDist = closeDist;
             const baseDist = launchDist * (1 - p) + endDist * p;
             desiredDist = Math.max(closeDist, baseDist + wideSpan * Math.pow(bell, 0.75));
-            elevRatio = 0.38 + 0.30 * bell;
+            elevRatio = 0.36 + 0.30 * bell;
             azOffset = 0.72 + 0.45 * bell;
         } else if (name.includes('James Webb')) {
             const wideDist = this.realisticDistances ? Math.max(0.16, closeDist * 6) : 8.2;
@@ -1880,12 +1880,12 @@ export class SceneManager {
             splitProgress = 0.48;
             duration = 11.5;
         } else if (spacecraftName.includes('Voyager 1')) {
-            splitMs = startMs + 4.2 * YEAR_MS;
-            splitProgress = 0.42;
+            splitMs = startMs + (this.realisticDistances ? 4.2 : 16.0) * YEAR_MS;
+            splitProgress = 0.46;
             duration = 12.5;
         } else if (spacecraftName.includes('Voyager 2')) {
-            splitMs = startMs + 12.2 * YEAR_MS;
-            splitProgress = 0.46;
+            splitMs = startMs + (this.realisticDistances ? 12.2 : 24.0) * YEAR_MS;
+            splitProgress = 0.50;
             duration = 12.5;
         } else if (spacecraftName.includes('Sputnik 1')) {
             splitMs = sc.endTimestamp;

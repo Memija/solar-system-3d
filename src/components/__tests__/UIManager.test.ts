@@ -1423,4 +1423,98 @@ describe('UIManager', () => {
         expect(sceneManager.focusOnBody).toHaveBeenCalledWith('Earth');
         expect(showModalSpy).toHaveBeenCalledWith(expect.objectContaining({ name: 'Earth' }));
     });
+
+    it('launches spacecraft journey animation and shows interactive Journey HUD when clicking Launch Date', () => {
+        vi.mocked(Modal.prototype.show).mockRestore();
+        vi.mocked(Modal.prototype.hide).mockRestore();
+
+        const cassiniData = {
+            name: 'Cassini',
+            targetBody: 'Saturn',
+            launchDate: '1997-10-15T08:43:00Z',
+            endDate: '2017-09-15T11:55:46Z',
+            distance: 25,
+            period: 0.1,
+            color: 0xdddddd,
+            description: 'Saturn orbiter'
+        };
+
+        let mockJourney: any = null;
+        sceneManager.spacecrafts = [{ data: cassiniData, mesh: {} }];
+        sceneManager.simDate = new Date('2026-11-30T12:00:00Z');
+        sceneManager.timeScale = 0.034;
+        sceneManager.setSimDate = vi.fn((d: Date) => {
+            sceneManager.simDate = new Date(d.getTime());
+        });
+        sceneManager.startSpacecraftJourney = vi.fn((name: string, start: Date, end: Date) => {
+            mockJourney = {
+                spacecraftName: name,
+                startMs: start.getTime(),
+                endMs: end.getTime(),
+                progress: 0,
+                isPaused: false,
+                isComplete: false,
+                phase: 'launch'
+            };
+            return true;
+        });
+        sceneManager.getSpacecraftJourneyState = vi.fn(() => mockJourney);
+        sceneManager.setSpacecraftJourneyPaused = vi.fn((paused: boolean) => {
+            if (mockJourney) mockJourney.isPaused = paused;
+        });
+        sceneManager.seekSpacecraftJourney = vi.fn((frac: number) => {
+            if (mockJourney) {
+                mockJourney.progress = frac;
+                mockJourney.phase = frac >= 1 ? 'arrived' : 'cruise';
+            }
+        });
+        sceneManager.replaySpacecraftJourney = vi.fn(() => {
+            if (mockJourney) {
+                mockJourney.progress = 0;
+                mockJourney.isPaused = false;
+                mockJourney.isComplete = false;
+                mockJourney.phase = 'launch';
+            }
+        });
+        sceneManager.stopSpacecraftJourney = vi.fn(() => {
+            mockJourney = null;
+        });
+
+        uiManager.showModal(cassiniData);
+        const jumpBtn = uiManager.modal.contentElement.querySelector<HTMLButtonElement>('.jump-to-date-btn');
+        expect(jumpBtn).not.toBeNull();
+        jumpBtn!.click();
+
+        expect(sceneManager.startSpacecraftJourney).toHaveBeenCalledTimes(1);
+        expect(sceneManager.startSpacecraftJourney.mock.calls[0][0]).toBe('Cassini');
+        expect(sceneManager.startSpacecraftJourney.mock.calls[0][1].toISOString()).toBe('1997-10-15T08:43:00.000Z');
+        expect(sceneManager.startSpacecraftJourney.mock.calls[0][2].toISOString()).toBe('2026-11-30T12:00:00.000Z');
+
+        // Launch card docks cleanly to upper-left toast instead of blocking center viewport
+        expect(uiManager.eventModal.isOpen).toBe(true);
+        expect(uiManager.eventModal.modalElement.classList.contains('journey-event-toast')).toBe(true);
+
+        // Journey HUD bar becomes visible with phase, date, scrubber, pause/replay/close controls
+        const hud = uiContainer.querySelector<HTMLElement>('#journeyHudBar')!;
+        expect(hud.style.display).toBe('flex');
+        expect(hud.querySelector('.journey-hud-phase')?.textContent).toBe('Launch Departure');
+        expect(hud.querySelector('.journey-hud-date')?.textContent).toBe('1997-10-15');
+
+        // Scrubbing updates progress
+        const scrubber = hud.querySelector<HTMLInputElement>('.journey-hud-scrubber')!;
+        scrubber.value = '500';
+        scrubber.dispatchEvent(new Event('input'));
+        expect(sceneManager.seekSpacecraftJourney).toHaveBeenCalledWith(0.5);
+
+        // Pause, Replay, and Close buttons drive SceneManager controls
+        hud.querySelector<HTMLButtonElement>('.play-pause-btn')!.click();
+        expect(sceneManager.setSpacecraftJourneyPaused).toHaveBeenCalledWith(true);
+
+        hud.querySelector<HTMLButtonElement>('.replay-btn')!.click();
+        expect(sceneManager.replaySpacecraftJourney).toHaveBeenCalledTimes(1);
+
+        hud.querySelector<HTMLButtonElement>('.close-btn')!.click();
+        expect(sceneManager.stopSpacecraftJourney).toHaveBeenCalledWith(true);
+        expect(hud.style.display).toBe('none');
+    });
 });

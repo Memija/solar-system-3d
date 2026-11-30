@@ -266,4 +266,136 @@ describe('Spacecraft', () => {
             expect(totalVerts).toBeGreaterThan(1500);
         }
     });
+
+    it('computes authentic Earth-departure transfer arcs for Apollo 11, Cassini, JWST, and Voyager 1', () => {
+        const earthPos = new THREE.Vector3(130, 0, 0);
+        const moonPos = new THREE.Vector3(141, 0, 0);
+        const saturnPos = new THREE.Vector3(-400, 0, 0);
+
+        // 1. Apollo 11: departs near Earth at launch (1969-07-16), mid-TLI in cislunar space, orbits Moon after LOI
+        const moonGroup = new THREE.Group();
+        moonGroup.position.copy(moonPos);
+        parentGroup.add(moonGroup);
+        moonGroup.updateMatrixWorld(true);
+
+        const apollo = new Spacecraft(
+            {
+                name: 'Apollo 11',
+                targetBody: 'Moon',
+                launchDate: '1969-07-16T13:32:00Z',
+                endDate: '1969-07-24T16:50:35Z',
+                distance: 1.1,
+                period: 0.005,
+                color: 0xffffff
+            },
+            moonGroup,
+            {
+                getEarthWorldPosition: (out) => { out.copy(earthPos); return true; },
+                getTargetBodyWorldPosition: (out) => { out.copy(moonPos); return true; }
+            }
+        );
+
+        const launchDate = new Date('1969-07-16T13:32:00Z');
+        apollo.update(0, 0, launchDate, 0);
+        expect(apollo.isInTransit).toBe(true);
+        const apolloWorldLaunch = new THREE.Vector3();
+        apollo.orbitGroup.updateWorldMatrix(true, false);
+        apollo.orbitGroup.getWorldPosition(apolloWorldLaunch);
+        expect(apolloWorldLaunch.distanceTo(earthPos)).toBeLessThan(3.0);
+        expect(apolloWorldLaunch.distanceTo(moonPos)).toBeGreaterThan(7.0);
+
+        const midTLI = new Date('1969-07-18T03:00:00Z');
+        apollo.update(0, 0, midTLI, 0);
+        expect(apollo.isInTransit).toBe(true);
+        expect(apollo.transitLine?.visible).toBe(true);
+        apollo.setJourneyHighlight(true);
+        expect((apollo.transitLine?.material as THREE.LineBasicMaterial).opacity).toBeGreaterThan(0.85);
+
+        const postLOI = new Date('1969-07-20T20:00:00Z');
+        apollo.update(0, 0, postLOI, 0);
+        expect(apollo.isInTransit).toBe(false);
+        expect(apollo.orbitGroup.position.length()).toBeCloseTo(1.1, 2);
+
+        // 2. Cassini: departs Earth on 1997-10-15, curves to Saturn by 2004-07-01
+        const saturnGroup = new THREE.Group();
+        saturnGroup.position.copy(saturnPos);
+        parentGroup.add(saturnGroup);
+        saturnGroup.updateMatrixWorld(true);
+
+        const cassini = new Spacecraft(
+            {
+                name: 'Cassini',
+                targetBody: 'Saturn',
+                launchDate: '1997-10-15T08:43:00Z',
+                endDate: '2017-09-15T11:55:46Z',
+                distance: 25,
+                period: 0.1,
+                color: 0xdddddd
+            },
+            saturnGroup,
+            {
+                getEarthPositionAtDate: (_ms, out) => { out.copy(earthPos); return true; },
+                getTargetPositionAtDate: (_ms, out) => { out.copy(saturnPos); return true; },
+                getTargetBodyWorldPosition: (out) => { out.copy(saturnPos); return true; }
+            }
+        );
+
+        cassini.update(0, 0, new Date('1997-10-15T08:43:00Z'), 0);
+        expect(cassini.isInTransit).toBe(true);
+        const cassiniLaunchWorld = new THREE.Vector3();
+        cassini.orbitGroup.updateWorldMatrix(true, false);
+        cassini.orbitGroup.getWorldPosition(cassiniLaunchWorld);
+        expect(cassiniLaunchWorld.distanceTo(earthPos)).toBeLessThan(4.0);
+
+        cassini.update(0, 0, new Date('2004-07-02T00:00:00Z'), 0);
+        expect(cassini.isInTransit).toBe(false);
+        expect(cassini.orbitGroup.position.length()).toBeCloseTo(25, 2);
+
+        // 3. JWST: departs near Earth (r ~2.38) on 2021-12-25 and reaches L2 (r = 5.0) after 2022-01-24
+        const jwst = new Spacecraft(
+            {
+                name: 'James Webb Space Telescope',
+                targetBody: 'Earth',
+                launchDate: '2021-12-25T12:20:00Z',
+                baseLongitude: 1.6385,
+                distance: 5.0,
+                period: 1.00001742,
+                color: 0xffd700
+            },
+            parentGroup
+        );
+        jwst.update(0, 0, new Date('2021-12-25T12:20:00Z'), 0);
+        expect(jwst.isInTransit).toBe(true);
+        expect(jwst.orbitGroup.position.length()).toBeCloseTo(2.38, 1);
+
+        jwst.update(0, 0, new Date('2022-02-01T00:00:00Z'), 0);
+        expect(jwst.isInTransit).toBe(false);
+        expect(jwst.orbitGroup.position.length()).toBeCloseTo(5.0, 2);
+
+        // 4. Voyager 1: departs Earth's sunlit flank at launch and climbs smoothly onto its +35 deg interstellar vector
+        const voyager1 = new Spacecraft(
+            {
+                name: 'Voyager 1',
+                targetBody: 'Earth',
+                launchDate: '1977-09-05T12:56:00Z',
+                escaping: true,
+                distance: 2.0,
+                period: 0,
+                color: 0xaaaaaa,
+                speed: 1.5
+            },
+            parentGroup,
+            {
+                getEarthPositionAtDate: (_ms, out) => { out.copy(earthPos); return true; }
+            }
+        );
+        voyager1.update(0, 0, new Date('1977-09-05T12:56:00Z'), 0);
+        expect(voyager1.isInTransit).toBe(true);
+        expect(voyager1.orbitGroup.position.distanceTo(earthPos)).toBeLessThan(4.0);
+        expect(voyager1.orbitGroup.position.y).toBeCloseTo(0, 4);
+
+        voyager1.update(0, 0, new Date('2026-11-01T16:46:58Z'), 0);
+        expect(voyager1.isInTransit).toBe(false);
+        expect(voyager1.orbitGroup.position.y).toBeGreaterThan(400);
+    });
 });
