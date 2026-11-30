@@ -79,6 +79,8 @@ void main() {
 `;
 
 export class CelestialBody {
+    /** When true during fast spacecraft journey replays, planets rotate smoothly instead of strobing at multi-day/frame rates. */
+    public static journeySmoothSpin: boolean = false;
     data: CelestialBodyData | MoonData;
     parent: THREE.Object3D;
     mesh: THREE.Mesh | null;
@@ -1798,6 +1800,8 @@ export class CelestialBody {
                 if (needsKeplerUpdate) {
                     this.mesh.rotation.y = Math.atan2(st.z, -st.x);
                 }
+            } else if (CelestialBody.journeySmoothSpin && rawDelta !== undefined && rawDelta > 0) {
+                this.mesh.rotation.y = (this.mesh.rotation.y + rawDelta * 0.28) % (Math.PI * 2);
             } else if (simTimePassed !== undefined) {
                 const daysSinceJ2000 = (simTimePassed * 365.25) / (Math.PI * 4);
                 if (this.data.name === 'Earth') {

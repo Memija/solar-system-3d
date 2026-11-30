@@ -524,4 +524,129 @@ describe('Astronomical Ephemeris, Orbits & Real-Time Day/Night Accuracy', () => 
         expect(cassini.journeyHighlight).toBe(false);
         expect(onStateChange).toHaveBeenCalled();
     });
+
+    it('keeps long-duration Earth orbiter journeys (ISS 1998-2026) smooth and non-dizzy without strobing Earth spin or camera', () => {
+        const earth = manager.planets.find(p => p.data.name === 'Earth')!;
+        const iss = manager.spacecrafts.find(s => s.data.name.includes('ISS'))!;
+        const launchDate = new Date('1998-11-20T06:40:00Z');
+        const todayDate = new Date('2026-11-30T12:00:00Z');
+
+        expect(manager.startSpacecraftJourney(iss.data.name, launchDate, todayDate, SceneManager.DEFAULT_TIME_SCALE)).toBe(true);
+        const state = manager.getSpacecraftJourneyState()!;
+        expect(state.calmSolarFrame).toBe(true);
+
+        vi.spyOn(manager.clock, 'getDelta').mockReturnValue(1 / 60);
+        const wrapDiffDeg = (a: number, b: number) => {
+            let d = a - b;
+            while (d > Math.PI) d -= Math.PI * 2;
+            while (d < -Math.PI) d += Math.PI * 2;
+            return Math.abs(d) * (180 / Math.PI);
+        };
+
+        // Advance past the 0.75s launch hold into mid-journey cruise
+        state.elapsed = state.holdDuration + state.duration * 0.45;
+        manager.update();
+        let prevSpin = earth.mesh!.rotation.y;
+        let prevOrbit = Math.atan2(earth.orbitGroup.position.z, earth.orbitGroup.position.x);
+        let prevIssAngle = iss.angle;
+        let prevCamDir = manager.camera.position.clone().sub(manager.controls.target).normalize();
+
+        let maxSpinDeg = 0;
+        let maxOrbitDeg = 0;
+        let maxIssDeg = 0;
+        let maxCamDeg = 0;
+
+        for (let i = 0; i < 60; i++) {
+            manager.update();
+            const curSpin = earth.mesh!.rotation.y;
+            const curOrbit = Math.atan2(earth.orbitGroup.position.z, earth.orbitGroup.position.x);
+            const curIss = iss.angle;
+            const curCamDir = manager.camera.position.clone().sub(manager.controls.target).normalize();
+
+            maxSpinDeg = Math.max(maxSpinDeg, wrapDiffDeg(curSpin, prevSpin));
+            maxOrbitDeg = Math.max(maxOrbitDeg, wrapDiffDeg(curOrbit, prevOrbit));
+            maxIssDeg = Math.max(maxIssDeg, wrapDiffDeg(curIss, prevIssAngle));
+            maxCamDeg = Math.max(maxCamDeg, Math.acos(THREE.MathUtils.clamp(curCamDir.dot(prevCamDir), -1, 1)) * (180 / Math.PI));
+
+            prevSpin = curSpin;
+            prevOrbit = curOrbit;
+            prevIssAngle = curIss;
+            prevCamDir = curCamDir;
+        }
+
+        // Strict anti-dizzy bounds at 60 FPS (previously >300 deg/frame Earth spin & ISS strobe!)
+        expect(maxSpinDeg).toBeLessThan(1.0);
+        expect(maxOrbitDeg).toBeLessThan(0.5);
+        expect(maxIssDeg).toBeLessThan(10.0);
+        expect(maxCamDeg).toBeLessThan(1.0);
+
+        // Arrives accurately on todayDate with orbital override cleared
+        state.elapsed = state.holdDuration + state.duration - 0.005;
+        manager.update();
+        expect(state.isComplete).toBe(true);
+        expect(state.phase).toBe('arrived');
+        expect(manager.simDate.getTime()).toBe(todayDate.getTime());
+        expect(iss.journeyAngleOverride).toBeNull();
+    });
+
+    it('validates Voyager 1 and Voyager 2 authentic Earth launches, outer-planet Grand Tour flybys, monotonic outward motion, and 2026 JPL asymptotes', () => {
+        const v1 = manager.spacecrafts.find(s => s.data.name === 'Voyager 1')!;
+        const v2 = manager.spacecrafts.find(s => s.data.name === 'Voyager 2')!;
+        const findPlanet = (name: string) => manager.planets.find(p => p.data.name === name)!;
+
+        const verifyEncounter = (sc: typeof v1, planetName: string, iso: string, maxClearance: number) => {
+            manager.setSimDate(new Date(iso));
+            const planet = findPlanet(planetName);
+            const dist = sc.orbitGroup.position.distanceTo(planet.orbitGroup.position);
+            expect(dist).toBeLessThan(maxClearance);
+            expect(dist).toBeGreaterThan(0.01);
+        };
+
+        // 1. Voyager 1: Earth launch (1977-09-05) -> Jupiter (1979-03-05) -> Saturn (1980-11-12) -> +35.01 deg N interstellar
+        verifyEncounter(v1, 'Earth', '1977-09-05T12:56:00Z', 3.5);
+        verifyEncounter(v1, 'Jupiter', '1979-03-05T12:05:00Z', 16.0);
+        verifyEncounter(v1, 'Saturn', '1980-11-12T23:46:00Z', 27.0);
+
+        // 2. Voyager 2: Earth launch (1977-08-20) -> Jupiter -> Saturn -> Uranus -> Neptune -> -38.45 deg S interstellar
+        verifyEncounter(v2, 'Earth', '1977-08-20T14:29:44Z', 3.5);
+        verifyEncounter(v2, 'Jupiter', '1979-07-09T22:29:00Z', 16.0);
+        verifyEncounter(v2, 'Saturn', '1981-08-25T03:24:00Z', 27.0);
+        verifyEncounter(v2, 'Uranus', '1986-01-24T17:59:00Z', 10.5);
+        verifyEncounter(v2, 'Neptune', '1989-08-25T03:56:00Z', 10.5);
+
+        // 3. Escape trajectory line vertex 0 stays anchored to Earth's launch-day position even when viewed in 2026,
+        // and radial distance increases strictly monotonically from launch to 2026
+        manager.setSimDate(new Date('2026-11-01T16:46:58Z'));
+        for (const sc of [v1, v2]) {
+            const arr = (sc.escapeLine!.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+            const earthAtLaunch = new THREE.Vector3();
+            expect(manager.getPlanetPositionAtDate('Earth', sc.launchTimestamp!, earthAtLaunch)).toBe(true);
+            const startDist = Math.hypot(arr[0] - earthAtLaunch.x, arr[1] - earthAtLaunch.y, arr[2] - earthAtLaunch.z);
+            expect(startDist).toBeLessThan(3.5);
+
+            // Strictly outward across all 128 trajectory samples
+            let prevR = 0;
+            const count = sc.escapeLine!.geometry.drawRange.count;
+            expect(count).toBeGreaterThan(100);
+            for (let i = 0; i < count; i++) {
+                const r = Math.hypot(arr[i * 3], arr[i * 3 + 1], arr[i * 3 + 2]);
+                if (i > 0) expect(r).toBeGreaterThan(prevR);
+                prevR = r;
+            }
+        }
+
+        // 4. Realistic scale preserves exact 2026 JPL heliocentric distances & inclinations (+35.01 deg N / -38.45 deg S)
+        manager.toggleRealisticDistances(true);
+        manager.setSimDate(new Date('2026-11-01T16:46:58Z'));
+        const v1R = v1.orbitGroup.position.length();
+        const v2R = v2.orbitGroup.position.length();
+        expect(v1R / 130).toBeGreaterThan(170.5);
+        expect(v1R / 130).toBeLessThan(174.0);
+        expect(THREE.MathUtils.radToDeg(Math.asin(v1.orbitGroup.position.y / v1R))).toBeCloseTo(35.01, 1);
+
+        expect(v2R / 130).toBeGreaterThan(142.5);
+        expect(v2R / 130).toBeLessThan(146.5);
+        expect(THREE.MathUtils.radToDeg(Math.asin(v2.orbitGroup.position.y / v2R))).toBeCloseTo(-38.45, 1);
+        manager.toggleRealisticDistances(false);
+    });
 });

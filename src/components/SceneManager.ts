@@ -47,6 +47,7 @@ export interface SpacecraftJourneyState {
     startMs: number;
     endMs: number;
     endsAtMissionEnd: boolean;
+    calmSolarFrame: boolean;
     splitMs: number | null;
     splitProgress: number;
     holdDuration: number;
@@ -906,8 +907,17 @@ export class SceneManager {
         };
         this.controls.addEventListener('start', () => {
             this.cameraTransition = null;
-            if (this.spacecraftJourney) {
+            if (this.spacecraftJourney && !this.spacecraftJourney.userTookCamera) {
                 this.spacecraftJourney.userTookCamera = true;
+                if (this.focusedBody?.mesh) {
+                    this.focusedBody.mesh.updateWorldMatrix?.(true, false);
+                    this.focusedBody.mesh.getWorldPosition(SceneManager._vPos);
+                    if (this.previousBodyPosition) {
+                        this.previousBodyPosition.copy(SceneManager._vPos);
+                    } else {
+                        this.previousBodyPosition = SceneManager._vPos.clone();
+                    }
+                }
             }
             this.renderDirty = true;
             this.updateZoomLimits();
@@ -1209,6 +1219,8 @@ export class SceneManager {
                     : undefined,
                 getEarthPositionAtDate: (dateMs: number, out: THREE.Vector3) =>
                     this.getPlanetPositionAtDate('Earth', dateMs, out),
+                getBodyPositionAtDate: (bodyName: string, dateMs: number, out: THREE.Vector3) =>
+                    this.getPlanetPositionAtDate(bodyName, dateMs, out),
                 getTargetBodyWorldPosition: targetRef
                     ? (out: THREE.Vector3) => {
                         targetRef.ensureTransformUpToDate?.();
@@ -1476,6 +1488,19 @@ export class SceneManager {
         const yearsSince2000 = (this.simDate.getTime() - this.baseDate.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
         const simTimePassed = yearsSince2000 * earthYearInSimSeconds;
 
+        // During multi-year Earth-orbiter journeys (ISS, Hubble, JWST post-L2), drive planetary positions
+        // along a calm seasonal arc ending at exact endMs so Earth doesn't whip 28-36x around the Sun.
+        let ephemerisSimTimePassed = simTimePassed;
+        let visualDateMs = this.simDate.getTime();
+        if (journeyPlaying && journey && !journeyJustCompleted) {
+            visualDateMs = this.computeJourneyVisualDateMs(journey, journey.progress);
+            const visualYearsSince2000 = (visualDateMs - this.baseDate.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
+            ephemerisSimTimePassed = visualYearsSince2000 * earthYearInSimSeconds;
+            this.applyJourneySpacecraftPacing(journey, journey.progress, visualDateMs);
+        } else if (journeyJustCompleted && journey) {
+            journey.spacecraft.setJourneyOrbitalOverride?.(null, null);
+        }
+
         if (this.tourMode) {
             this.tourTimer += rawDelta;
             if (this.tourTimer >= this.tourInterval) {
@@ -1502,9 +1527,14 @@ export class SceneManager {
             this.lastUpdatedRealisticDistances = this.realisticDistances;
 
             CelestialBody.advanceVelocityPulse?.(effectiveRawDelta);
-            this.planets.forEach(planet => {
-                planet.update(deltaTime, simTimePassed, effectiveRawDelta);
-            });
+            CelestialBody.journeySmoothSpin = Boolean(journeyPlaying && !journeyJustCompleted);
+            try {
+                this.planets.forEach(planet => {
+                    planet.update(deltaTime, ephemerisSimTimePassed, effectiveRawDelta);
+                });
+            } finally {
+                CelestialBody.journeySmoothSpin = false;
+            }
 
             if (this.habitableZoneMesh && this.showHabitableZone) {
                 if (this.habitableZoneMesh.material instanceof THREE.ShaderMaterial) {
@@ -1514,17 +1544,17 @@ export class SceneManager {
 
             if (this.showComets) {
                 this.comets.forEach(comet => {
-                    comet.update(deltaTime, simTimePassed, effectiveRawDelta);
+                    comet.update(deltaTime, ephemerisSimTimePassed, effectiveRawDelta);
                 });
             }
 
             if (this.showSpacecrafts) {
                 this.spacecrafts.forEach(sc => {
-                    sc.update(deltaTime, simTimePassed, this.simDate, effectiveRawDelta);
+                    sc.update(deltaTime, ephemerisSimTimePassed, this.simDate, effectiveRawDelta);
                 });
             }
 
-            this.syncBelts(simTimePassed, false);
+            this.syncBelts(ephemerisSimTimePassed, false);
         }
 
         if (journeyPlaying && journey) {
@@ -1552,6 +1582,9 @@ export class SceneManager {
             this.updateSurfaceCamera(this.surfaceViewBody);
         } else if (journeyPlaying && journey && !journey.userTookCamera && this.focusedBody === journey.spacecraft) {
             this.applyJourneyCamera(journey, rawDelta, false);
+            this.controls.enabled = true;
+            this.controls.update();
+        } else if (journey && journey.isPaused && !journey.isComplete && !journey.userTookCamera && this.focusedBody === journey.spacecraft) {
             this.controls.enabled = true;
             this.controls.update();
         } else if (this.cameraTransition) {
@@ -1703,8 +1736,8 @@ export class SceneManager {
         if (journey.splitMs !== null && journey.splitProgress > 0 && journey.splitProgress < 1) {
             if (p <= journey.splitProgress) {
                 const u = p / journey.splitProgress;
-                // Smooth start out of launch hold, steady cruise across transfer phase
-                const ease = u < 0.2 ? 0.2 * Math.pow(u / 0.2, 1.35) : u;
+                // Gentle ease-in out of Earth launch hold so Earth departure is unmistakable before accelerating into cruise
+                const ease = u < 0.25 ? 0.25 * Math.pow(u / 0.25, 1.85) : u;
                 return journey.startMs + (journey.splitMs - journey.startMs) * ease;
             } else {
                 const v = (p - journey.splitProgress) / (1 - journey.splitProgress);
@@ -1720,6 +1753,86 @@ export class SceneManager {
             ? 2 * p * p
             : 1 - Math.pow(-2 * p + 2, 2) / 2;
         return journey.startMs + (journey.endMs - journey.startMs) * ease;
+    }
+
+    private computeJourneyVisualDateMs(journey: SpacecraftJourneyState, progress: number): number {
+        const p = Math.max(0, Math.min(1, progress));
+        if (!journey.calmSolarFrame || p >= 1) {
+            return this.computeJourneyDateMs(journey, p);
+        }
+
+        const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
+        const name = journey.spacecraftName;
+
+        if (name.includes('James Webb') && journey.splitMs !== null && journey.splitProgress > 0 && journey.splitProgress < 1) {
+            const deploySpan = journey.splitMs - journey.startMs;
+            const postSpan = (((journey.endMs - journey.splitMs) % YEAR_MS) + YEAR_MS) % YEAR_MS;
+            const visualSplitMs = journey.endMs - postSpan;
+            const visualStartMs = visualSplitMs - deploySpan;
+            if (p <= journey.splitProgress) {
+                const u = p / journey.splitProgress;
+                const ease = u < 0.2 ? 0.2 * Math.pow(u / 0.2, 1.35) : u;
+                return visualStartMs + deploySpan * ease;
+            }
+            const v = (p - journey.splitProgress) / (1 - journey.splitProgress);
+            const easeV = v < 0.5 ? 2 * v * v : 1 - Math.pow(-2 * v + 2, 2) / 2;
+            return visualSplitMs + postSpan * easeV;
+        }
+
+        // Long-duration Earth orbiters (ISS, Hubble): smoothly glide Earth through a single calm seasonal arc (< 1 year)
+        // ending at exact journey.endMs, avoiding 28-36 revolutions/10s sunlight strobe.
+        const seasonalDelta = (((journey.endMs - journey.startMs) % YEAR_MS) + YEAR_MS) % YEAR_MS;
+        const visualStartMs = journey.endMs - seasonalDelta;
+        const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        return visualStartMs + seasonalDelta * ease;
+    }
+
+    private applyJourneySpacecraftPacing(journey: SpacecraftJourneyState, progress: number, visualDateMs: number): void {
+        const sc = journey.spacecraft;
+        const p = Math.max(0, Math.min(1, progress));
+        if (sc.data.escaping || p >= 1) {
+            sc.setJourneyOrbitalOverride?.(null, null);
+            return;
+        }
+
+        const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
+        const twoPi = Math.PI * 2;
+        const name = sc.data.name;
+
+        if (name.includes('James Webb')) {
+            // Keep JWST locked anti-sunward to Earth's calm visual heliocentric longitude throughout L2 cruise
+            sc.setJourneyOrbitalOverride?.(sc.computeAngleAtDate(visualDateMs), null);
+            return;
+        }
+
+        if (name.includes('Cassini') && journey.splitMs !== null && journey.splitProgress > 0 && p > journey.splitProgress) {
+            const v = (p - journey.splitProgress) / Math.max(0.01, 1 - journey.splitProgress);
+            const thetaStart = sc.computeAngleAtDate(journey.splitMs);
+            const thetaEnd = sc.computeAngleAtDate(journey.endMs);
+            const rawRevs = (journey.endMs - journey.splitMs) / (sc.data.period * YEAR_MS);
+            const revs = Math.min(Math.floor(Math.max(0, rawRevs)), 4);
+            const deltaMod = (((thetaEnd - thetaStart) % twoPi) + twoPi) % twoPi;
+            const easeV = v < 0.5 ? 2 * v * v : 1 - Math.pow(-2 * v + 2, 2) / 2;
+            const angle = (((thetaStart + (revs * twoPi + deltaMod) * easeV) % twoPi) + twoPi) % twoPi;
+            sc.setJourneyOrbitalOverride?.(angle, null);
+            return;
+        }
+
+        // Earth orbiters (ISS, Hubble, Sputnik 1): smooth launch ascent + 4 calm readable inclined orbits landing on exact thetaEnd
+        if (sc.arrivalTimestamp === null && sc.data.period > 0) {
+            const thetaStart = sc.computeAngleAtDate(journey.startMs);
+            const thetaEnd = sc.computeAngleAtDate(journey.endMs);
+            const rawRevs = (journey.endMs - journey.startMs) / (sc.data.period * YEAR_MS);
+            const revs = Math.min(Math.floor(Math.max(0, rawRevs)), 4);
+            const deltaMod = (((thetaEnd - thetaStart) % twoPi) + twoPi) % twoPi;
+            const easeP = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+            const angle = (((thetaStart + (revs * twoPi + deltaMod) * easeP) % twoPi) + twoPi) % twoPi;
+            const ascent = Math.min(1, p / 0.14);
+            sc.setJourneyOrbitalOverride?.(angle, ascent);
+            return;
+        }
+
+        sc.setJourneyOrbitalOverride?.(null, null);
     }
 
     private computeJourneyPhase(journey: SpacecraftJourneyState): SpacecraftJourneyPhase {
@@ -1773,8 +1886,13 @@ export class SceneManager {
                     SceneManager._vJourneyTarget.lerp(SceneManager._vJourneyEarth, 0.28 * tBell);
                 }
             } else {
-                const rem = Math.max(0, Math.min(1, (1 - p) / Math.max(0.05, 1 - (journey.splitProgress || 0.5))));
-                desiredDist = closeDist + (this.realisticDistances ? 0.04 : 3.2) * rem;
+                const parentBody = sc.parentCelestialBody as CelestialBody | undefined;
+                if (parentBody?.orbitGroup) {
+                    parentBody.orbitGroup.updateWorldMatrix?.(true, false);
+                    parentBody.orbitGroup.getWorldPosition(SceneManager._vJourneyEarth);
+                    SceneManager._vJourneyTarget.copy(SceneManager._vJourneyEarth);
+                }
+                desiredDist = this.realisticDistances ? 0.045 : 4.2;
                 elevRatio = 0.40;
             }
         } else if (name.includes('Cassini')) {
@@ -1788,8 +1906,17 @@ export class SceneManager {
                 azOffset = 0.72 + 0.35 * tBell;
             } else {
                 const postU = Math.max(0, Math.min(1, (p - journey.splitProgress) / Math.max(0.05, 1 - journey.splitProgress)));
+                // Anchor camera calmly on Saturn while Cassini orbits, then swoop in for final close-up
+                const hostBlend = postU < 0.72 ? 1.0 : Math.max(0, 1 - (postU - 0.72) / 0.28);
+                const hostSmooth = hostBlend * hostBlend * (3 - 2 * hostBlend);
+                const saturn = this.planets.find(pl => pl.data.name === 'Saturn');
+                if (saturn && hostSmooth > 0.001) {
+                    saturn.orbitGroup.updateWorldMatrix?.(true, false);
+                    saturn.orbitGroup.getWorldPosition(SceneManager._vJourneyEarth);
+                    SceneManager._vJourneyTarget.lerp(SceneManager._vJourneyEarth, hostSmooth);
+                }
                 const saturnFrame = this.realisticDistances ? 0.22 : 34;
-                desiredDist = closeDist + (saturnFrame - closeDist) * Math.pow(1 - postU, 1.35);
+                desiredDist = closeDist + (saturnFrame - closeDist) * hostSmooth;
                 elevRatio = 0.42;
             }
         } else if (sc.data.escaping) {
@@ -1804,21 +1931,43 @@ export class SceneManager {
             elevRatio = 0.36 + 0.30 * bell;
             azOffset = 0.72 + 0.45 * bell;
         } else if (name.includes('James Webb')) {
+            const earth = this.planets.find(pl => pl.data.name === 'Earth');
+            const hostBlend = p < 0.72 ? Math.sin(Math.min(1, p / 0.72) * Math.PI) : 0;
+            if (earth && hostBlend > 0.001) {
+                earth.orbitGroup.updateWorldMatrix?.(true, false);
+                earth.orbitGroup.getWorldPosition(SceneManager._vJourneyEarth);
+                SceneManager._vJourneyTarget.lerp(SceneManager._vJourneyEarth, 0.45 * hostBlend);
+            }
             const wideDist = this.realisticDistances ? Math.max(0.16, closeDist * 6) : 8.2;
             desiredDist = closeDist + (wideDist - closeDist) * Math.pow(bell, 0.65);
             elevRatio = 0.40 + 0.14 * bell;
         } else {
-            // Earth orbiters: ISS, Hubble, Sputnik 1
-            const wideDist = this.realisticDistances ? Math.max(0.055, closeDist * 4.5) : 7.0;
-            desiredDist = closeDist + (wideDist - closeDist) * Math.pow(bell, 0.65);
-            elevRatio = 0.40 + 0.10 * bell;
+            // Earth orbiters (ISS, Hubble, Sputnik 1): anchor look-at calmly on Earth during orbital cruise
+            // so Earth stays rock-steady with zero dizzy camera wobble, then glide smoothly in to spacecraft close-up.
+            let hostWeight = 1.0;
+            if (p < 0.12) {
+                hostWeight = 0.35 + 0.65 * (p / 0.12);
+            } else if (p > 0.78) {
+                hostWeight = Math.max(0, 1 - (p - 0.78) / 0.22);
+            }
+            const hostSmooth = hostWeight * hostWeight * (3 - 2 * hostWeight);
+            const earth = this.planets.find(pl => pl.data.name === 'Earth');
+            if (earth && hostSmooth > 0.001) {
+                earth.orbitGroup.updateWorldMatrix?.(true, false);
+                earth.orbitGroup.getWorldPosition(SceneManager._vJourneyEarth);
+                SceneManager._vJourneyTarget.lerp(SceneManager._vJourneyEarth, hostSmooth);
+            }
+            const wideDist = this.realisticDistances ? Math.max(0.055, closeDist * 4.5) : 7.4;
+            desiredDist = closeDist + (wideDist - closeDist) * hostSmooth;
+            elevRatio = 0.38 + 0.10 * hostSmooth;
+            azOffset = 0.72 + 0.35 * p;
         }
 
-        const planarDistSq = SceneManager._vJourneyPos.x * SceneManager._vJourneyPos.x + SceneManager._vJourneyPos.z * SceneManager._vJourneyPos.z;
+        const planarDistSq = SceneManager._vJourneyTarget.x * SceneManager._vJourneyTarget.x + SceneManager._vJourneyTarget.z * SceneManager._vJourneyTarget.z;
         if (planarDistSq > 1e-4) {
             const invLen = 1 / Math.sqrt(planarDistSq);
-            const toSunX = -SceneManager._vJourneyPos.x * invLen;
-            const toSunZ = -SceneManager._vJourneyPos.z * invLen;
+            const toSunX = -SceneManager._vJourneyTarget.x * invLen;
+            const toSunZ = -SceneManager._vJourneyTarget.z * invLen;
             const cosA = Math.cos(azOffset);
             const sinA = Math.sin(azOffset);
             const dirX = toSunX * cosA - toSunZ * sinA;
@@ -1835,9 +1984,9 @@ export class SceneManager {
             this.controls.target.copy(SceneManager._vJourneyTarget);
         } else {
             const alpha = 1 - Math.exp(-Math.max(rawDelta, 0.001) * 4.2);
-            // Translate with target motion first so high-speed heliocentric flight never lags behind
+            // Translate with the stabilized camera target (e.g. Earth/Saturn during orbit cruise) so orbiter motion never shakes the camera
             if (this.previousBodyPosition) {
-                SceneManager._vDelta.copy(SceneManager._vJourneyPos).sub(this.previousBodyPosition);
+                SceneManager._vDelta.copy(SceneManager._vJourneyTarget).sub(this.previousBodyPosition);
                 this.camera.position.add(SceneManager._vDelta);
                 this.controls.target.add(SceneManager._vDelta);
             }
@@ -1846,9 +1995,9 @@ export class SceneManager {
         }
 
         if (this.previousBodyPosition) {
-            this.previousBodyPosition.copy(SceneManager._vJourneyPos);
+            this.previousBodyPosition.copy(SceneManager._vJourneyTarget);
         } else {
-            this.previousBodyPosition = SceneManager._vJourneyPos.clone();
+            this.previousBodyPosition = SceneManager._vJourneyTarget.clone();
         }
     }
 
@@ -1863,6 +2012,7 @@ export class SceneManager {
 
         if (this.spacecraftJourney) {
             this.spacecraftJourney.spacecraft.setJourneyHighlight?.(false);
+            this.spacecraftJourney.spacecraft.setJourneyOrbitalOverride?.(null, null);
             this.spacecraftJourney = null;
         }
 
@@ -1900,13 +2050,15 @@ export class SceneManager {
             splitProgress = 0.48;
             duration = 11.5;
         } else if (spacecraftName.includes('Voyager 1')) {
-            splitMs = startMs + (this.realisticDistances ? 4.2 : 16.0) * YEAR_MS;
-            splitProgress = 0.46;
-            duration = 12.5;
+            // Exact Saturn flyby (1980-11-12) separates planetary Grand Tour from +35 deg interstellar climb
+            splitMs = Date.UTC(1980, 10, 12, 23, 46, 0);
+            splitProgress = 0.58;
+            duration = 13.5;
         } else if (spacecraftName.includes('Voyager 2')) {
-            splitMs = startMs + (this.realisticDistances ? 12.2 : 24.0) * YEAR_MS;
-            splitProgress = 0.50;
-            duration = 12.5;
+            // Exact Neptune flyby (1989-08-25) separates 4-planet Grand Tour from -38.5 deg interstellar dive
+            splitMs = Date.UTC(1989, 7, 25, 3, 56, 0);
+            splitProgress = 0.62;
+            duration = 14.5;
         } else if (spacecraftName.includes('Sputnik 1')) {
             splitMs = null;
             duration = 10.5;
@@ -1935,12 +2087,19 @@ export class SceneManager {
         this.timeScale = 0;
         this.onTimeScaleChange?.(0);
 
+        const calmSolarFrame = Boolean(
+            !sc.data.escaping &&
+            sc.data.targetBody === 'Earth' &&
+            (endMs - startMs) > YEAR_MS * 1.25
+        );
+
         const journey: SpacecraftJourneyState = {
             spacecraftName: sc.data.name,
             spacecraft: sc,
             startMs,
             endMs,
             endsAtMissionEnd,
+            calmSolarFrame,
             splitMs,
             splitProgress,
             holdDuration: 0.75,
@@ -1958,7 +2117,13 @@ export class SceneManager {
         this.isInternalJourneySync = true;
         this.planets.forEach(planet => planet.clearTrail?.());
         this.simDate = new Date(startMs);
-        this.syncEphemeris(false);
+        const initVisualMs = this.computeJourneyVisualDateMs(journey, 0);
+        this.applyJourneySpacecraftPacing(journey, 0, initVisualMs);
+        if (calmSolarFrame) {
+            this.syncEphemerisAtVisualDate(initVisualMs);
+        } else {
+            this.syncEphemeris(false);
+        }
         this.isInternalJourneySync = false;
 
         this.focusedBody = sc;
@@ -1992,6 +2157,34 @@ export class SceneManager {
         this.onJourneyStateChange?.(journey);
     }
 
+    private syncEphemerisAtVisualDate(visualDateMs: number): void {
+        const yearsSince2000 = (visualDateMs - this.baseDate.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
+        const visualSimTime = yearsSince2000 * SceneManager.EARTH_YEAR_SIM_SECONDS;
+        this.lastUpdatedSimTime = this.getSimTimePassed();
+        this.lastUpdatedRealisticDistances = this.realisticDistances;
+
+        this.planets.forEach(planet => {
+            planet.update(0, visualSimTime, 0, true);
+        });
+        this.comets.forEach(comet => {
+            comet.update(0, visualSimTime, 0);
+            if (!this.showComets) {
+                if (comet.mesh) comet.mesh.visible = false;
+                if (comet.orbitLine) comet.orbitLine.visible = false;
+                if (comet.tailParticles) comet.tailParticles.visible = false;
+            }
+        });
+        this.spacecrafts.forEach(sc => {
+            sc.update(0, visualSimTime, this.simDate, 0);
+            if (!this.showSpacecrafts) {
+                if (sc.mesh) sc.mesh.visible = false;
+                if (sc.orbitLine) sc.orbitLine.visible = false;
+            }
+        });
+        this.syncBelts(visualSimTime, true);
+        this.scene.updateMatrixWorld?.(true);
+    }
+
     public seekSpacecraftJourney(progress: number): void {
         const journey = this.spacecraftJourney;
         if (!journey) return;
@@ -2002,7 +2195,13 @@ export class SceneManager {
 
         this.isInternalJourneySync = true;
         this.simDate = new Date(this.computeJourneyDateMs(journey, p));
-        this.syncEphemeris(false);
+        const visualMs = this.computeJourneyVisualDateMs(journey, p);
+        this.applyJourneySpacecraftPacing(journey, p, visualMs);
+        if (journey.calmSolarFrame && p < 1) {
+            this.syncEphemerisAtVisualDate(visualMs);
+        } else {
+            this.syncEphemeris(false);
+        }
         this.isInternalJourneySync = false;
 
         journey.phase = this.computeJourneyPhase(journey);
@@ -2034,7 +2233,13 @@ export class SceneManager {
         this.isInternalJourneySync = true;
         this.planets.forEach(planet => planet.clearTrail?.());
         this.simDate = new Date(journey.startMs);
-        this.syncEphemeris(false);
+        const visualMs = this.computeJourneyVisualDateMs(journey, 0);
+        this.applyJourneySpacecraftPacing(journey, 0, visualMs);
+        if (journey.calmSolarFrame) {
+            this.syncEphemerisAtVisualDate(visualMs);
+        } else {
+            this.syncEphemeris(false);
+        }
         this.isInternalJourneySync = false;
 
         this.applyJourneyCamera(journey, 0, true);
@@ -2047,10 +2252,22 @@ export class SceneManager {
         const journey = this.spacecraftJourney;
         if (!journey) return;
         journey.spacecraft.setJourneyHighlight?.(false);
+        journey.spacecraft.setJourneyOrbitalOverride?.(null, null);
         const savedScale = journey.restoreTimeScale;
         const wasFocused = this.focusedBody === journey.spacecraft;
         const atHistoricEnd = journey.endsAtMissionEnd && this.simDate.getTime() >= journey.endMs;
+        const wasCalmFrame = journey.calmSolarFrame && !journey.isComplete;
         this.spacecraftJourney = null;
+        if (wasCalmFrame) {
+            this.syncEphemeris(true);
+            if (wasFocused && journey.spacecraft.mesh) {
+                journey.spacecraft.mesh.updateWorldMatrix?.(true, false);
+                journey.spacecraft.mesh.getWorldPosition(SceneManager._vPos);
+                if (this.previousBodyPosition) {
+                    this.previousBodyPosition.copy(SceneManager._vPos);
+                }
+            }
+        }
         if (restoreClock && !atHistoricEnd && this.timeScale === 0 && savedScale > 0) {
             this.timeScale = savedScale;
             this.onTimeScaleChange?.(this.timeScale);
@@ -3144,6 +3361,7 @@ export class SceneManager {
     dispose() {
         if (this.spacecraftJourney) {
             this.spacecraftJourney.spacecraft.setJourneyHighlight?.(false);
+            this.spacecraftJourney.spacecraft.setJourneyOrbitalOverride?.(null, null);
             this.spacecraftJourney = null;
         }
         if (typeof window !== 'undefined') {

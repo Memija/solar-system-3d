@@ -24,6 +24,8 @@ export class Spacecraft {
     isReturning: boolean = false;
     transitProgress: number = 1;
     journeyHighlight: boolean = false;
+    journeyAngleOverride: number | null = null;
+    journeyLaunchAscent: number | null = null;
     materials: THREE.Material[] = [];
     parentCelestialBody?: { data: { radius: number; displayRadius?: number } };
     readonly launchTimestamp: number | null = null;
@@ -43,6 +45,11 @@ export class Spacecraft {
     private getEarthPositionAtDate?: (dateMs: number, out: THREE.Vector3) => boolean;
     private getTargetBodyWorldPosition?: (out: THREE.Vector3) => boolean;
     private getTargetPositionAtDate?: (dateMs: number, out: THREE.Vector3) => boolean;
+    private getBodyPositionAtDate?: (bodyName: string, dateMs: number, out: THREE.Vector3) => boolean;
+    private voyagerWaypointsCache: {
+        realistic: boolean;
+        points: Array<{ yr: number; r: number; r3: number; theta: number; el: number; y: number }>;
+    } | null = null;
     private currentScaleFactor: number = 1.0;
     private shadowCastingEnabled: boolean = false;
     private currentSizeRatio: number = 1.0;
@@ -70,6 +77,7 @@ export class Spacecraft {
             getEarthPositionAtDate?: (dateMs: number, out: THREE.Vector3) => boolean;
             getTargetBodyWorldPosition?: (out: THREE.Vector3) => boolean;
             getTargetPositionAtDate?: (dateMs: number, out: THREE.Vector3) => boolean;
+            getBodyPositionAtDate?: (bodyName: string, dateMs: number, out: THREE.Vector3) => boolean;
         }
     ) {
         this.data = data;
@@ -81,6 +89,7 @@ export class Spacecraft {
         this.getEarthPositionAtDate = options?.getEarthPositionAtDate;
         this.getTargetBodyWorldPosition = options?.getTargetBodyWorldPosition;
         this.getTargetPositionAtDate = options?.getTargetPositionAtDate;
+        this.getBodyPositionAtDate = options?.getBodyPositionAtDate;
 
         if (this.data.launchDate) {
             this.launchTimestamp = new Date(this.data.launchDate).getTime();
@@ -2192,6 +2201,7 @@ export class Spacecraft {
     rebuildOrbit(realistic: boolean, sizeRatio: number = 1.0) {
         this.realisticDistances = realistic;
         this.currentSizeRatio = sizeRatio;
+        this.voyagerWaypointsCache = null;
 
         // Preserve each spacecraft's bespoke relative model scale (ISS 0.5, Cassini/JWST 1.5, Voyager 2.0)
         const scaleFactor = realistic ? 0.0015 * sizeRatio : 1.0;
@@ -2244,8 +2254,10 @@ export class Spacecraft {
         this.baseGroup.add(this.orbitLine);
     }
 
-    private static readonly ESCAPE_LINE_SAMPLES = 72;
+    private static readonly ESCAPE_LINE_SAMPLES = 128;
     private static readonly TRANSIT_LINE_SAMPLES = 64;
+    private static readonly VOYAGER1_SATURN_MS = Date.UTC(1980, 10, 12, 23, 46, 0);
+    private static readonly VOYAGER2_NEPTUNE_MS = Date.UTC(1989, 7, 25, 3, 56, 0);
 
     private createTransitLine(): void {
         const count = Spacecraft.TRANSIT_LINE_SAMPLES + 1;
@@ -2268,6 +2280,81 @@ export class Spacecraft {
         this.baseGroup.add(this.transitLine);
     }
 
+    private getVoyagerGrandTourWaypoints() {
+        if (this.voyagerWaypointsCache && this.voyagerWaypointsCache.realistic === this.realisticDistances) {
+            return this.voyagerWaypointsCache.points;
+        }
+        if (!this.getBodyPositionAtDate || this.launchTimestamp === null) return null;
+
+        const isVoyager1 = this.data.name.includes('Voyager 1');
+        const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
+        // Exact NASA JPL closest-approach UTC dates for Voyager 1 & Voyager 2 Grand Tour flybys
+        const milestones = isVoyager1
+            ? [
+                { body: 'Earth', ms: this.launchTimestamp, clearSch: 2.8, clearReal: 0.025, side: 'launch' as const },
+                { body: 'Jupiter', ms: Date.UTC(1979, 2, 5, 12, 5, 0), clearSch: 14.0, clearReal: 0.12, side: 'flyby' as const },
+                { body: 'Saturn', ms: Spacecraft.VOYAGER1_SATURN_MS, clearSch: 25.0, clearReal: 0.18, side: 'flyby' as const }
+            ]
+            : [
+                { body: 'Earth', ms: this.launchTimestamp, clearSch: 2.8, clearReal: 0.025, side: 'launch' as const },
+                { body: 'Jupiter', ms: Date.UTC(1979, 6, 9, 22, 29, 0), clearSch: 14.0, clearReal: 0.12, side: 'flyby' as const },
+                { body: 'Saturn', ms: Date.UTC(1981, 7, 25, 3, 24, 0), clearSch: 25.0, clearReal: 0.18, side: 'flyby' as const },
+                { body: 'Uranus', ms: Date.UTC(1986, 0, 24, 17, 59, 0), clearSch: 8.5, clearReal: 0.08, side: 'flyby' as const },
+                { body: 'Neptune', ms: Spacecraft.VOYAGER2_NEPTUNE_MS, clearSch: 8.5, clearReal: 0.08, side: 'flyby' as const }
+            ];
+
+        const points: Array<{ yr: number; r: number; r3: number; theta: number; el: number; y: number }> = [];
+        for (let i = 0; i < milestones.length; i++) {
+            const m = milestones[i];
+            if (!this.getBodyPositionAtDate(m.body, m.ms, Spacecraft._vLaunchEarth)) {
+                return null;
+            }
+            const px = Spacecraft._vLaunchEarth.x;
+            const py = Spacecraft._vLaunchEarth.y;
+            const pz = Spacecraft._vLaunchEarth.z;
+            const rPlanar = Math.max(0.01, Math.hypot(px, pz));
+            const outX = px / rPlanar;
+            const outZ = pz / rPlanar;
+            const progX = pz / rPlanar;
+            const progZ = -px / rPlanar;
+            const clear = this.realisticDistances ? m.clearReal : m.clearSch;
+
+            let wx = px;
+            let wz = pz;
+            if (m.side === 'launch') {
+                // Depart directly from Earth's sunlit prograde-leading limb (unobstructed by Earth)
+                wx += (progX * 0.85 - outX * 0.52) * clear;
+                wz += (progZ * 0.85 - outZ * 0.52) * clear;
+            } else {
+                // Outer-trailing gravity-assist slingshot flank around each giant planet
+                wx += (outX * 0.70 - progX * 0.71) * clear;
+                wz += (outZ * 0.70 - progZ * 0.71) * clear;
+            }
+            const r = Math.hypot(wx, wz);
+            const r3 = Math.hypot(wx, py, wz);
+            const el = Math.asin(Math.max(-1, Math.min(1, py / Math.max(1e-6, r3))));
+            points.push({
+                yr: (m.ms - this.launchTimestamp) / YEAR_MS,
+                r,
+                r3,
+                theta: Math.atan2(wz, wx),
+                el,
+                y: py
+            });
+        }
+
+        // Unwrap azimuth monotonically decreasing (prograde counter-clockwise around +Y)
+        for (let i = 1; i < points.length; i++) {
+            let th = points[i].theta;
+            while (th > points[i - 1].theta) th -= Math.PI * 2;
+            while (th < points[i - 1].theta - Math.PI * 2) th += Math.PI * 2;
+            points[i].theta = th;
+        }
+
+        this.voyagerWaypointsCache = { realistic: this.realisticDistances, points };
+        return points;
+    }
+
     private computeVoyagerHelioPos(yearsSinceLaunch: number, out: THREE.Vector3): void {
         const isVoyager1 = this.data.name.includes('Voyager 1');
         const auPerYear = isVoyager1 ? 3.483 : 2.914;
@@ -2275,6 +2362,76 @@ export class Spacecraft {
         const elevation = THREE.MathUtils.degToRad(isVoyager1 ? 35.01 : -38.45);
         const cosEl = Math.cos(elevation);
         const sinEl = Math.sin(elevation);
+
+        const waypoints = this.getVoyagerGrandTourWaypoints();
+        if (waypoints && waypoints.length >= 2) {
+            const last = waypoints[waypoints.length - 1];
+            if (yearsSinceLaunch <= last.yr) {
+                let seg = 0;
+                for (let i = 0; i < waypoints.length - 1; i++) {
+                    if (yearsSinceLaunch <= waypoints[i + 1].yr) {
+                        seg = i;
+                        break;
+                    }
+                }
+                const a = waypoints[seg];
+                const b = waypoints[seg + 1];
+                const u = Math.max(0, Math.min(1, (yearsSinceLaunch - a.yr) / Math.max(1e-6, b.yr - a.yr)));
+                const rEase = seg === 0 ? Math.pow(u, 1.15) : u;
+                const thEase = seg === 0 ? Math.pow(u, 0.88) : u;
+                const r = a.r + (b.r - a.r) * rEase;
+                const th = a.theta + (b.theta - a.theta) * thEase;
+                const y = a.y + (b.y - a.y) * u;
+                out.set(r * Math.cos(th), y, r * Math.sin(th));
+                return;
+            }
+
+            // Post-final-flyby spherical hyperbolic escape: strictly monotonic outward radius
+            // with C1-matched exit slope (zero pinch/S-bend past Saturn/Neptune) smoothly bending
+            // onto the exact JPL interstellar asymptote (+35.01 deg N for V1, -38.45 deg S for V2).
+            const dy = yearsSinceLaunch - last.yr;
+            let azTarget = azimuth;
+            while (azTarget > last.theta) azTarget -= Math.PI * 2;
+            while (azTarget < last.theta - Math.PI * 2) azTarget += Math.PI * 2;
+
+            const prevPt = waypoints[waypoints.length - 2];
+            const legDt = Math.max(0.1, last.yr - prevPt.yr);
+            const inDrDt = Math.max(1, (last.r3 - prevPt.r3) / legDt);
+            const inDthDt = Math.max(0.05, Math.abs(last.theta - prevPt.theta) / legDt);
+            const azSpan = Math.abs(last.theta - azTarget);
+
+            // Match post-flyby angular decay time constant directly to incoming angular speed for a smooth gravity-assist arc
+            const tauTheta = Math.max(1.4, Math.min(4.5, azSpan / inDthDt));
+            const tauEl = isVoyager1 ? 2.6 : 2.4;
+            const decayTh = Math.exp(-dy / tauTheta);
+            const decayEl = Math.exp(-dy / tauEl);
+
+            let r3: number;
+            if (this.realisticDistances) {
+                const rAsym = (1.0 + yearsSinceLaunch * auPerYear) * 130;
+                const rAsymAtLast = (1.0 + last.yr * auPerYear) * 130;
+                r3 = rAsym + (last.r3 - rAsymAtLast) * Math.exp(-dy / 3.0);
+            } else {
+                // Smoothly decelerate from compressed schematic planetary crossing speed (inDrDt)
+                // to steady schematic interstellar cruise speed (vInf) with zero slope discontinuity
+                const vInf = isVoyager1 ? 11.5 : 10.2;
+                const vExcess = Math.max(0, inDrDt - vInf);
+                const tauR = isVoyager1 ? 2.8 : 2.5;
+                r3 = last.r3 + vInf * dy + vExcess * tauR * (1 - Math.exp(-dy / tauR));
+            }
+
+            const th = azTarget + (last.theta - azTarget) * decayTh;
+            const el = elevation + (last.el - elevation) * decayEl;
+            const cEl = Math.cos(el);
+            out.set(
+                r3 * cEl * Math.cos(th),
+                r3 * Math.sin(el),
+                r3 * cEl * Math.sin(th)
+            );
+            return;
+        }
+
+        // Fallback when only getEarthPositionAtDate (or no planetary lookup) is provided in isolated unit tests
         const rAsym = (yr: number) => this.realisticDistances
             ? (1.0 + yr * auPerYear) * 130
             : 130 + yr * (isVoyager1 ? 16.5 : 14.2);
@@ -2297,24 +2454,20 @@ export class Spacecraft {
             return;
         }
 
-        // Smooth C1-continuous Grand Tour trajectory departing Earth's sunlit prograde limb at launch epoch,
-        // sweeping outward across the outer planets and bending smoothly into the true JPL escape vector.
         const e0x = Spacecraft._vLaunchEarth.x;
         const e0z = Spacecraft._vLaunchEarth.z;
         const r0 = Math.max(0.01, Math.hypot(e0x, e0z));
-        // Sunlit prograde-leading departure offset outside Earth's surface (keeps probe unobstructed by Earth)
         const toSunX = -e0x / r0;
         const toSunZ = -e0z / r0;
         const progX = e0z / r0;
         const progZ = -e0x / r0;
-        const clear = this.realisticDistances ? 0.04 : 3.25;
-        const startX = e0x + (progX * 0.88 + toSunX * 0.47) * clear;
-        const startZ = e0z + (progZ * 0.88 + toSunZ * 0.47) * clear;
+        const clear = this.realisticDistances ? 0.04 : 2.8;
+        const startX = e0x + (progX * 0.85 + toSunX * 0.52) * clear;
+        const startZ = e0z + (progZ * 0.85 + toSunZ * 0.52) * clear;
         const rStart = Math.hypot(startX, startZ);
         const theta0 = Math.atan2(startZ, startX);
         const rEnd = rAsym(cruiseYears);
 
-        // Counter-clockwise prograde sweep around +Y decreases atan2(z, x)
         let dTheta = azimuth - theta0;
         while (dTheta > 0) dTheta -= Math.PI * 2;
         while (dTheta < -Math.PI * 2) dTheta += Math.PI * 2;
@@ -2322,7 +2475,6 @@ export class Spacecraft {
 
         const u = Math.max(0, Math.min(1, yearsSinceLaunch / cruiseYears));
         const s = u * u * (3 - 2 * u);
-        // Linear radial progression matches rAsym'(cruiseYears) for a C1-smooth join at u = 1
         const r = rStart + (rEnd - rStart) * u;
         const theta = theta0 + dTheta * s;
         const el = elevation * Math.pow(s, 1.45);
@@ -2399,8 +2551,26 @@ export class Spacecraft {
             return;
         }
 
+        // Allocate dense vertices across the planetary Grand Tour era (Earth -> Jupiter -> Saturn [-> Uranus -> Neptune])
+        // so inner curved flyby arcs remain razor-smooth even when viewing from 2026+
+        const isVoyager1 = this.data.name.includes('Voyager 1');
+        const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
+        const finalFlybyYr = this.launchTimestamp !== null
+            ? ((isVoyager1 ? Spacecraft.VOYAGER1_SATURN_MS : Spacecraft.VOYAGER2_NEPTUNE_MS) - this.launchTimestamp) / YEAR_MS
+            : (isVoyager1 ? 3.19 : 12.01);
+
+        const grandTourSplit = Math.min(samples - 16, Math.round(samples * 0.62));
         for (let i = 0; i <= samples; i++) {
-            const ySample = (i / samples) * yearsSinceLaunch;
+            let ySample: number;
+            if (yearsSinceLaunch <= finalFlybyYr) {
+                ySample = (i / samples) * yearsSinceLaunch;
+            } else if (i <= grandTourSplit) {
+                ySample = (i / grandTourSplit) * finalFlybyYr;
+            } else {
+                const frac = (i - grandTourSplit) / (samples - grandTourSplit);
+                // Denser sampling near the post-flyby hyperbolic deflection bend
+                ySample = finalFlybyYr + (yearsSinceLaunch - finalFlybyYr) * Math.pow(frac, 1.45);
+            }
             this.computeVoyagerHelioPos(ySample, Spacecraft._vTransitPoint);
             arr[i * 3] = Spacecraft._vTransitPoint.x;
             arr[i * 3 + 1] = Spacecraft._vTransitPoint.y;
@@ -2430,6 +2600,21 @@ export class Spacecraft {
         if (this.transitLine) {
             (this.transitLine.material as THREE.LineBasicMaterial).opacity = active ? 0.90 : 0.72;
         }
+    }
+
+    setJourneyOrbitalOverride(angle: number | null, launchAscent: number | null = null): void {
+        this.journeyAngleOverride = angle;
+        this.journeyLaunchAscent = launchAscent;
+    }
+
+    computeAngleAtDate(dateMs: number): number {
+        const baseAngle = this.data.baseLongitude || 0;
+        if (this.data.period === 0 || this.launchTimestamp === null) return baseAngle;
+        const speed = (1 / this.data.period) * 0.5;
+        const yearsSinceLaunch = (dateMs - this.launchTimestamp) / (365.25 * 24 * 60 * 60 * 1000);
+        const earthYearInSimSeconds = (2 * Math.PI) / 0.5;
+        const effectiveSimTimePassed = yearsSinceLaunch * earthYearInSimSeconds;
+        return (((baseAngle + speed * effectiveSimTimePassed) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
     }
 
     setSpacecraftVisible(visible: boolean): void {
@@ -2529,11 +2714,10 @@ export class Spacecraft {
                 const isVoyager2 = this.data.name.includes('Voyager 2');
 
                 if (isVoyager1 || isVoyager2) {
-                    const cruiseYears = this.realisticDistances
-                        ? (isVoyager1 ? 4.2 : 12.2)
-                        : (isVoyager1 ? 16.0 : 24.0);
-                    this.isInTransit = yearsSinceLaunch < cruiseYears;
-                    this.transitProgress = Math.min(1, yearsSinceLaunch / cruiseYears);
+                    const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
+                    const grandTourYears = ((isVoyager1 ? Spacecraft.VOYAGER1_SATURN_MS : Spacecraft.VOYAGER2_NEPTUNE_MS) - this.launchTimestamp) / YEAR_MS;
+                    this.isInTransit = yearsSinceLaunch < grandTourYears;
+                    this.transitProgress = Math.min(1, yearsSinceLaunch / Math.max(0.1, grandTourYears));
                     this.computeVoyagerHelioPos(yearsSinceLaunch, this.orbitGroup.position);
                     // Orient high-gain antenna dish (-Z) back toward inner Solar System / Earth
                     this.mesh.lookAt(0, 0, 0);
@@ -2558,7 +2742,9 @@ export class Spacecraft {
             const speedMultiplier = 0.5;
             const speed = (1 / this.data.period) * speedMultiplier;
 
-            if (simTimePassed !== undefined && simDate && this.launchTimestamp !== null) {
+            if (this.journeyAngleOverride !== null && !this.isOutsideMissionWindow) {
+                this.angle = this.journeyAngleOverride;
+            } else if (simTimePassed !== undefined && simDate && this.launchTimestamp !== null) {
                 // Freeze retired or pre-launch focused previews at their mission boundary epoch so they do not actively orbit outside their historical lifespan
                 const effectiveMs = isAfterEnd && this.endTimestamp !== null
                     ? this.endTimestamp
@@ -2577,6 +2763,18 @@ export class Spacecraft {
             }
 
             let a = this.getVisualOrbitSemiMajorAxis();
+            // Smooth low-Earth launch ascent ramp during initial phase of Earth-orbiter journeys (ISS, Hubble, Sputnik 1)
+            if (
+                this.journeyLaunchAscent !== null &&
+                this.journeyLaunchAscent < 1 &&
+                !this.isOutsideMissionWindow &&
+                this.arrivalTimestamp === null
+            ) {
+                const tAsc = Math.max(0, Math.min(1, this.journeyLaunchAscent));
+                const easeAsc = 1 - Math.pow(1 - tAsc, 2);
+                const rLaunch = this.realisticDistances ? a * 0.96 : Math.min(a, 2.24);
+                a = rLaunch + (a - rLaunch) * easeAsc;
+            }
             // Subtle atmospheric orbital decay for Sputnik 1 during its final 4 days before reentry (1958-01-04)
             if (
                 !this.isOutsideMissionWindow &&
