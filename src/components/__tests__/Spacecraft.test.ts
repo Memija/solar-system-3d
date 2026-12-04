@@ -414,5 +414,25 @@ describe('Spacecraft', () => {
         voyager1.update(0, 0, new Date('2026-11-01T16:46:58Z'), 0);
         expect(voyager1.isInTransit).toBe(false);
         expect(voyager1.orbitGroup.position.y).toBeGreaterThan(400);
+
+        // Concave HGA dish (-Z) must point back toward the inner Solar System / Sun (0,0,0),
+        // with the decagonal bus (+Z) authentically behind the dish away from the Sun
+        voyager1.mesh.updateWorldMatrix(true, false);
+        const toSun = voyager1.orbitGroup.position.clone().negate().normalize();
+        const dishAxisWorld = new THREE.Vector3(0, 0, -1).applyQuaternion(voyager1.mesh.quaternion);
+        expect(dishAxisWorld.dot(toSun)).toBeGreaterThan(0.999);
+
+        // Calibrated per-bucket envMapIntensity keeps matte/dark thermal surfaces non-glaring
+        const dummyEnv = new THREE.Texture();
+        voyager1.applyEnvironmentMap(dummyEnv);
+        const matteMat = voyager1.materials.find(m => m.userData?.pbrBucket === 'matte') as THREE.MeshStandardMaterial;
+        const darkMat = voyager1.materials.find(m => m.userData?.pbrBucket === 'dark') as THREE.MeshStandardMaterial;
+        expect(matteMat).toBeDefined();
+        expect(darkMat).toBeDefined();
+        expect(matteMat.roughness).toBeGreaterThanOrEqual(0.8);
+        expect(matteMat.envMapIntensity).toBeLessThanOrEqual(0.35);
+        expect(darkMat.roughness).toBeGreaterThanOrEqual(0.55);
+        expect(darkMat.envMapIntensity).toBeLessThanOrEqual(0.35);
+        dummyEnv.dispose();
     });
 });

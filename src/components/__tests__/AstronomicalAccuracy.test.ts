@@ -649,4 +649,93 @@ describe('Astronomical Ephemeris, Orbits & Real-Time Day/Night Accuracy', () => 
         expect(THREE.MathUtils.radToDeg(Math.asin(v2.orbitGroup.position.y / v2R))).toBeCloseTo(-38.45, 1);
         manager.toggleRealisticDistances(false);
     });
+
+    it('disables non-mission planet/moon/comet/spacecraft traces and motion trails during spacecraft missions, then restores them cleanly on exit', () => {
+        manager.toggleOrbits(true);
+        manager.toggleTrails(true);
+
+        const findPlanet = (name: string) => manager.planets.find(p => p.data.name === name)!;
+        const v1 = manager.spacecrafts.find(s => s.data.name === 'Voyager 1')!;
+        const v2 = manager.spacecrafts.find(s => s.data.name === 'Voyager 2')!;
+        const apollo = manager.spacecrafts.find(s => s.data.name === 'Apollo 11')!;
+
+        // 1. Voyager 1 mission (Earth -> Jupiter -> Saturn):
+        //    Only Earth, Jupiter, Saturn orbits and Voyager 1 escape trajectory stay active;
+        //    unrelated planets, moons, comets, other spacecrafts, and ALL motion trails are disabled.
+        expect(manager.startSpacecraftJourney(
+            'Voyager 1',
+            new Date(v1.data.launchDate!),
+            new Date('2026-11-30T12:00:00Z'),
+            SceneManager.DEFAULT_TIME_SCALE
+        )).toBe(true);
+
+        expect(findPlanet('Earth').orbitLine!.visible).toBe(true);
+        expect(findPlanet('Jupiter').orbitLine!.visible).toBe(true);
+        expect(findPlanet('Saturn').orbitLine!.visible).toBe(true);
+
+        for (const other of ['Mercury', 'Venus', 'Mars', 'Uranus', 'Neptune', 'Pluto', 'Ceres']) {
+            const p = findPlanet(other);
+            expect(p.orbitLine!.visible).toBe(false);
+            expect(p.showTrails).toBe(false);
+        }
+        // Moons (including Moon & Titan) have neither orbit lines nor trails during Voyager 1
+        expect(findPlanet('Earth').moons.find(m => m.data.name === 'Moon')!.orbitLine!.visible).toBe(false);
+        expect(findPlanet('Saturn').moons.find(m => m.data.name === 'Titan')!.orbitLine!.visible).toBe(false);
+        // Comets & other spacecraft traces are hidden
+        manager.comets.forEach(c => expect(c.orbitLine!.visible).toBe(false));
+        expect(v2.escapeLine!.visible).toBe(false);
+        expect(v1.escapeLine!.visible).toBe(true);
+
+        // Advance playback frames across multi-year flight — motion trails must remain suppressed and empty
+        (manager as any).clock = { getDelta: () => 0.05 };
+        for (let i = 0; i < 40; i++) {
+            manager.update();
+        }
+        for (const p of manager.planets) {
+            expect(p.showTrails).toBe(false);
+            expect(p.trailPositions.length).toBe(0);
+            if (p.trailLine) expect(p.trailLine.visible).toBe(false);
+            for (const m of p.moons) {
+                expect(m.showTrails).toBe(false);
+                expect(m.trailPositions.length).toBe(0);
+            }
+        }
+        // User preferences remain intact while suppressed for the mission
+        expect(manager.showOrbits).toBe(true);
+        expect(manager.showTrails).toBe(true);
+
+        // 2. Switching directly to Voyager 2 enables Uranus & Neptune and switches active escape trace to Voyager 2
+        expect(manager.startSpacecraftJourney(
+            'Voyager 2',
+            new Date(v2.data.launchDate!),
+            new Date('2026-11-30T12:00:00Z'),
+            SceneManager.DEFAULT_TIME_SCALE
+        )).toBe(true);
+        expect(findPlanet('Uranus').orbitLine!.visible).toBe(true);
+        expect(findPlanet('Neptune').orbitLine!.visible).toBe(true);
+        expect(findPlanet('Mars').orbitLine!.visible).toBe(false);
+        expect(v1.escapeLine!.visible).toBe(false);
+        expect(v2.escapeLine!.visible).toBe(true);
+
+        // 3. Switching to Apollo 11 keeps Earth & Moon orbits visible and hides outer planets
+        expect(manager.startSpacecraftJourney(
+            'Apollo 11',
+            new Date(apollo.data.launchDate!),
+            new Date('2026-11-30T12:00:00Z'),
+            SceneManager.DEFAULT_TIME_SCALE
+        )).toBe(true);
+        expect(findPlanet('Earth').orbitLine!.visible).toBe(true);
+        expect(findPlanet('Earth').moons.find(m => m.data.name === 'Moon')!.orbitLine!.visible).toBe(true);
+        expect(findPlanet('Saturn').orbitLine!.visible).toBe(false);
+
+        // 4. Stopping the mission cleanly restores all planetary orbits, comet orbits, spacecraft traces, and trails
+        manager.stopSpacecraftJourney(true);
+        for (const name of ['Mercury', 'Venus', 'Earth', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto']) {
+            const p = findPlanet(name);
+            expect(p.orbitLine!.visible).toBe(true);
+            expect(p.showTrails).toBe(true);
+            if (p.trailLine) expect(p.trailLine.visible).toBe(true);
+        }
+        manager.comets.forEach(c => expect(c.orbitLine!.visible).toBe(true));
+    });
 });

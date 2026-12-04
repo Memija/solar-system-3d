@@ -1525,4 +1525,30 @@ describe('UIManager', () => {
         expect(sceneManager.stopSpacecraftJourney).toHaveBeenCalledWith(true);
         expect(hud.style.display).toBe('none');
     });
+
+    it('selectInitialBody selects and immediately focuses Earth without blocking the startup view with a modal', () => {
+        uiManager.dispose();
+        uiContainer.innerHTML = '';
+
+        const earthData = { name: 'Earth', description: 'Blue marble' };
+        sceneManager.focusOnBody = vi.fn((name: string) => {
+            sceneManager.focusedBody = sceneManager.planets.find((p: any) => p.data.name === name) || null;
+        });
+        sceneManager.planets = [
+            { data: { name: 'Mercury', description: 'Innermost planet' }, moons: [] },
+            { data: earthData, moons: [] },
+            { data: { name: 'Mars', description: 'Red planet' }, moons: [] }
+        ];
+
+        uiManager = new UIManager(sceneManager);
+        const showModalSpy = vi.spyOn(uiManager, 'showModal');
+
+        expect(uiManager.selectInitialBody('Earth')).toBe(true);
+        expect(sceneManager.focusOnBody).toHaveBeenCalledWith('Earth', false);
+        expect(sceneManager.focusedBody?.data.name).toBe('Earth');
+        expect(uiManager.selectedBody).toBe(earthData);
+        expect(uiManager.cameraTarget).toBe('Earth');
+        expect((uiContainer.querySelector('#bodySelect') as HTMLSelectElement).value).toBe('Earth');
+        expect(showModalSpy).not.toHaveBeenCalled();
+    });
 });

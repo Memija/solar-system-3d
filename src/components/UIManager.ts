@@ -1919,6 +1919,26 @@ export class UIManager {
         this.controlCenter?.updateActiveTargetChips(targetName);
     }
 
+    public selectInitialBody(targetName: string = 'Earth', openModal: boolean = false): boolean {
+        const planet = this.sceneManager?.planets?.find(p => p.data?.name === targetName);
+        if (!planet) return false;
+
+        this.cameraTarget = targetName;
+        this.selectedBody = planet.data;
+        this.syncDropdownSelection(targetName, 'Planet');
+        if (typeof this.sceneManager.focusOnBody === 'function') {
+            this.sceneManager.focusOnBody(targetName, false);
+        }
+        if (openModal && planet.data) {
+            this.showModal(planet.data);
+        }
+        this.controlCenter?.syncSwitches();
+        if (this.headerSlotsContainer) {
+            HeaderSlotsManager.updateSlotStates(this.headerSlotsContainer, this);
+        }
+        return true;
+    }
+
     focusOrSurfaceTarget(targetName: string): void {
         if (!targetName) return;
         this.cameraTarget = targetName;

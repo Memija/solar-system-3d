@@ -329,8 +329,14 @@ export class Spacecraft {
         for (const mat of this.materials) {
             const stdMat = mat as THREE.MeshStandardMaterial;
             if (stdMat && (stdMat as any).isMeshStandardMaterial) {
+                const bucket = stdMat.userData?.pbrBucket as string | undefined;
                 stdMat.envMap = envMap;
-                stdMat.envMapIntensity = 1.15;
+                stdMat.envMapIntensity =
+                    bucket === 'chrome' ? 1.05 :
+                    bucket === 'metal' ? 0.65 :
+                    bucket === 'foil' ? 0.54 :
+                    bucket === 'dark' ? 0.30 :
+                    bucket === 'matte' ? 0.24 : 0.65;
                 stdMat.needsUpdate = true;
             }
         }
@@ -557,11 +563,11 @@ export class Spacecraft {
             this.materials = [];
 
             const bucketMaterialConfig: Record<BucketKey, { roughness: number; metalness: number; emissive: number; emissiveIntensity: number }> = {
-                chrome: { roughness: 0.14, metalness: 0.69, emissive: 0x1e2a3d, emissiveIntensity: 0.22 },
-                metal: { roughness: 0.32, metalness: 0.58, emissive: 0x1e2a3d, emissiveIntensity: 0.25 },
-                foil: { roughness: 0.24, metalness: 0.68, emissive: 0x241d12, emissiveIntensity: 0.24 },
-                matte: { roughness: 0.68, metalness: 0.10, emissive: 0x1e2a3d, emissiveIntensity: 0.22 },
-                dark: { roughness: 0.36, metalness: 0.42, emissive: 0x0b0f18, emissiveIntensity: 0.21 }
+                chrome: { roughness: 0.16, metalness: 0.69, emissive: 0x1a2434, emissiveIntensity: 0.21 },
+                metal: { roughness: 0.38, metalness: 0.56, emissive: 0x1a2434, emissiveIntensity: 0.22 },
+                foil: { roughness: 0.36, metalness: 0.62, emissive: 0x1f1910, emissiveIntensity: 0.21 },
+                matte: { roughness: 0.84, metalness: 0.04, emissive: 0x141c28, emissiveIntensity: 0.16 },
+                dark: { roughness: 0.58, metalness: 0.26, emissive: 0x0b0f18, emissiveIntensity: 0.16 }
             };
 
             const bucketOrder: BucketKey[] = ['chrome', 'metal', 'foil', 'matte', 'dark'];
@@ -2019,35 +2025,69 @@ export class Spacecraft {
         // 10-sided decagonal electronics bus (+Z) with dark thermal louvers & gleaming Golden Record,
         // connected 3-unit finned black MHW-RTG boom, open-truss science scan platform with twin cameras
         // & IRIS spectrometer, 13 m triangular open-truss magnetometer boom, and twin PRA/PWS whip antennas.
-        const dishWhite = this.makeSpacecraftMat(0xf2f5f9, 'matte', 0.60, 0.12);
-        const dishBack = this.makeSpacecraftMat(0x28303b, 'dark', 0.48, 0.36);
-        const busMetal = this.makeSpacecraftMat(0x525d6b, 'metal', 0.40, 0.52);
-        const trussAlloy = this.makeSpacecraftMat(0xbac4d0, 'metal', 0.34, 0.56);
-        const kaptonGold = this.makeSpacecraftMat(0xe2a826, 'foil', 0.24, 0.68);
-        const recordGold = this.makeSpacecraftMat(0xf5c43a, 'foil', 0.16, 0.72);
-        const rtgBlack = this.makeSpacecraftMat(0x1a1e26, 'dark', 0.45, 0.42);
-        const whipGold = this.makeSpacecraftMat(0xd6a63b, 'foil', 0.24, 0.66);
+        const dishWhite = this.makeSpacecraftMat(0xc2cad4, 'matte', 0.84, 0.04);
+        const dishRearMatte = this.makeSpacecraftMat(0x3a4350, 'matte', 0.86, 0.05);
+        const aftBlanket = this.makeSpacecraftMat(0x2a313b, 'matte', 0.86, 0.05);
+        const dishBack = this.makeSpacecraftMat(0x262e39, 'dark', 0.58, 0.26);
+        const busMetal = this.makeSpacecraftMat(0x4e5966, 'metal', 0.42, 0.50);
+        const trussAlloy = this.makeSpacecraftMat(0x8e99a6, 'metal', 0.44, 0.50);
+        const kaptonGold = this.makeSpacecraftMat(0xc48f24, 'foil', 0.36, 0.62);
+        const recordGold = this.makeSpacecraftMat(0xdba92e, 'foil', 0.32, 0.64);
+        const rtgBlack = this.makeSpacecraftMat(0x1a1e26, 'dark', 0.58, 0.28);
+        const whipGold = this.makeSpacecraftMat(0xc49532, 'foil', 0.34, 0.62);
         material.userData.pbrBucket = 'metal';
         goldMat.userData.pbrBucket = 'foil';
 
         // 1. TRUE CONCAVE 3.7 m White Parabolic High-Gain Antenna Dish (facing -Z!)
+        //    with dedicated matte dark charcoal rear honeycomb thermal backing & radial stiffening ribs (+Z)
         const dishR = 0.205;
         const dishPts: THREE.Vector2[] = [];
+        const rearDishPts: THREE.Vector2[] = [];
         for (let i = 0; i <= 12; i++) {
             const t = i / 12;
             const r = t * dishR;
             // After rotation.x = -PI/2, Lathe +Y maps to -Z, so +y curves CONCAVE toward -Z!
             const y = 0.056 * t * t;
             dishPts.push(new THREE.Vector2(r, y));
+            // Offset rear backing shell slightly behind (+Z) inside rim so back of dish is authentic matte dark graphite
+            rearDishPts.push(new THREE.Vector2(t * (dishR - 0.002), y - 0.0055));
         }
         const dish = new THREE.Mesh(new THREE.LatheGeometry(dishPts, 36), dishWhite);
         dish.rotation.x = -Math.PI / 2;
         dish.position.set(0, 0, -0.025);
         this.mesh.add(dish);
 
+        const dishRearShell = new THREE.Mesh(new THREE.LatheGeometry(rearDishPts, 36), dishRearMatte);
+        dishRearShell.rotation.x = -Math.PI / 2;
+        dishRearShell.position.set(0, 0, -0.025);
+        this.mesh.add(dishRearShell);
+
+        // 10 two-segment radial structural stiffening ribs hugging the convex rear parabola cleanly
+        for (let i = 0; i < 10; i++) {
+            const ang = (i / 10) * Math.PI * 2;
+            const cA = Math.cos(ang);
+            const sA = Math.sin(ang);
+            const ribR = [0.088, 0.145, 0.198];
+            for (let seg = 0; seg < ribR.length - 1; seg++) {
+                const r0 = ribR[seg];
+                const r1 = ribR[seg + 1];
+                const t0 = r0 / dishR;
+                const t1 = r1 / dishR;
+                const z0 = -0.025 - (0.056 * t0 * t0 - 0.0095);
+                const z1 = -0.025 - (0.056 * t1 * t1 - 0.0095);
+                this.addSpacecraftStrut(
+                    new THREE.Vector3(cA * r0, sA * r0, z0),
+                    new THREE.Vector3(cA * r1, sA * r1, z1),
+                    0.0024,
+                    dishBack,
+                    5
+                );
+            }
+        }
+
         // Dark outer structural collar rim & rear dish support cone connecting cleanly to the decagonal bus
-        const dishRim = new THREE.Mesh(new THREE.TorusGeometry(dishR, 0.0038, 8, 36), dishBack);
-        dishRim.position.set(0, 0, -0.081);
+        const dishRim = new THREE.Mesh(new THREE.TorusGeometry(dishR, 0.0044, 8, 36), dishBack);
+        dishRim.position.set(0, 0, -0.079);
         this.mesh.add(dishRim);
         const dishCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.105, 0.048, 20), dishBack);
         dishCollar.rotation.x = Math.PI / 2;
@@ -2093,10 +2133,17 @@ export class Spacecraft {
             bay.rotation.z = ang + Math.PI / 2;
             this.mesh.add(bay);
         }
-        // Aft propulsion propellant sphere housing behind bus (+Z)
-        const aftTank = new THREE.Mesh(new THREE.SphereGeometry(0.056, 16, 12), kaptonGold);
+        // Aft propulsion propellant sphere housing behind bus (+Z) wrapped in matte charcoal thermal blanket
+        const aftTank = new THREE.Mesh(new THREE.SphereGeometry(0.056, 16, 12), aftBlanket);
         aftTank.position.set(0, 0, busZ + 0.046);
         this.mesh.add(aftTank);
+        const aftFlange = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.0045, 8, 20), kaptonGold);
+        aftFlange.position.set(0, 0, busZ + 0.048);
+        this.mesh.add(aftFlange);
+        const aftNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.022, 0.026, 14), dishBack);
+        aftNozzle.rotation.x = Math.PI / 2;
+        aftNozzle.position.set(0, 0, busZ + 0.102);
+        this.mesh.add(aftNozzle);
 
         // Iconic Voyager Golden Record mounted prominently on the +X face of the decagonal bus
         const recordCover = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.006, 24), recordGold);
@@ -2719,8 +2766,13 @@ export class Spacecraft {
                     this.isInTransit = yearsSinceLaunch < grandTourYears;
                     this.transitProgress = Math.min(1, yearsSinceLaunch / Math.max(0.1, grandTourYears));
                     this.computeVoyagerHelioPos(yearsSinceLaunch, this.orbitGroup.position);
-                    // Orient high-gain antenna dish (-Z) back toward inner Solar System / Earth
-                    this.mesh.lookAt(0, 0, 0);
+                    // Orient Voyager's concave high-gain antenna dish (-Z) directly toward the inner Solar System / Earth (0,0,0),
+                    // placing the decagonal bus (+Z) authentically behind the dish away from the Sun.
+                    // (In Three.js, Object3D.lookAt aligns +Z toward the target, so looking outward at 2*pos points -Z at the origin.)
+                    this.orbitGroup.updateMatrix?.();
+                    this.orbitGroup.updateMatrixWorld?.(false);
+                    const vp = this.orbitGroup.position;
+                    this.mesh.lookAt(vp.x * 2, vp.y * 2, vp.z * 2);
                     this.updateEscapeTrajectory(yearsSinceLaunch);
                 } else {
                     const earthYearInSimSeconds = 2 * Math.PI / 0.5;

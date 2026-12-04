@@ -140,6 +140,9 @@ async function init() {
   const uiManager = new UIManager(sceneManager);
   await compilePromise;
 
+  // Select and frame Earth immediately on application start
+  uiManager.selectInitialBody('Earth');
+
   // EXPOSE FOR TESTING & CONSOLE INSPECTION
   (window as any).sceneManager = sceneManager;
   (window as any).uiManager = uiManager;

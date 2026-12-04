@@ -2113,6 +2113,7 @@ export class SceneManager {
             phase: 'launch'
         };
         this.spacecraftJourney = journey;
+        this.applyTraceVisibility();
 
         this.isInternalJourneySync = true;
         this.planets.forEach(planet => planet.clearTrail?.());
@@ -2258,6 +2259,8 @@ export class SceneManager {
         const atHistoricEnd = journey.endsAtMissionEnd && this.simDate.getTime() >= journey.endMs;
         const wasCalmFrame = journey.calmSolarFrame && !journey.isComplete;
         this.spacecraftJourney = null;
+        this.applyTraceVisibility();
+        this.planets.forEach(planet => planet.clearTrail?.());
         if (wasCalmFrame) {
             this.syncEphemeris(true);
             if (wasFocused && journey.spacecraft.mesh) {
@@ -2276,6 +2279,7 @@ export class SceneManager {
             this.controls.autoRotate = true;
         }
         this.updateZoomLimits();
+        this.refreshAllLODs();
         this.renderDirty = true;
         this.onJourneyStateChange?.(null);
     }
@@ -2284,19 +2288,92 @@ export class SceneManager {
         return this.spacecraftJourney;
     }
 
+    private getMissionRelevantBodies(sc: Spacecraft): { planets: Set<string>; moons: Set<string> } {
+        const planets = new Set<string>(['Earth']);
+        const moons = new Set<string>();
+        const name = sc.data?.name || '';
+
+        if (name.includes('Voyager 1')) {
+            planets.add('Jupiter');
+            planets.add('Saturn');
+        } else if (name.includes('Voyager 2')) {
+            planets.add('Jupiter');
+            planets.add('Saturn');
+            planets.add('Uranus');
+            planets.add('Neptune');
+        } else if (name.includes('Cassini')) {
+            planets.add('Saturn');
+        } else if (name.includes('Apollo 11')) {
+            moons.add('Moon');
+        } else {
+            const target = sc.data?.targetBody;
+            if (target) {
+                if ((sc.parentCelestialBody as CelestialBody | undefined)?.isMoon) {
+                    moons.add(target);
+                } else {
+                    planets.add(target);
+                }
+            }
+        }
+
+        return { planets, moons };
+    }
+
+    private applyTraceVisibility(): void {
+        const journey = this.spacecraftJourney;
+
+        if (!journey) {
+            this.planets.forEach(planet => {
+                const showOrbit = planet.data?.isDwarfPlanet
+                    ? (this.showOrbits && this.showDwarfPlanets)
+                    : this.showOrbits;
+                planet.toggleOrbit?.(showOrbit);
+                planet.toggleTrails?.(this.showTrails);
+            });
+            this.comets.forEach(comet => {
+                comet.toggleOrbit?.(this.showOrbits && this.showComets);
+            });
+            this.spacecrafts.forEach(sc => {
+                sc.toggleOrbit?.(this.showOrbits);
+            });
+            return;
+        }
+
+        const relevant = this.getMissionRelevantBodies(journey.spacecraft);
+
+        // During spacecraft missions:
+        // 1. Disable & clear all planetary/moon motion trails so fast multi-year playback never leaves jagged chords.
+        // 2. Keep orbit lines only for the mission's participating planets/moons and the active spacecraft itself,
+        //    hiding unrelated planets, dwarf planets, moons, comets, and other spacecraft trajectories.
+        this.planets.forEach(planet => {
+            planet.toggleTrails?.(false);
+            const isMissionPlanet = relevant.planets.has(planet.data?.name);
+            const showPlanetOrbit =
+                this.showOrbits &&
+                isMissionPlanet &&
+                (!planet.data?.isDwarfPlanet || this.showDwarfPlanets);
+            planet.toggleOrbit?.(showPlanetOrbit);
+            planet.moons?.forEach(moon => {
+                const showMoonOrbit = this.showOrbits && relevant.moons.has(moon.data?.name);
+                moon.toggleOrbit?.(showMoonOrbit);
+            });
+        });
+
+        this.comets.forEach(comet => {
+            comet.toggleOrbit?.(false);
+        });
+
+        this.spacecrafts.forEach(sc => {
+            const isMissionSc = sc === journey.spacecraft;
+            sc.toggleOrbit?.(isMissionSc ? this.showOrbits : false);
+        });
+    }
+
     toggleOrbits(visible: boolean) {
         this.showOrbits = visible;
         this.renderDirty = true;
         PreferencesManager.set('showOrbits', visible);
-        this.planets.forEach(planet => {
-            if (planet.data?.isDwarfPlanet) {
-                planet.toggleOrbit?.(visible && this.showDwarfPlanets);
-            } else {
-                planet.toggleOrbit?.(visible);
-            }
-        });
-        this.comets.forEach(comet => comet.toggleOrbit?.(visible));
-        this.spacecrafts.forEach(sc => sc.toggleOrbit?.(visible));
+        this.applyTraceVisibility();
     }
 
     toggleComets(visible: boolean) {
@@ -2309,7 +2386,7 @@ export class SceneManager {
                 comet.update(0, simTimePassed, 0);
             }
             if (comet.mesh) comet.mesh.visible = visible;
-            if (comet.orbitLine) comet.orbitLine.visible = visible && this.showOrbits;
+            if (comet.orbitLine) comet.orbitLine.visible = visible && this.showOrbits && !this.spacecraftJourney;
             if (comet.tailParticles) comet.tailParticles.visible = visible;
         });
     }
@@ -2332,7 +2409,7 @@ export class SceneManager {
         this.showTrails = visible;
         this.renderDirty = true;
         PreferencesManager.set('showTrails', visible);
-        this.planets.forEach(planet => planet.toggleTrails?.(visible));
+        this.applyTraceVisibility();
     }
 
     toggleSpacecrafts(visible: boolean) {
@@ -2388,9 +2465,9 @@ export class SceneManager {
         this.planets.forEach(planet => {
             if (planet.data?.isDwarfPlanet) {
                 planet.orbitGroup.visible = visible;
-                planet.toggleOrbit?.(visible && this.showOrbits);
             }
         });
+        this.applyTraceVisibility();
     }
 
     toggleConstellations(visible?: boolean): boolean {
@@ -2487,6 +2564,8 @@ export class SceneManager {
         this.spacecrafts.forEach(sc => {
             sc.rebuildOrbit?.(this.realisticDistances, this.realSizeRatio);
         });
+
+        this.applyTraceVisibility();
 
         if (this.pointLight) {
             this.pointLight.shadow.camera.far = this.realisticDistances ? 10000 : 2000;
