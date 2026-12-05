@@ -143,4 +143,34 @@ describe('DatePicker interactions & YearModal', () => {
     yearModal.dispose()
     anchor.remove()
   })
+
+  it('defers building popup DOM until first open when lazyPopup is enabled', () => {
+    const onChange = vi.fn()
+    const picker = new CustomDatePicker(new Date('2026-06-15T12:00:00Z'), onChange, undefined, {
+      lazyPopup: true,
+    })
+    document.body.appendChild(picker.domElement)
+
+    const popupShell = picker.domElement.querySelector('.custom-datepicker-popup')
+    expect(popupShell).not.toBeNull()
+    expect(popupShell?.children.length).toBe(0)
+    expect(picker.displayElement.textContent).toBe('2026-06-15')
+
+    // Updating date before open must not hydrate popup internals
+    picker.setDate(new Date('2026-07-04T12:00:00Z'))
+    expect(picker.displayElement.textContent).toBe('2026-07-04')
+    expect(popupShell?.children.length).toBe(0)
+
+    // Opening hydrates calendar grid and milestones
+    picker.openPopup()
+    expect(popupShell?.querySelectorAll('.datepicker-day-cell').length).toBe(31)
+
+    picker.dispose()
+
+    // Disposing a never-opened lazy picker must clean up safely
+    const untouched = new CustomDatePicker(new Date('2026-01-01T12:00:00Z'), onChange, undefined, {
+      lazyPopup: true,
+    })
+    untouched.dispose()
+  })
 })

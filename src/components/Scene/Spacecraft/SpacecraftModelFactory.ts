@@ -5,6 +5,8 @@ import { buildApolloModel } from './SpacecraftApolloModel'
 import { buildCassiniModel } from './SpacecraftCassiniModel'
 import { buildIssModel } from './SpacecraftIssModel'
 import {
+  getDefaultModelScale,
+  getRawModelRadius,
   getSharedBeaconGeometry,
   type PbrBucket,
   type SpacecraftModelContext,
@@ -43,48 +45,7 @@ const BUCKET_MATERIAL_CONFIG: Record<PbrBucket, BucketMaterialSpec> = {
   dark: { roughness: 0.58, metalness: 0.26, emissive: 0x0b0f18, emissiveIntensity: 0.16 },
 }
 
-export function getDefaultModelScale(name: string): number {
-  if (name.includes('ISS') || name.includes('Hubble')) {
-    return 0.5
-  }
-  if (name.includes('Voyager')) {
-    return 2.0
-  }
-  if (
-    name.includes('James Webb') ||
-    name.includes('Cassini') ||
-    name.includes('Sputnik') ||
-    name.includes('Apollo')
-  ) {
-    return 1.5
-  }
-  return 1.0
-}
-
-export function getRawModelRadius(name: string): number {
-  if (name.includes('ISS')) {
-    return 0.4
-  }
-  if (name.includes('Hubble')) {
-    return 0.3
-  }
-  if (name.includes('Sputnik')) {
-    return 0.34
-  }
-  if (name.includes('Apollo')) {
-    return 0.42
-  }
-  if (name.includes('James Webb')) {
-    return 0.46
-  }
-  if (name.includes('Cassini')) {
-    return 0.46
-  }
-  if (name.includes('Voyager')) {
-    return 0.54
-  }
-  return 0.24
-}
+export { getDefaultModelScale, getRawModelRadius }
 
 function configureBeaconTransform(name: string, beaconMesh: THREE.Mesh): void {
   if (name.includes('Apollo')) {

@@ -35,6 +35,49 @@ let sharedBeaconGeo: THREE.SphereGeometry | null = null
 let sharedActiveMarkerTex: THREE.Texture | null = null
 let sharedInactiveMarkerTex: THREE.Texture | null = null
 
+export function getDefaultModelScale(name: string): number {
+  if (name.includes('ISS') || name.includes('Hubble')) {
+    return 0.5
+  }
+  if (name.includes('Voyager')) {
+    return 2.0
+  }
+  if (
+    name.includes('James Webb') ||
+    name.includes('Cassini') ||
+    name.includes('Sputnik') ||
+    name.includes('Apollo')
+  ) {
+    return 1.5
+  }
+  return 1.0
+}
+
+export function getRawModelRadius(name: string): number {
+  if (name.includes('ISS')) {
+    return 0.4
+  }
+  if (name.includes('Hubble')) {
+    return 0.3
+  }
+  if (name.includes('Sputnik')) {
+    return 0.34
+  }
+  if (name.includes('Apollo')) {
+    return 0.42
+  }
+  if (name.includes('James Webb')) {
+    return 0.46
+  }
+  if (name.includes('Cassini')) {
+    return 0.46
+  }
+  if (name.includes('Voyager')) {
+    return 0.54
+  }
+  return 0.24
+}
+
 export function isMeshStandardMaterial(mat: THREE.Material): mat is THREE.MeshStandardMaterial {
   return (
     mat instanceof THREE.MeshStandardMaterial ||
@@ -334,4 +377,35 @@ export function syncSpacecraftMaterialColors(materials: THREE.Material[], isActi
       mat.color.setHex(!isActive ? 0xf59e0b : 0x38bdf8)
     }
   }
+}
+
+export function stepSpacecraftBeacon(options: {
+  beaconMesh: THREE.Mesh | null
+  beaconMaterial: THREE.MeshBasicMaterial | null
+  visible: boolean
+  isActive: boolean
+  beaconTimer: number
+  step: number
+}): number {
+  const { beaconMesh, beaconMaterial, visible, isActive, step } = options
+  let timer = options.beaconTimer
+  if (!beaconMesh || !beaconMaterial) {
+    return timer
+  }
+  if (!visible) {
+    beaconMesh.visible = false
+    return timer
+  }
+  if (isActive) {
+    if (step > 0) {
+      timer += step * 4
+      beaconMaterial.opacity = Math.sin(timer) > 0.3 ? 0.95 : 0.35
+    } else {
+      beaconMaterial.opacity = 0.85
+    }
+  } else {
+    beaconMaterial.opacity = 0.68
+  }
+  beaconMesh.visible = true
+  return timer
 }

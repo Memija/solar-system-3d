@@ -38,6 +38,50 @@ export function focusCalendarDayCell(daysGridElement: HTMLElement, dayNumber: nu
   cells[dayNumber - 1]?.focus()
 }
 
+export function positionDatePickerPopup(
+  displayElement: HTMLElement,
+  popupElement: HTMLElement,
+  reanchor: boolean = true,
+): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+  if (window.innerWidth <= 520) {
+    popupElement.style.left = ''
+    popupElement.style.top = ''
+    return
+  }
+
+  const rect = displayElement.getBoundingClientRect()
+  const popupWidth = popupElement.offsetWidth || 368
+  const popupHeight = popupElement.offsetHeight || 540
+  const margin = 12
+
+  const maxLeft = Math.max(margin, window.innerWidth - popupWidth - margin)
+  const centeredLeft = rect.left + rect.width / 2 - popupWidth / 2
+  const finalLeft = Math.max(margin, Math.min(centeredLeft, maxLeft))
+
+  let finalTop: number
+  const existingTop = parseFloat(popupElement.style.top)
+  if (!reanchor && !Number.isNaN(existingTop)) {
+    finalTop =
+      existingTop + popupHeight > window.innerHeight - margin
+        ? Math.max(margin, window.innerHeight - popupHeight - margin)
+        : existingTop
+  } else {
+    finalTop = rect.bottom + 8
+    if (finalTop + popupHeight > window.innerHeight - margin) {
+      finalTop =
+        rect.top - popupHeight - 8 >= margin
+          ? rect.top - popupHeight - 8
+          : Math.max(margin, window.innerHeight - popupHeight - margin)
+    }
+  }
+
+  popupElement.style.left = `${Math.round(finalLeft)}px`
+  popupElement.style.top = `${Math.round(finalTop)}px`
+}
+
 export function renderCalendarDaysGrid(
   daysGridElement: HTMLElement,
   viewDate: Date,

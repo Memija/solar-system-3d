@@ -870,4 +870,43 @@ describe('ControlCenter Component', () => {
     i18n.setLanguage('en')
     controlCenter.updateTranslations()
   })
+
+  it('defers building drawer panels until first open when lazyPanels is enabled', () => {
+    controlCenter.dispose()
+    const lazyHost = document.createElement('div')
+    document.body.appendChild(lazyHost)
+    const lazyCenter = new ControlCenter(
+      mockUIManager as unknown as UIManager,
+      mockSceneManager as unknown as SceneManager,
+      lazyHost,
+      { lazyPanels: true },
+    )
+
+    const drawerShell = lazyHost.querySelector('#unifiedControlCenter')
+    expect(drawerShell).not.toBeNull()
+    expect(drawerShell?.children.length).toBe(0)
+
+    // Pre-open sync & translation calls must remain safe no-ops without hydrating panels
+    lazyCenter.syncSwitches()
+    lazyCenter.syncTimePanel()
+    lazyCenter.updateActiveTargetChips('Mars')
+    lazyCenter.updateTranslations()
+    expect(drawerShell?.children.length).toBe(0)
+
+    // First open hydrates header, tabs, and all 6 panels
+    lazyCenter.open()
+    expect(drawerShell?.querySelectorAll('.drawer-panel').length).toBe(6)
+    expect(drawerShell?.querySelectorAll('.drawer-tab').length).toBe(6)
+
+    // Tapping an info button opens its tooltip, and tapping elsewhere in the drawer dismisses it
+    const infoBtn = drawerShell?.querySelector<HTMLButtonElement>('.ctrl-info-btn')
+    expect(infoBtn).not.toBeNull()
+    infoBtn?.click()
+    expect(lazyCenter.tooltipElement?.classList.contains('visible')).toBe(true)
+    drawerShell?.querySelector<HTMLElement>('.drawer-header')?.click()
+    expect(lazyCenter.tooltipElement?.classList.contains('visible')).toBe(false)
+
+    lazyCenter.dispose()
+    lazyHost.remove()
+  })
 })

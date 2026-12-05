@@ -16,13 +16,16 @@ const SPECTRAL_COLORS: ReadonlyArray<[number, number, number]> = [
   [1.0, 0.5, 0.38],
 ]
 
-function buildSkyboxMesh(scene: THREE.Scene): {
+function buildSkyboxMesh(
+  scene: THREE.Scene,
+  isMobile: boolean,
+): {
   skybox: THREE.Mesh
   skyGeometry: THREE.SphereGeometry
   skyTexture: THREE.Texture
   skyMaterial: THREE.MeshBasicMaterial
 } {
-  const skyGeometry = new THREE.SphereGeometry(50000, 28, 20)
+  const skyGeometry = new THREE.SphereGeometry(50000, isMobile ? 20 : 28, isMobile ? 14 : 20)
   const textureUrl = `${import.meta.env.BASE_URL}textures/milky_way.webp`
   const skyTexture =
     typeof TextureGenerator.loadStaticImageTexture === 'function'
@@ -58,12 +61,15 @@ function buildSkyboxMesh(scene: THREE.Scene): {
   return { skybox, skyGeometry, skyTexture, skyMaterial }
 }
 
-function buildBackgroundStarPoints(scene: THREE.Scene): {
+function buildBackgroundStarPoints(
+  scene: THREE.Scene,
+  isMobile: boolean,
+): {
   starPoints: THREE.Points
   starGeometry: THREE.BufferGeometry
   starMaterial: THREE.ShaderMaterial
 } {
-  const starCount = 3200
+  const starCount = isMobile ? 1800 : 3200
   const starGeometry = new THREE.BufferGeometry()
   const starPositions = new Float32Array(starCount * 3)
   const starColors = new Float32Array(starCount * 3)
@@ -222,9 +228,10 @@ function buildMajorCatalogStars(scene: THREE.Scene): {
 export function buildStarfield(
   scene: THREE.Scene,
   _renderer: THREE.WebGLRenderer,
+  isMobile: boolean = false,
 ): StarfieldHandle {
-  const { skybox, skyGeometry, skyTexture, skyMaterial } = buildSkyboxMesh(scene)
-  const { starPoints, starGeometry, starMaterial } = buildBackgroundStarPoints(scene)
+  const { skybox, skyGeometry, skyTexture, skyMaterial } = buildSkyboxMesh(scene, isMobile)
+  const { starPoints, starGeometry, starMaterial } = buildBackgroundStarPoints(scene, isMobile)
   const { starMeshes, mergedMajorStars, batchedMajorGeo, sharedMajorGeo, sharedMajorMat } =
     buildMajorCatalogStars(scene)
 

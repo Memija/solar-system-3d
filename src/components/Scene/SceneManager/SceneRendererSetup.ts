@@ -8,6 +8,11 @@ import type { StarfieldHandle } from '../../../utils/rendering/belt-builder'
 import type { EnvironmentMapHandle } from '../../../utils/rendering/environment-map-generator'
 import type { LineBatcher } from '../../../utils/rendering/line-batcher'
 import { TextureGenerator } from '../../../utils/textures/texture-generator'
+import {
+  isDataSaverEnabled,
+  isLowPowerMobileDevice,
+  isMobileTextureViewport,
+} from '../../../utils/textures/texture-noise'
 import type { CelestialBody } from '../CelestialBody'
 import type { Comet } from '../Comet'
 import type { ConstellationManager } from '../Constellations'
@@ -30,6 +35,8 @@ interface TexturedMaterial extends THREE.Material {
 
 export interface DeviceRenderProfile {
   isMobile: boolean
+  isLowPowerMobile: boolean
+  isDataSaver: boolean
   dpr: number
   isIntelD3D11: boolean
   supportsReversedDepth: boolean
@@ -84,16 +91,28 @@ export interface DisposeSceneResourcesParams {
 }
 
 export function detectMobileViewport(): boolean {
-  return (
-    'ontouchstart' in window ||
-    (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
-    window.innerWidth <= 768
-  )
+  return isMobileTextureViewport()
+}
+
+function getMaxDevicePixelRatio(
+  isMobile: boolean,
+  isLowPowerMobile: boolean,
+  isDataSaver: boolean,
+): number {
+  if (isDataSaver) {
+    return 1
+  }
+  if (isLowPowerMobile) {
+    return 1.25
+  }
+  return isMobile ? 1.5 : 2
 }
 
 export function detectDeviceRenderProfile(bootWebGL: BootWebGLContext | null): DeviceRenderProfile {
   const isMobile = detectMobileViewport()
-  const maxDPR = isMobile ? 1.75 : 2
+  const isDataSaver = isDataSaverEnabled()
+  const isLowPowerMobile = isMobile && isLowPowerMobileDevice()
+  const maxDPR = getMaxDevicePixelRatio(isMobile, isLowPowerMobile, isDataSaver)
   const dpr = Math.min(window.devicePixelRatio || 1, maxDPR)
 
   const glCtx = bootWebGL?.context
@@ -105,7 +124,7 @@ export function detectDeviceRenderProfile(bootWebGL: BootWebGLContext | null): D
   // on the 8192x4096 PointLightShadow atlas and 4x MSAA target (~3 ms/frame slower than logarithmicDepthBuffer).
   const supportsReversedDepth = !isIntelD3D11 && Boolean(glCtx?.getExtension?.('EXT_clip_control'))
 
-  return { isMobile, dpr, isIntelD3D11, supportsReversedDepth }
+  return { isMobile, isLowPowerMobile, isDataSaver, dpr, isIntelD3D11, supportsReversedDepth }
 }
 
 export function createCameraAndRenderer(
@@ -156,8 +175,8 @@ export function createCameraAndRenderer(
   }
   container.appendChild(renderer.domElement)
 
-  const maxAniso = renderer.capabilities?.getMaxAnisotropy?.() ?? 16
-  TextureGenerator.setMaxAnisotropy(maxAniso)
+  const rawMaxAniso = renderer.capabilities?.getMaxAnisotropy?.() ?? 16
+  TextureGenerator.setMaxAnisotropy(profile.isMobile ? Math.min(rawMaxAniso, 4) : rawMaxAniso)
 
   return { camera, renderer }
 }
@@ -179,10 +198,9 @@ export function createSolarLights(
   pointLight.castShadow = true
 
   // Point-light shadows are packed into a 4x2 atlas of cube faces, so the backing texture is
-  // (4 * mapSize) x (2 * mapSize) plus an equally sized depth buffer. 4096 per face meant a
-  // 16384x8192 atlas (~1 GB of VRAM) on GPUs that allow it; 2048 keeps it at 8192x4096 on
-  // discrete GPUs, while 1024 (4096x2048) cuts integrated/mobile shadow fill-rate by 75%.
-  const shadowMapSize = profile.isMobile || profile.isIntelD3D11 ? 1024 : 2048
+  // (4 * mapSize) x (2 * mapSize) plus an equally sized depth buffer. 2048 on discrete GPUs,
+  // 1024 on Intel D3D11 (75% less fill-rate), and 512 on mobile (94% less VRAM & fill-rate).
+  const shadowMapSize = profile.isMobile ? 512 : profile.isIntelD3D11 ? 1024 : 2048
   pointLight.shadow.mapSize.width = shadowMapSize
   pointLight.shadow.mapSize.height = shadowMapSize
   pointLight.shadow.camera.near = 10
@@ -318,7 +336,7 @@ export function applyAdaptivePixelRatio(
   } else {
     composer?.setSize(window.innerWidth, window.innerHeight)
   }
-  syncBloomResolution(bloomPass)
+  syncBloomResolution(bloomPass, state.isMobileDevice)
   return true
 }
 
@@ -339,12 +357,14 @@ export function stepAdaptiveResolution(
 
   const minRatio = state.isMobileDevice ? 0.75 : 0.85
   const stepDownThreshold = state.currentPixelRatio > 1.0 ? 28.0 : 38.0
+  const slowSamplesRequired = state.isMobileDevice ? 45 : 120
+  const cooldownFrames = state.isMobileDevice ? 120 : 240
   if (state.smoothedFrameMs > stepDownThreshold && state.currentPixelRatio > minRatio) {
     state.adaptiveSampleCount++
     state.adaptiveStepUpFrames = 0
-    if (state.adaptiveSampleCount >= 120) {
+    if (state.adaptiveSampleCount >= slowSamplesRequired) {
       state.adaptiveSampleCount = 0
-      state.adaptiveCooldownFrames = 240
+      state.adaptiveCooldownFrames = cooldownFrames
       const next = Math.max(minRatio, Math.round((state.currentPixelRatio - 0.25) * 100) / 100)
       return applyAdaptivePixelRatio(state, renderer, composer, bloomPass, next)
     }
@@ -353,7 +373,7 @@ export function stepAdaptiveResolution(
     state.adaptiveSampleCount = 0
     if (state.adaptiveStepUpFrames >= 300) {
       state.adaptiveStepUpFrames = 0
-      state.adaptiveCooldownFrames = 240
+      state.adaptiveCooldownFrames = cooldownFrames
       const next = Math.min(
         state.basePixelRatio,
         Math.round((state.currentPixelRatio + 0.25) * 100) / 100,
@@ -376,7 +396,11 @@ export function resizeSceneViewport(
 ): void {
   const isMobile = detectMobileViewport()
   state.isMobileDevice = isMobile
-  const maxDPR = isMobile ? 1.75 : 2
+  const maxDPR = getMaxDevicePixelRatio(
+    isMobile,
+    isMobile && isLowPowerMobileDevice(),
+    isDataSaverEnabled(),
+  )
   state.basePixelRatio = Math.min(window.devicePixelRatio || 1, maxDPR)
   state.currentPixelRatio = state.basePixelRatio
 
@@ -385,7 +409,7 @@ export function resizeSceneViewport(
   renderer.setPixelRatio(state.currentPixelRatio)
   renderer.setSize(window.innerWidth, window.innerHeight)
   composer.setSize(window.innerWidth, window.innerHeight)
-  syncBloomResolution(bloomPass)
+  syncBloomResolution(bloomPass, isMobile)
   if (renderer?.shadowMap) {
     renderer.shadowMap.needsUpdate = true
   }

@@ -307,6 +307,12 @@ export class SceneManager {
         },
         getPlanetPositionAtDate: (bodyName, dateMs, out) =>
           this.getPlanetPositionAtDate(bodyName, dateMs, out),
+        onModelBuilt: () => {
+          if (this.renderer?.shadowMap) {
+            this.renderer.shadowMap.needsUpdate = true
+          }
+          this.markRenderDirty()
+        },
       }),
     )
   }

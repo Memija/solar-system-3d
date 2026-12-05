@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 
 import type { CelestialBodyData, MoonData, RingData } from '../../../types'
+import { isMobileTextureViewport } from '../../../utils/textures/texture-noise'
 
 interface IapetusBasin {
   rad: number
@@ -55,7 +56,8 @@ export function getSharedAtmoLowGeo(): THREE.SphereGeometry {
 
 export function getSharedAtmoHighGeo(): THREE.SphereGeometry {
   if (!sharedAtmoHighGeo) {
-    const geo = new THREE.SphereGeometry(1, 48, 48)
+    const segs = isMobileTextureViewport() ? 32 : 48
+    const geo = new THREE.SphereGeometry(1, segs, segs)
     geo.userData.shared = true
     sharedAtmoHighGeo = geo
   }
@@ -310,13 +312,14 @@ export function createHighBodyGeometry(
   data: CelestialBodyData | MoonData,
   isMoon: boolean,
 ): THREE.SphereGeometry {
-  let segments = 48
+  const isMobile = isMobileTextureViewport()
+  let segments = isMobile ? 32 : 48
   if (data.name === 'Mimas' || data.name === 'Iapetus') {
-    segments = 96
+    segments = isMobile ? 64 : 96
   } else if (isMoon) {
-    segments = data.radius < 0.5 ? 24 : 32
+    segments = data.radius < 0.5 ? (isMobile ? 18 : 24) : isMobile ? 24 : 32
   } else if (data.radius > 3 || data.name === 'Earth') {
-    segments = 64
+    segments = isMobile ? 40 : 64
   }
   const geometry = new THREE.SphereGeometry(data.radius, segments, segments)
   applySpecializedSurfaceRelief(data.name, geometry)

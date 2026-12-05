@@ -4,6 +4,7 @@ import { PREWARM_WORLD_TEXTURES } from './config/app-config'
 import { i18n } from './i18n'
 import { isKnownAppRoute } from './utils/routing/route-utils'
 import { TextureGenerator } from './utils/textures/texture-generator'
+import { isDataSaverEnabled, isMobileTextureViewport } from './utils/textures/texture-noise'
 
 import './style.scss'
 
@@ -90,19 +91,25 @@ function bootObservatory(): void {
 
   let earlyPrewarmProgress: ((done: number, total: number) => void) | null = null
   let prewarmPromise: Promise<void> | null = null
+  const isMobileBoot = isMobileTextureViewport()
+  const isDataSaver = isDataSaverEnabled()
+  const shouldPrewarmAllWorlds = !isMobileBoot && !isDataSaver
+
   if (hasWebGL2Api) {
     const baseUrl = import.meta.env.BASE_URL
     TextureGenerator.preloadStaticImageBitmap(`${baseUrl}textures/milky_way.webp`)
     TextureGenerator.preloadStaticImageBitmap(`${baseUrl}textures/earth_equirectangular.webp`)
     TextureGenerator.preloadStaticImageBitmap(`${baseUrl}textures/earth_roughness.webp`)
     TextureGenerator.preloadStaticImageBitmap(`${baseUrl}textures/earth_lights.webp`)
-    prewarmPromise = TextureGenerator.prewarmTexturesAsync(
-      [...PREWARM_WORLD_TEXTURES],
-      (done, total) => {
-        earlyPrewarmProgress?.(done, total)
-      },
-    )
-    prewarmPromise.catch(() => {})
+    if (shouldPrewarmAllWorlds) {
+      prewarmPromise = TextureGenerator.prewarmTexturesAsync(
+        [...PREWARM_WORLD_TEXTURES],
+        (done, total) => {
+          earlyPrewarmProgress?.(done, total)
+        },
+      )
+      prewarmPromise.catch(() => {})
+    }
   }
 
   let animationFrameId: number | null = null
@@ -139,7 +146,7 @@ function bootObservatory(): void {
     }
     if (prewarmPromise) {
       await prewarmPromise
-    } else {
+    } else if (shouldPrewarmAllWorlds) {
       await TextureGenerator.prewarmTexturesAsync([...PREWARM_WORLD_TEXTURES], earlyPrewarmProgress)
     }
     earlyPrewarmProgress = null
@@ -175,9 +182,10 @@ function bootObservatory(): void {
         return
       }
       animationFrameId = requestAnimationFrame(animate)
-      if (sceneManager.maxFps > 0) {
+      const effectiveMaxFps = sceneManager.maxFps > 0 ? sceneManager.maxFps : isMobileBoot ? 60 : 0
+      if (effectiveMaxFps > 0) {
         const now = performance.now()
-        const minInterval = 1000 / sceneManager.maxFps
+        const minInterval = 1000 / effectiveMaxFps
         const elapsed = now - lastFrameTime
         if (elapsed < minInterval - 0.5) {
           return
@@ -208,14 +216,49 @@ function bootObservatory(): void {
     sceneManager.clock.getDelta()
     animate()
 
-    // Signal completion once the initial render cycle (synchronously executed by `animate()` above) paints
+    // Signal completion once the initial render cycle (synchronously executed by `animate()` above) paints.
+    // On mobile (non-Data-Saver), keep initial boot lean (~1.1 MB) and warm only the 7 lightweight
+    // major planet textures (~191 KB total) on the user's first interaction so zooming out shows
+    // textured worlds without pulling ~2.4 MB of unseen moon/dwarf bump maps.
+    let mobileWarmupAttached = false
+    let onFirstMobileInteraction: (() => void) | null = null
+    const detachMobileWarmup = (): void => {
+      if (!mobileWarmupAttached || !onFirstMobileInteraction) {
+        return
+      }
+      mobileWarmupAttached = false
+      window.removeEventListener('pointerdown', onFirstMobileInteraction)
+      window.removeEventListener('wheel', onFirstMobileInteraction)
+      window.removeEventListener('keydown', onFirstMobileInteraction)
+      onFirstMobileInteraction = null
+    }
+
     requestAnimationFrame(() => {
       void loadingScreen.complete().then(() => {
         document.getElementById('critical-loading-css')?.remove()
+        if (!shouldPrewarmAllWorlds && !isDataSaver) {
+          onFirstMobileInteraction = () => {
+            detachMobileWarmup()
+            void TextureGenerator.prewarmTexturesAsync([...PREWARM_WORLD_TEXTURES]).then(() => {
+              sceneManager.markRenderDirty()
+            })
+          }
+          mobileWarmupAttached = true
+          window.addEventListener('pointerdown', onFirstMobileInteraction, {
+            once: true,
+            passive: true,
+          })
+          window.addEventListener('wheel', onFirstMobileInteraction, {
+            once: true,
+            passive: true,
+          })
+          window.addEventListener('keydown', onFirstMobileInteraction, { once: true })
+        }
       })
     })
 
     const cleanup = (): void => {
+      detachMobileWarmup()
       document.removeEventListener('visibilitychange', onVisibilityChange)
       window.stopSimulation?.()
       loadingScreen.dispose()

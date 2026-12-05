@@ -270,6 +270,8 @@ describe('UIManager', () => {
     const bodySelect = uiContainer.querySelector('#bodySelect') as HTMLSelectElement
     expect(bodySelect.value).toBe('Earth')
 
+    // ControlCenter panels hydrate lazily on first open and immediately reflect Earth as active
+    uiManager.controlCenter?.open()
     const activeChip = uiContainer.querySelector('.target-chip-btn.active .chip-name')
     expect(activeChip?.textContent).toBe('Earth')
   })

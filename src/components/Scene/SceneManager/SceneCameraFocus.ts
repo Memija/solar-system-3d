@@ -108,6 +108,14 @@ export function focusCameraOnBody(
     distance = Math.max(distance, host.realisticDistances ? 16 : 40)
   }
 
+  // Compensate for narrow horizontal FOV on portrait phones/tablets so planets and
+  // wide ring planes (e.g. Saturn) fit cleanly inside the viewport without side cropping
+  const viewportAspect = host.camera?.aspect
+  if (typeof viewportAspect === 'number' && viewportAspect > 0 && viewportAspect < 0.85) {
+    const portraitScale = Math.min(1.9, 0.85 / Math.max(viewportAspect, 0.42))
+    distance *= portraitScale
+  }
+
   // Frame the sunlit 3/4 hemisphere rather than landing on the pitch-black night side!
   const endOffset = new THREE.Vector3()
   const isSun = target.data.name === 'Sun'

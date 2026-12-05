@@ -28,8 +28,17 @@ export class Minimap {
   private cachedBeamGradKey: string = ''
 
   getEffectiveSize(): number {
-    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
-      return 130
+    if (typeof window !== 'undefined') {
+      if (
+        window.innerHeight > 0 &&
+        window.innerHeight <= 500 &&
+        window.innerWidth > window.innerHeight
+      ) {
+        return 100
+      }
+      if (window.innerWidth > 0 && window.innerWidth <= 768) {
+        return 130
+      }
     }
     return 210
   }
@@ -40,7 +49,7 @@ export class Minimap {
 
   resize(newSize: number): void {
     this.size = newSize
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
+    const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1
     this.canvas.width = this.size * dpr
     this.canvas.height = this.size * dpr
     this.canvas.style.width = `${this.size}px`
@@ -58,7 +67,7 @@ export class Minimap {
       this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     }
 
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
+    const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1
     this.canvas = document.createElement('canvas')
     this.canvas.width = this.size * dpr
     this.canvas.height = this.size * dpr

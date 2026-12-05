@@ -42,6 +42,27 @@ export interface DatePickerPopupRefs {
   milestoneChipEls: MilestoneChipItem[]
 }
 
+export function applyDatePickerDisplayLocalization(
+  displayElement: HTMLElement,
+  options: {
+    ariaLabelKey?: string
+    customAriaLabel?: string
+  },
+): void {
+  displayElement.title = tr(
+    'datepicker.openCalendarTooltip',
+    'Click to open Flight Chronometer & Ephemeris Calendar',
+  )
+  const displayAria = options.ariaLabelKey
+    ? tr(options.ariaLabelKey, options.customAriaLabel || 'Flight Chronometer Date')
+    : options.customAriaLabel || tr('datepicker.chronometerDateAria', 'Flight Chronometer Date')
+  const visibleDate = displayElement.textContent?.trim()
+  displayElement.setAttribute(
+    'aria-label',
+    visibleDate ? `${displayAria}: ${visibleDate}` : displayAria,
+  )
+}
+
 export function applyDatePickerLocalizedLabels(
   refs: DatePickerPopupRefs,
   options: {
@@ -50,18 +71,7 @@ export function applyDatePickerLocalizedLabels(
     onRefreshTooltip: () => void
   },
 ): void {
-  refs.displayElement.title = tr(
-    'datepicker.openCalendarTooltip',
-    'Click to open Flight Chronometer & Ephemeris Calendar',
-  )
-  const displayAria = options.ariaLabelKey
-    ? tr(options.ariaLabelKey, options.customAriaLabel || 'Flight Chronometer Date')
-    : options.customAriaLabel || tr('datepicker.chronometerDateAria', 'Flight Chronometer Date')
-  const visibleDate = refs.displayElement.textContent?.trim()
-  refs.displayElement.setAttribute(
-    'aria-label',
-    visibleDate ? `${displayAria}: ${visibleDate}` : displayAria,
-  )
+  applyDatePickerDisplayLocalization(refs.displayElement, options)
 
   refs.popupElement.setAttribute(
     'aria-label',

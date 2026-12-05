@@ -127,7 +127,7 @@ export function initializeSceneManager(host: SceneLifecycleHost, rt: SceneRuntim
     dpr: profile.dpr,
     isMobile: profile.isMobile,
     isIntelD3D11: profile.isIntelD3D11,
-    enableBloom: PreferencesManager.get('enableBloom'),
+    enableBloom: !profile.isDataSaver && PreferencesManager.get('enableBloom'),
   })
   host.composer = pipeline.composer
   host.bloomPass = pipeline.bloomPass
@@ -146,7 +146,7 @@ export function initializeSceneManager(host: SceneLifecycleHost, rt: SceneRuntim
   host.pointLight = lights.pointLight
 
   // Starfield & Major Catalog Stars
-  rt.starfieldHandle = buildStarfield(host.scene, host.renderer)
+  rt.starfieldHandle = buildStarfield(host.scene, host.renderer, profile.isMobile)
   host.starMeshes = rt.starfieldHandle.starMeshes
 
   // Constellations
@@ -156,8 +156,8 @@ export function initializeSceneManager(host: SceneLifecycleHost, rt: SceneRuntim
   // Solar System Bodies & Belts
   host.createPlanets()
   host.createComets()
-  host.asteroidBelt = buildAsteroidBelt(host.scene, host.showAsteroids)
-  host.kuiperBelt = buildKuiperBelt(host.scene, host.showKuiperBelt)
+  host.asteroidBelt = buildAsteroidBelt(host.scene, host.showAsteroids, profile.isMobile)
+  host.kuiperBelt = buildKuiperBelt(host.scene, host.showKuiperBelt, profile.isMobile)
   host.createSpacecrafts()
   host.habitableZoneMesh = buildHabitableZone(host.scene, host.showHabitableZone)
   host.eclipticGridMesh = buildEclipticGrid(host.scene, host.showEclipticGrid)

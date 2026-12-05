@@ -9,42 +9,55 @@ describe('TextureGenerator', () => {
   })
 
   it('generates and caches procedural textures across inner, outer, moon, and dwarf worlds', () => {
-    const worlds = [
-      'Mercury',
-      'Venus',
-      'Earth',
-      'EarthClouds',
-      'Moon',
-      'Mars',
-      'Jupiter',
-      'Saturn',
-      'Uranus',
-      'Neptune',
-      'Io',
-      'Europa',
-      'Ganymede',
-      'Callisto',
-      'Titan',
-      'Enceladus',
-      'Triton',
-      'Iapetus',
-      'Mimas',
-      'Pluto',
-      'Ceres',
-      'Haumea',
-      'Makemake',
-      'UnknownWorld',
-    ]
+    const origWidth = window.innerWidth
+    try {
+      // Exercise desktop resolution on a representative world
+      Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+      const desktopEarth = TextureGenerator.getPlanetTexture('Earth')
+      expect(desktopEarth).toBeInstanceOf(THREE.Texture)
+      TextureGenerator.dispose()
 
-    for (const world of worlds) {
-      const tex = TextureGenerator.getPlanetTexture(world)
-      expect(tex).toBeInstanceOf(THREE.Texture)
-      expect(TextureGenerator.hasCachedTexture(world)).toBe(true)
+      // Exercise all 24 world generators at mobile 512x256 resolution to keep CI fast
+      Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+      const worlds = [
+        'Mercury',
+        'Venus',
+        'Earth',
+        'EarthClouds',
+        'Moon',
+        'Mars',
+        'Jupiter',
+        'Saturn',
+        'Uranus',
+        'Neptune',
+        'Io',
+        'Europa',
+        'Ganymede',
+        'Callisto',
+        'Titan',
+        'Enceladus',
+        'Triton',
+        'Iapetus',
+        'Mimas',
+        'Pluto',
+        'Ceres',
+        'Haumea',
+        'Makemake',
+        'UnknownWorld',
+      ]
+
+      for (const world of worlds) {
+        const tex = TextureGenerator.getPlanetTexture(world)
+        expect(tex).toBeInstanceOf(THREE.Texture)
+        expect(TextureGenerator.hasCachedTexture(world)).toBe(true)
+      }
+
+      // Subsequent call returns cached instance
+      const cachedMars = TextureGenerator.getPlanetTexture('Mars')
+      expect(cachedMars).toBe(TextureGenerator.getPlanetTexture('Mars'))
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: origWidth, configurable: true })
     }
-
-    // Subsequent call returns cached instance
-    const cachedMars = TextureGenerator.getPlanetTexture('Mars')
-    expect(cachedMars).toBe(TextureGenerator.getPlanetTexture('Mars'))
   })
 
   it('generates bump maps, ring textures, roughness maps, and Earth night lights', () => {

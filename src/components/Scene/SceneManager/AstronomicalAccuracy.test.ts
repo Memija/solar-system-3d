@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { Spacecraft } from '../Spacecraft'
 import { SceneManager } from './SceneManager'
 
 vi.mock('../../../utils/textures/texture-generator', () => ({
@@ -73,6 +74,10 @@ function eclipticSceneVecToEquatorial(vec: THREE.Vector3): {
 describe('Astronomical Ephemeris, Orbits & Real-Time Day/Night Accuracy', () => {
   let container: HTMLElement
   let manager: SceneManager
+
+  beforeAll(async () => {
+    await Spacecraft.preloadModelFactory()
+  })
 
   beforeEach(() => {
     container = document.createElement('div')

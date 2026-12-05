@@ -28,6 +28,8 @@ import {
   toggleSceneTrails,
   updateRealisticSceneSizes,
 } from './SceneLayerController'
+import { syncBloomResolution } from './ScenePostProcessing'
+import { detectDeviceRenderProfile } from './SceneRendererSetup'
 import { daysPerSecondToTimeScale, formatTimeSpeed, timeScaleToDaysPerSecond } from './SceneTypes'
 
 function createMockHost(): LayerControllerHost {
@@ -248,5 +250,54 @@ describe('SceneLayerController & SceneTypes', () => {
     expect(formatTimeSpeed(daysPerSecondToTimeScale(1))).toBeTruthy()
     expect(formatTimeSpeed(daysPerSecondToTimeScale(14))).toBeTruthy()
     expect(formatTimeSpeed(daysPerSecondToTimeScale(60))).toBeTruthy()
+  })
+
+  it('caps DPR, shadow map, anisotropy, and bloom resolution on mobile and Data-Saver devices', () => {
+    const origWidth = window.innerWidth
+    const origDpr = window.devicePixelRatio
+    const origConn = Object.getOwnPropertyDescriptor(navigator, 'connection')
+    const origMem = Object.getOwnPropertyDescriptor(navigator, 'deviceMemory')
+
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+    Object.defineProperty(window, 'devicePixelRatio', { value: 3, configurable: true })
+    Object.defineProperty(navigator, 'deviceMemory', { value: 4, configurable: true })
+    Object.defineProperty(navigator, 'connection', {
+      value: { saveData: false, effectiveType: '4g' },
+      configurable: true,
+    })
+
+    const mobileProfile = detectDeviceRenderProfile(null)
+    expect(mobileProfile.isMobile).toBe(true)
+    expect(mobileProfile.isLowPowerMobile).toBe(true)
+    expect(mobileProfile.dpr).toBeLessThanOrEqual(1.25)
+
+    Object.defineProperty(navigator, 'connection', {
+      value: { saveData: true, effectiveType: '2g' },
+      configurable: true,
+    })
+    const saveDataProfile = detectDeviceRenderProfile(null)
+    expect(saveDataProfile.isDataSaver).toBe(true)
+    expect(saveDataProfile.dpr).toBe(1)
+
+    const setSize = vi.fn()
+    const fakeBloom = { setSize } as unknown as UnrealBloomPass
+    syncBloomResolution(fakeBloom, true)
+    expect(setSize).toHaveBeenCalledWith(
+      Math.max(1, Math.floor(window.innerWidth / 4)),
+      expect.any(Number),
+    )
+
+    Object.defineProperty(window, 'innerWidth', { value: origWidth, configurable: true })
+    Object.defineProperty(window, 'devicePixelRatio', { value: origDpr, configurable: true })
+    if (origConn) {
+      Object.defineProperty(navigator, 'connection', origConn)
+    } else {
+      delete (navigator as unknown as { connection?: unknown }).connection
+    }
+    if (origMem) {
+      Object.defineProperty(navigator, 'deviceMemory', origMem)
+    } else {
+      delete (navigator as unknown as { deviceMemory?: unknown }).deviceMemory
+    }
   })
 })

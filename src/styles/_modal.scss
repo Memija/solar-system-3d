@@ -49,9 +49,14 @@
       }
 
       @media (max-width: 768px) {
-        top: 70px !important;
-        left: 12px !important;
-        width: calc(100vw - 24px);
+        top: calc(92px + env(safe-area-inset-top, 0px)) !important;
+        bottom: auto !important;
+        left: 10px !important;
+        right: 10px !important;
+        width: auto !important;
+        max-width: none !important;
+        max-height: 40dvh !important;
+        border-radius: 14px !important;
       }
     }
   }

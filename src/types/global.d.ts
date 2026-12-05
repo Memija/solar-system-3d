@@ -20,4 +20,14 @@ declare global {
   interface Performance {
     memory?: PerformanceMemoryInfo
   }
+
+  interface NetworkInformationLike {
+    saveData?: boolean
+    effectiveType?: string
+  }
+
+  interface Navigator {
+    deviceMemory?: number
+    connection?: NetworkInformationLike
+  }
 }

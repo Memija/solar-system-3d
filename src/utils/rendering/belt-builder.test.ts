@@ -49,4 +49,18 @@ describe('belt-builder & starfield-builder', () => {
     handle.dispose()
     expect(handle.starMeshes.length).toBe(0)
   })
+
+  it('uses mobile-scaled instance and star counts when isMobile is true', () => {
+    const scene = new THREE.Scene()
+    const renderer = new THREE.WebGLRenderer()
+    const asteroidBelt = buildAsteroidBelt(scene, true, true)
+    const kuiperBelt = buildKuiperBelt(scene, true, true)
+    const starfield = buildStarfield(scene, renderer, true)
+
+    expect(asteroidBelt.count).toBe(800)
+    expect(kuiperBelt.count).toBe(1000)
+    expect(starfield.starPoints.geometry.getAttribute('position').count).toBe(1800)
+
+    starfield.dispose()
+  })
 })

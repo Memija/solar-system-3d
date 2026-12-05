@@ -87,7 +87,7 @@ export class UITransportDeck {
       initialDate,
       (newDate: Date) => host.applySimDateChange(newDate, false),
       () => host.pauseSimulationPreservingSpeed(),
-      { onSnapToLive: () => this.handleSnapToLive() },
+      { onSnapToLive: () => this.handleSnapToLive(), lazyPopup: true },
     )
     mainRow.appendChild(this.customDatePicker.domElement)
 

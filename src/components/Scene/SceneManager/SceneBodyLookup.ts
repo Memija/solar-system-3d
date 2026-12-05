@@ -18,6 +18,7 @@ export interface CreateSpacecraftsParams {
   planets: CelestialBody[]
   getEnvironmentMap: () => THREE.Texture | null
   getPlanetPositionAtDate: (bodyName: string, dateMs: number, out: THREE.Vector3) => boolean
+  onModelBuilt?: () => void
 }
 
 export function findCelestialBodyByName(
@@ -158,7 +159,7 @@ export function createSceneComets(scene: THREE.Scene): Comet[] {
 }
 
 export function createSceneSpacecrafts(params: CreateSpacecraftsParams): Spacecraft[] {
-  const { scene, planets, getEnvironmentMap, getPlanetPositionAtDate } = params
+  const { scene, planets, getEnvironmentMap, getPlanetPositionAtDate, onModelBuilt } = params
   const earthBody = planets.find((p) => p.data.name === 'Earth')
   const spacecrafts: Spacecraft[] = []
 
@@ -192,6 +193,7 @@ export function createSceneSpacecrafts(params: CreateSpacecraftsParams): Spacecr
     const spacecraft = new Spacecraft(data, parentObject, {
       lazyModel: true,
       getEnvironmentMap,
+      onModelBuilt,
       getEarthWorldPosition: earthBody
         ? (out: THREE.Vector3) => {
             earthBody.ensureTransformUpToDate?.()

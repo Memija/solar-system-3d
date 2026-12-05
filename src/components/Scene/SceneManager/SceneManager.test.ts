@@ -498,5 +498,26 @@ describe('SceneManager', () => {
       expect(manager.ambientLight!.intensity).toBeLessThanOrEqual(0.18)
       expect(manager.pointLight!.intensity / manager.ambientLight!.intensity).toBeGreaterThan(18)
     })
+
+    it('pulls focus framing farther back on portrait mobile aspect ratios so planets and rings fit horizontally', () => {
+      const manager = new SceneManager(container)
+      const earth = manager.planets[1]
+      earth.data = { name: 'Earth', radius: 2, distance: 130 } as CelestialBodyData
+      earth.mesh!.position.set(130, 0, 0)
+      const earthPos = new THREE.Vector3()
+      earth.mesh!.updateWorldMatrix(true, false)
+      earth.mesh!.getWorldPosition(earthPos)
+
+      manager.camera.aspect = 16 / 9
+      manager.focusOnBody('Earth', false)
+      const desktopDist = manager.camera.position.distanceTo(earthPos)
+
+      manager.camera.aspect = 390 / 844
+      manager.focusOnBody('Earth', false)
+      const portraitDist = manager.camera.position.distanceTo(earthPos)
+
+      expect(portraitDist).toBeGreaterThan(desktopDist * 1.5)
+      manager.dispose()
+    })
   })
 })

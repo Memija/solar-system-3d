@@ -63,9 +63,13 @@ function buildInstancedBelt(
   return mesh
 }
 
-export function buildAsteroidBelt(scene: THREE.Scene, visible: boolean): THREE.InstancedMesh {
+export function buildAsteroidBelt(
+  scene: THREE.Scene,
+  visible: boolean,
+  isMobile: boolean = false,
+): THREE.InstancedMesh {
   return buildInstancedBelt(scene, visible, {
-    count: 2000,
+    count: isMobile ? 800 : 2000,
     minDistance: 200,
     maxDistance: 250,
     ySpread: 10,
@@ -78,9 +82,13 @@ export function buildAsteroidBelt(scene: THREE.Scene, visible: boolean): THREE.I
   })
 }
 
-export function buildKuiperBelt(scene: THREE.Scene, visible: boolean): THREE.InstancedMesh {
+export function buildKuiperBelt(
+  scene: THREE.Scene,
+  visible: boolean,
+  isMobile: boolean = false,
+): THREE.InstancedMesh {
   return buildInstancedBelt(scene, visible, {
-    count: 2500,
+    count: isMobile ? 1000 : 2500,
     minDistance: 670,
     maxDistance: 850,
     ySpread: 30,

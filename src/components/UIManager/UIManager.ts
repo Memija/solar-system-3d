@@ -277,7 +277,9 @@ export class UIManager {
     this.headerTypeSelect = selectionController.typeSelect
     this.headerBodySelect = selectionController.bodySelect
 
-    this.controlCenter = new ControlCenter(this, this.sceneManager, this.uiContainer)
+    this.controlCenter = new ControlCenter(this, this.sceneManager, this.uiContainer, {
+      lazyPanels: true,
+    })
     this.controlCenter.updateActiveTargetChips(this.cameraTarget)
 
     const header = buildObservatoryHeader({

@@ -83,6 +83,7 @@ export interface CustomDatePickerOptions {
   ariaLabel?: string
   ariaLabelKey?: string
   onSnapToLive?: (date: Date) => void
+  lazyPopup?: boolean
 }
 
 export interface CustomModalData<TModal = unknown> {

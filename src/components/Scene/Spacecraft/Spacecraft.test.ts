@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { SpacecraftData } from '../../../types'
 import { Spacecraft } from './Spacecraft'
@@ -11,6 +11,10 @@ const isTransparentMesh = (child: THREE.Object3D): child is THREE.Mesh =>
 
 describe('Spacecraft', () => {
   let parentGroup: THREE.Group
+
+  beforeAll(async () => {
+    await Spacecraft.preloadModelFactory()
+  })
 
   beforeEach(() => {
     parentGroup = new THREE.Group()
@@ -480,5 +484,25 @@ describe('Spacecraft', () => {
     expect(darkMat.roughness).toBeGreaterThanOrEqual(0.55)
     expect(darkMat.envMapIntensity).toBeLessThanOrEqual(0.35)
     dummyEnv.dispose()
+  })
+
+  it('invokes onModelBuilt when a lazy spacecraft constructs its 3D model', () => {
+    const onModelBuilt = vi.fn()
+    const craft = new Spacecraft(
+      {
+        name: 'Hubble Space Telescope',
+        targetBody: 'Earth',
+        distance: 2.6,
+        period: 0.06,
+        color: 0xffffff,
+      },
+      parentGroup,
+      { lazyModel: true, onModelBuilt },
+    )
+
+    expect(onModelBuilt).not.toHaveBeenCalled()
+    craft.ensureModelBuilt()
+    expect(onModelBuilt).toHaveBeenCalledTimes(1)
+    craft.dispose()
   })
 })

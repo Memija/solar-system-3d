@@ -7,14 +7,17 @@ import {
   disposeLineObject,
   disposeMeshHierarchy,
   disposeSpacecraftMarkerSprite,
+  getDefaultModelScale,
+  getRawModelRadius,
   getSharedMarkerTexture,
+  stepSpacecraftBeacon,
   syncSpacecraftMaterialColors,
 } from './SpacecraftMaterials'
 import {
-  buildSpacecraftModel,
-  getDefaultModelScale,
-  getRawModelRadius,
-} from './SpacecraftModelFactory'
+  getCachedSpacecraftModelBuilder,
+  loadSpacecraftModelFactory,
+  preloadSpacecraftModelFactory,
+} from './SpacecraftModelLoader'
 import {
   computeSpacecraftAngleAtDate,
   computeVisualOrbitSemiMajorAxis,
@@ -33,6 +36,7 @@ import {
 export interface SpacecraftOptions {
   lazyModel?: boolean
   getEnvironmentMap?: () => THREE.Texture | null
+  onModelBuilt?: () => void
   getEarthWorldPosition?: (out: THREE.Vector3) => boolean
   getEarthPositionAtDate?: (dateMs: number, out: THREE.Vector3) => boolean
   getTargetBodyWorldPosition?: (out: THREE.Vector3) => boolean
@@ -76,7 +80,10 @@ export class Spacecraft {
   private subMeshes: THREE.Mesh[] = []
   private lazyModel: boolean = false
   private modelBuilt: boolean = false
+  private modelLoading: boolean = false
+  private disposed: boolean = false
   private getEnvironmentMap?: () => THREE.Texture | null
+  private onModelBuilt?: () => void
   private readonly trajectoryCallbacks: SpacecraftTrajectoryCallbacks
   private readonly voyagerState: VoyagerTrajectoryState
   private currentScaleFactor: number = 1.0
@@ -91,6 +98,7 @@ export class Spacecraft {
     this.orbitLine = null
     this.lazyModel = Boolean(options?.lazyModel)
     this.getEnvironmentMap = options?.getEnvironmentMap
+    this.onModelBuilt = options?.onModelBuilt
     this.trajectoryCallbacks = {
       getEarthWorldPosition: options?.getEarthWorldPosition,
       getEarthPositionAtDate: options?.getEarthPositionAtDate,
@@ -183,8 +191,29 @@ export class Spacecraft {
     )
   }
 
+  static preloadModelFactory(): Promise<void> {
+    return preloadSpacecraftModelFactory()
+  }
+
   ensureModelBuilt(): void {
-    if (this.modelBuilt) {
+    if (this.modelBuilt || this.disposed) {
+      return
+    }
+    if (!getCachedSpacecraftModelBuilder()) {
+      if (!this.modelLoading) {
+        this.modelLoading = true
+        void loadSpacecraftModelFactory()
+          .then(() => {
+            this.modelLoading = false
+            if (!this.disposed && !this.modelBuilt) {
+              this.ensureModelBuilt()
+            }
+          })
+          .catch((err) => {
+            this.modelLoading = false
+            console.warn('Failed to load spacecraft model factory:', err)
+          })
+      }
       return
     }
     this.modelBuilt = true
@@ -218,6 +247,7 @@ export class Spacecraft {
     if (this.shadowCastingEnabled) {
       this.setShadowCasting(true)
     }
+    this.onModelBuilt?.()
   }
 
   applyEnvironmentMap(envMap: THREE.Texture | null): void {
@@ -225,7 +255,11 @@ export class Spacecraft {
   }
 
   createModel(): void {
-    const built = buildSpacecraftModel(
+    const buildModel = getCachedSpacecraftModelBuilder()
+    if (!buildModel) {
+      return
+    }
+    const built = buildModel(
       { mesh: this.mesh, materials: this.materials },
       this.data,
       this.isActive,
@@ -383,25 +417,14 @@ export class Spacecraft {
   }
 
   private updateBeacon(deltaTime: number, rawDelta?: number): void {
-    if (!this.beaconMesh || !this.beaconMaterial) {
-      return
-    }
-    if (!this.spacecraftEnabled || !this.beaconInLodRange || !this.baseGroup.visible) {
-      this.beaconMesh.visible = false
-      return
-    }
-    const step = rawDelta !== undefined && rawDelta > 0 ? rawDelta : deltaTime
-    if (this.isActive) {
-      if (step > 0) {
-        this.beaconTimer += step * 4
-        this.beaconMaterial.opacity = Math.sin(this.beaconTimer) > 0.3 ? 0.95 : 0.35
-      } else {
-        this.beaconMaterial.opacity = 0.85
-      }
-    } else {
-      this.beaconMaterial.opacity = 0.68
-    }
-    this.beaconMesh.visible = true
+    this.beaconTimer = stepSpacecraftBeacon({
+      beaconMesh: this.beaconMesh,
+      beaconMaterial: this.beaconMaterial,
+      visible: this.spacecraftEnabled && this.beaconInLodRange && this.baseGroup.visible,
+      isActive: this.isActive,
+      beaconTimer: this.beaconTimer,
+      step: rawDelta !== undefined && rawDelta > 0 ? rawDelta : deltaTime,
+    })
   }
 
   update(deltaTime: number, simTimePassed?: number, simDate?: Date, rawDelta?: number): void {
@@ -512,6 +535,7 @@ export class Spacecraft {
   }
 
   dispose(): void {
+    this.disposed = true
     disposeMeshHierarchy(this.mesh)
     disposeSpacecraftMarkerSprite(this.markerSprite)
     this.markerSprite = null

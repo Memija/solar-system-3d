@@ -6,13 +6,16 @@ import {
 import { i18n } from '../../i18n'
 import { EventBus } from '../../store/event-bus'
 import type { CustomDatePickerOptions, HistoricalSpaceEvent } from '../../types'
-import { focusCalendarDayCell, renderCalendarDaysGrid } from './DatePickerCalendarGrid'
+import {
+  focusCalendarDayCell,
+  positionDatePickerPopup,
+  renderCalendarDaysGrid,
+} from './DatePickerCalendarGrid'
 import {
   DatePickerEphemerisTooltip,
   formatHeroBannerDate,
   formatHeroJdReadout,
   formatYear,
-  tr,
 } from './DatePickerEphemeris'
 import type { DatePickerBuilderCallbacks } from './DatePickerHtml'
 import {
@@ -23,7 +26,10 @@ import {
   buildScrubBar,
 } from './DatePickerHtml'
 import type { DatePickerPopupRefs } from './DatePickerLocalization'
-import { applyDatePickerLocalizedLabels } from './DatePickerLocalization'
+import {
+  applyDatePickerDisplayLocalization,
+  applyDatePickerLocalizedLabels,
+} from './DatePickerLocalization'
 import { DatePickerYearModal } from './DatePickerYearModal'
 
 export { getLocalizedEventImpact, getLocalizedEventName, HISTORICAL_SPACE_EVENTS }
@@ -34,15 +40,16 @@ const MS_PER_DAY = 86_400_000
 export class CustomDatePicker {
   public domElement: HTMLElement
   public displayElement: HTMLElement
-  public popupElement: HTMLElement
+  private readonly _popupElement: HTMLElement
+  private popupBuilt: boolean = false
   private readonly isPortaled: boolean = false
   private readonly customAriaLabel?: string
   private readonly ariaLabelKey?: string
   private readonly daysGridElement: HTMLElement
   private readonly daysHeader: HTMLElement
-  private readonly refs: DatePickerPopupRefs
+  private refs: DatePickerPopupRefs | null = null
   private readonly ephemerisTooltip: DatePickerEphemerisTooltip
-  private readonly yearModal: DatePickerYearModal
+  private yearModal: DatePickerYearModal | null = null
 
   public currentDate: Date
   private readonly viewDate: Date
@@ -79,36 +86,22 @@ export class CustomDatePicker {
     this.displayElement = this.createDisplayElement(options)
     this.domElement.appendChild(this.displayElement)
 
-    this.popupElement = document.createElement('div')
-    this.popupElement.className = 'custom-datepicker-popup'
-    this.popupElement.setAttribute('role', 'dialog')
-    this.popupElement.setAttribute('aria-label', 'Flight Chronometer Calendar')
-    this.popupElement.style.display = 'none'
+    this._popupElement = document.createElement('div')
+    this._popupElement.className = 'custom-datepicker-popup'
+    this._popupElement.setAttribute('role', 'dialog')
+    this._popupElement.setAttribute('aria-label', 'Flight Chronometer Calendar')
+    this._popupElement.style.display = 'none'
 
     this.daysHeader = document.createElement('div')
     this.daysHeader.className = 'custom-datepicker-days-header'
     this.daysGridElement = document.createElement('div')
     this.daysGridElement.className = 'custom-datepicker-days-grid'
 
-    this.refs = this.assemblePopup()
-    this.populateMonths()
-    this.populateWeekdays()
-
-    this.yearModal = new DatePickerYearModal({
-      getAnchorInput: () => this.refs.yearInput,
-      getViewYear: () => this.viewDate.getUTCFullYear(),
-      onSelectYear: (val) => {
-        this.viewDate.setUTCDate(1)
-        this.viewDate.setUTCFullYear(val)
-        this.renderCalendar()
-      },
-    })
-
     if (options?.portalContainer) {
-      this.popupElement.classList.add('is-portaled')
-      options.portalContainer.appendChild(this.popupElement)
+      this._popupElement.classList.add('is-portaled')
+      options.portalContainer.appendChild(this._popupElement)
     } else {
-      this.domElement.appendChild(this.popupElement)
+      this.domElement.appendChild(this._popupElement)
     }
 
     this.onClickOutsideBound = (e: MouseEvent) => this.handleClickOutside(e)
@@ -118,28 +111,68 @@ export class CustomDatePicker {
       if (this.isOpen && this.isPortaled) {
         this.updatePopupPosition(true)
       }
-      if (this.yearModal.isOpen) {
+      if (this.yearModal?.isOpen) {
         this.yearModal.position()
       }
     }
     window.addEventListener('resize', this.onResizeBound)
 
-    this.updateLocalizedLabels()
+    if (!options?.lazyPopup) {
+      this.ensurePopupBuilt()
+    } else {
+      this.syncDisplayLocalization()
+    }
     this.updateDisplay()
 
     this.unregisterI18n = i18n.onLanguageChange(() => {
       this.lastUtcDayNumber = NaN
-      this.populateMonths()
-      this.populateWeekdays()
-      this.updateLocalizedLabels()
+      if (this.popupBuilt) {
+        this.populateMonths()
+        this.populateWeekdays()
+        this.updateLocalizedLabels()
+      } else {
+        this.syncDisplayLocalization()
+      }
       if (this.isOpen) {
         this.renderCalendar()
       }
       this.updateDisplay()
-      if (this.yearModal.isOpen) {
+      if (this.yearModal?.isOpen) {
         this.yearModal.render()
       }
     })
+  }
+
+  public get popupElement(): HTMLElement {
+    this.ensurePopupBuilt()
+    return this._popupElement
+  }
+
+  private syncDisplayLocalization(): void {
+    applyDatePickerDisplayLocalization(this.displayElement, {
+      ariaLabelKey: this.ariaLabelKey,
+      customAriaLabel: this.customAriaLabel,
+    })
+  }
+
+  private ensurePopupBuilt(): void {
+    if (this.popupBuilt) {
+      return
+    }
+    this.popupBuilt = true
+    this.refs = this.assemblePopup()
+    this.populateMonths()
+    this.populateWeekdays()
+    this.yearModal = new DatePickerYearModal({
+      getAnchorInput: () => this.refs!.yearInput,
+      getViewYear: () => this.viewDate.getUTCFullYear(),
+      onSelectYear: (val) => {
+        this.viewDate.setUTCDate(1)
+        this.viewDate.setUTCFullYear(val)
+        this.renderCalendar()
+      },
+    })
+    this.updateLocalizedLabels()
   }
 
   private createDisplayElement(options?: CustomDatePickerOptions): HTMLElement {
@@ -188,7 +221,9 @@ export class CustomDatePicker {
       onStepViewMonth: (deltaMonths) => {
         this.viewDate.setUTCDate(1)
         this.viewDate.setUTCMonth(this.viewDate.getUTCMonth() + deltaMonths)
-        this.refs.monthSelect.value = this.viewDate.getUTCMonth().toString()
+        if (this.refs) {
+          this.refs.monthSelect.value = this.viewDate.getUTCMonth().toString()
+        }
         this.renderCalendar()
       },
       onSelectMonth: (monthIndex) => {
@@ -201,12 +236,12 @@ export class CustomDatePicker {
         this.viewDate.setUTCFullYear(this.viewDate.getUTCFullYear() + deltaYears)
         this.renderCalendar()
       },
-      onOpenYearModal: () => this.yearModal.open(this.viewDate.getUTCFullYear()),
+      onOpenYearModal: () => this.yearModal?.open(this.viewDate.getUTCFullYear()),
       onCommitYear: (year) => {
         this.viewDate.setUTCDate(1)
         this.viewDate.setUTCFullYear(year)
         this.renderCalendar()
-        this.yearModal.close()
+        this.yearModal?.close()
       },
       onGetCurrentViewYear: () => this.viewDate.getUTCFullYear(),
       onScrubDate: (modifier) => {
@@ -238,17 +273,17 @@ export class CustomDatePicker {
     const scrub = buildScrubBar(callbacks)
     const milestones = buildMilestonesSection(callbacks)
 
-    this.popupElement.appendChild(hud.element)
-    this.popupElement.appendChild(hero.element)
-    this.popupElement.appendChild(nav.element)
-    this.popupElement.appendChild(scrub.element)
-    this.popupElement.appendChild(this.daysHeader)
-    this.popupElement.appendChild(this.daysGridElement)
-    this.popupElement.appendChild(milestones.element)
+    this._popupElement.appendChild(hud.element)
+    this._popupElement.appendChild(hero.element)
+    this._popupElement.appendChild(nav.element)
+    this._popupElement.appendChild(scrub.element)
+    this._popupElement.appendChild(this.daysHeader)
+    this._popupElement.appendChild(this.daysGridElement)
+    this._popupElement.appendChild(milestones.element)
 
     return {
       displayElement: this.displayElement,
-      popupElement: this.popupElement,
+      popupElement: this._popupElement,
       monthSelect: nav.monthSelect,
       yearInput: nav.yearInput,
       ephemerisBannerDate: hero.ephemerisBannerDate,
@@ -279,28 +314,31 @@ export class CustomDatePicker {
     if (
       this.isOpen &&
       !this.domElement.contains(target) &&
-      !this.popupElement.contains(target) &&
-      !this.yearModal.contains(target)
+      !this._popupElement.contains(target) &&
+      !this.yearModal?.contains(target)
     ) {
       this.closePopup()
     }
     if (
-      this.yearModal.isOpen &&
+      this.yearModal?.isOpen &&
       !this.yearModal.contains(target) &&
-      target !== this.refs.yearInput
+      target !== this.refs?.yearInput
     ) {
       this.yearModal.close()
     }
   }
 
   private populateMonths(): void {
+    if (!this.refs) {
+      return
+    }
     const currentVal = this.refs.monthSelect.value || this.viewDate.getUTCMonth().toString()
     this.refs.monthSelect.innerHTML = ''
     i18n.getMonths().forEach((m, i) => {
       const opt = document.createElement('option')
       opt.value = i.toString()
       opt.textContent = m
-      this.refs.monthSelect.appendChild(opt)
+      this.refs!.monthSelect.appendChild(opt)
     })
     this.refs.monthSelect.value = currentVal
   }
@@ -316,20 +354,24 @@ export class CustomDatePicker {
   }
 
   private updateLocalizedLabels(): void {
-    applyDatePickerLocalizedLabels(this.refs, {
+    if (!this.refs) {
+      return
+    }
+    const refs = this.refs
+    applyDatePickerLocalizedLabels(refs, {
       ariaLabelKey: this.ariaLabelKey,
       customAriaLabel: this.customAriaLabel,
-      onRefreshTooltip: () => this.ephemerisTooltip.refreshIfVisible(this.refs.hudEpochTagEl),
+      onRefreshTooltip: () => this.ephemerisTooltip.refreshIfVisible(refs.hudEpochTagEl),
     })
-    this.yearModal.updateAriaLabel()
+    this.yearModal?.updateAriaLabel()
   }
 
   public isYearModalActive(): boolean {
-    return this.yearModal.isOpen
+    return Boolean(this.yearModal?.isOpen)
   }
 
   public dismissYearModal(): void {
-    this.yearModal.close()
+    this.yearModal?.close()
   }
 
   public setDate(date: Date): void {
@@ -351,47 +393,14 @@ export class CustomDatePicker {
   }
 
   public updatePopupPosition(reanchor: boolean = true): void {
-    if (!this.isPortaled || !this.isOpen || typeof window === 'undefined') {
+    if (!this.isPortaled || !this.isOpen) {
       return
     }
-
-    if (window.innerWidth <= 520) {
-      this.popupElement.style.left = ''
-      this.popupElement.style.top = ''
-      return
-    }
-
-    const rect = this.displayElement.getBoundingClientRect()
-    const popupWidth = this.popupElement.offsetWidth || 368
-    const popupHeight = this.popupElement.offsetHeight || 540
-    const margin = 12
-
-    const maxLeft = Math.max(margin, window.innerWidth - popupWidth - margin)
-    const centeredLeft = rect.left + rect.width / 2 - popupWidth / 2
-    const finalLeft = Math.max(margin, Math.min(centeredLeft, maxLeft))
-
-    let finalTop: number
-    const existingTop = parseFloat(this.popupElement.style.top)
-    if (!reanchor && !Number.isNaN(existingTop)) {
-      finalTop =
-        existingTop + popupHeight > window.innerHeight - margin
-          ? Math.max(margin, window.innerHeight - popupHeight - margin)
-          : existingTop
-    } else {
-      finalTop = rect.bottom + 8
-      if (finalTop + popupHeight > window.innerHeight - margin) {
-        finalTop =
-          rect.top - popupHeight - 8 >= margin
-            ? rect.top - popupHeight - 8
-            : Math.max(margin, window.innerHeight - popupHeight - margin)
-      }
-    }
-
-    this.popupElement.style.left = `${Math.round(finalLeft)}px`
-    this.popupElement.style.top = `${Math.round(finalTop)}px`
+    positionDatePickerPopup(this.displayElement, this.popupElement, reanchor)
   }
 
   public openPopup(): void {
+    this.ensurePopupBuilt()
     this.isOpen = true
     this.domElement.classList.add('is-open')
     this.displayElement.setAttribute('aria-expanded', 'true')
@@ -399,7 +408,7 @@ export class CustomDatePicker {
     this.domElement
       .closest('.observatory-header-bar, .selection-menu-container')
       ?.classList.add('has-datepicker-open')
-    this.popupElement.style.display = 'block'
+    this._popupElement.style.display = 'block'
     this.viewDate.setTime(this.currentDate.getTime())
     this.renderCalendar()
     if (this.isPortaled) {
@@ -424,9 +433,9 @@ export class CustomDatePicker {
     this.domElement
       .closest('.observatory-header-bar, .selection-menu-container')
       ?.classList.remove('has-datepicker-open')
-    this.popupElement.style.display = 'none'
+    this._popupElement.style.display = 'none'
     this.hideEphemerisTooltip()
-    this.yearModal.close()
+    this.yearModal?.close()
   }
 
   private navigateFocusByDays(currentDay: number, deltaDays: number): void {
@@ -453,6 +462,9 @@ export class CustomDatePicker {
   }
 
   private renderCalendar(): void {
+    if (!this.refs) {
+      return
+    }
     this.refs.monthSelect.value = this.viewDate.getUTCMonth().toString()
     this.refs.yearInput.value = formatYear(this.viewDate.getUTCFullYear())
 
@@ -501,16 +513,13 @@ export class CustomDatePicker {
     if (formatted !== this.lastFormattedDate) {
       this.lastFormattedDate = formatted
       this.displayElement.textContent = formatted
-      const baseAria = this.ariaLabelKey
-        ? tr(this.ariaLabelKey, this.customAriaLabel || 'Flight Chronometer Date')
-        : this.customAriaLabel || tr('datepicker.chronometerDateAria', 'Flight Chronometer Date')
-      this.displayElement.setAttribute('aria-label', `${baseAria}: ${formatted}`)
+      this.syncDisplayLocalization()
     }
   }
 
   public dispose(): void {
     this.closePopup()
-    this.yearModal.dispose()
+    this.yearModal?.dispose()
     this.ephemerisTooltip.dispose()
     if (this.unregisterI18n) {
       this.unregisterI18n()
@@ -518,8 +527,8 @@ export class CustomDatePicker {
     }
     document.removeEventListener('click', this.onClickOutsideBound)
     window.removeEventListener('resize', this.onResizeBound)
-    if (this.popupElement.parentElement) {
-      this.popupElement.parentElement.removeChild(this.popupElement)
+    if (this._popupElement.parentElement) {
+      this._popupElement.parentElement.removeChild(this._popupElement)
     }
     if (this.domElement.parentElement) {
       this.domElement.parentElement.removeChild(this.domElement)

@@ -409,17 +409,21 @@ function configureComposerTargets(
  * cutting bright-pass extraction and Mip-0 Gaussian blur fill-rate by 4x on 1x displays
  * and up to 16x on 2x Retina/4K displays while keeping smooth wide-radius solar bloom.
  */
-export function syncBloomResolution(bloomPass: UnrealBloomPass | null | undefined): void {
+export function syncBloomResolution(
+  bloomPass: UnrealBloomPass | null | undefined,
+  isMobile: boolean = false,
+): void {
   if (!bloomPass) {
     return
   }
+  const divisor = isMobile ? 4 : 2
   const w = Math.max(1, window.innerWidth)
   const h = Math.max(1, window.innerHeight)
-  const halfW = Math.max(1, Math.floor(w / 2))
-  const halfH = Math.max(1, Math.floor(h / 2))
-  bloomPass.setSize?.(halfW, halfH)
+  const bloomW = Math.max(1, Math.floor(w / divisor))
+  const bloomH = Math.max(1, Math.floor(h / divisor))
+  bloomPass.setSize?.(bloomW, bloomH)
   if (bloomPass.resolution) {
-    bloomPass.resolution.set(halfW, halfH)
+    bloomPass.resolution.set(bloomW, bloomH)
   }
 }
 
@@ -430,8 +434,9 @@ export function createPostProcessingPipeline(
 
   // Post-processing pipeline: RenderPass -> UnrealBloomPass -> OutputPass (ACES tone mapping + sRGB)
   const renderScene = new RenderPass(scene, camera)
-  const bloomWidth = Math.max(1, Math.floor(window.innerWidth / 2))
-  const bloomHeight = Math.max(1, Math.floor(window.innerHeight / 2))
+  const bloomDivisor = isMobile ? 4 : 2
+  const bloomWidth = Math.max(1, Math.floor(window.innerWidth / bloomDivisor))
+  const bloomHeight = Math.max(1, Math.floor(window.innerHeight / bloomDivisor))
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(bloomWidth, bloomHeight),
     0.78, // balanced cinematic HDR bloom strength
@@ -463,7 +468,7 @@ export function createPostProcessingPipeline(
   composer.addPass(bloomPass)
   composer.addPass(outputPass)
   bloomPass.enabled = enableBloom
-  syncBloomResolution(bloomPass)
+  syncBloomResolution(bloomPass, isMobile)
 
   return { composer, bloomPass, outputPass }
 }

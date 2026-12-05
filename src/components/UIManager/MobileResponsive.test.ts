@@ -33,17 +33,51 @@ describe('Mobile Responsiveness & Touch Support', () => {
     })
 
     it('should report 130px size for mobile screens (<= 768px)', () => {
-      window.innerWidth = 390
-      const minimap = new Minimap(mockSceneManager, container)
-      expect(minimap.getEffectiveSize()).toBe(130)
-      expect(minimap.size).toBe(130)
+      const origW = window.innerWidth
+      const origH = window.innerHeight
+      try {
+        window.innerWidth = 390
+        window.innerHeight = 844
+        const minimap = new Minimap(mockSceneManager, container)
+        expect(minimap.getEffectiveSize()).toBe(130)
+        expect(minimap.size).toBe(130)
+        minimap.dispose()
+      } finally {
+        window.innerWidth = origW
+        window.innerHeight = origH
+      }
+    })
+
+    it('should report 100px size for short mobile landscape screens (<= 500px height)', () => {
+      const origW = window.innerWidth
+      const origH = window.innerHeight
+      try {
+        window.innerWidth = 844
+        window.innerHeight = 390
+        const minimap = new Minimap(mockSceneManager, container)
+        expect(minimap.getEffectiveSize()).toBe(100)
+        expect(minimap.size).toBe(100)
+        minimap.dispose()
+      } finally {
+        window.innerWidth = origW
+        window.innerHeight = origH
+      }
     })
 
     it('should report 210px size for desktop screens (> 768px)', () => {
-      window.innerWidth = 1200
-      const minimap = new Minimap(mockSceneManager, container)
-      expect(minimap.getEffectiveSize()).toBe(210)
-      expect(minimap.size).toBe(210)
+      const origW = window.innerWidth
+      const origH = window.innerHeight
+      try {
+        window.innerWidth = 1200
+        window.innerHeight = 800
+        const minimap = new Minimap(mockSceneManager, container)
+        expect(minimap.getEffectiveSize()).toBe(210)
+        expect(minimap.size).toBe(210)
+        minimap.dispose()
+      } finally {
+        window.innerWidth = origW
+        window.innerHeight = origH
+      }
     })
   })
 

@@ -23,6 +23,10 @@ import { ControlCenterTooltipController } from './ControlCenterTooltip'
 
 export type { ControlCenterTab }
 
+export interface ControlCenterOptions {
+  lazyPanels?: boolean
+}
+
 const TAB_ORDER: ControlCenterTab[] = ['target', 'time', 'layers', 'camera', 'optics', 'system']
 
 export class ControlCenter {
@@ -30,7 +34,8 @@ export class ControlCenter {
   sceneManager: SceneManager
   uiContainer: HTMLElement
 
-  drawerElement: HTMLElement
+  private readonly _drawerElement: HTMLElement
+  private panelsBuilt: boolean = false
   backdropElement: HTMLElement
   activeTab: ControlCenterTab = 'target'
   isOpen: boolean = false
@@ -54,27 +59,39 @@ export class ControlCenter {
   private unregisterI18n: (() => void) | null = null
   private lastSyncedTimeScale: number = NaN
 
-  constructor(uiManager: UIManager, sceneManager: SceneManager, uiContainer: HTMLElement) {
+  constructor(
+    uiManager: UIManager,
+    sceneManager: SceneManager,
+    uiContainer: HTMLElement,
+    options?: ControlCenterOptions,
+  ) {
     this.uiManager = uiManager
     this.sceneManager = sceneManager
     this.uiContainer = uiContainer
     this.tooltipController = new ControlCenterTooltipController(uiContainer)
 
     this.backdropElement = this.createBackdrop()
-    this.drawerElement = this.createDrawer()
+    this._drawerElement = this.createDrawerShell()
 
     this.uiContainer.appendChild(this.backdropElement)
-    this.uiContainer.appendChild(this.drawerElement)
+    this.uiContainer.appendChild(this._drawerElement)
 
-    this.syncTimePanel()
+    if (!options?.lazyPanels) {
+      this.ensurePanelsBuilt()
+    }
     this.initEventListeners()
+  }
+
+  public get drawerElement(): HTMLElement {
+    this.ensurePanelsBuilt()
+    return this._drawerElement
   }
 
   private getSyncState(): ControlCenterSyncState {
     return {
       uiManager: this.uiManager,
       sceneManager: this.sceneManager,
-      drawerElement: this.drawerElement,
+      drawerElement: this._drawerElement,
       mainTitleEl: this.mainTitleEl,
       subTitleEl: this.subTitleEl,
       closeBtnEl: this.closeBtnEl,
@@ -94,11 +111,20 @@ export class ControlCenter {
     return backdrop
   }
 
-  private createDrawer(): HTMLElement {
+  private createDrawerShell(): HTMLElement {
     const drawer = document.createElement('aside')
     drawer.id = 'unifiedControlCenter'
     drawer.className = 'unified-control-drawer closed'
     drawer.setAttribute('aria-label', 'Observatory Control Center')
+    return drawer
+  }
+
+  private ensurePanelsBuilt(): void {
+    if (this.panelsBuilt) {
+      return
+    }
+    this.panelsBuilt = true
+    const drawer = this._drawerElement
 
     const header = document.createElement('div')
     header.className = 'drawer-header'
@@ -163,9 +189,18 @@ export class ControlCenter {
 
     drawer.addEventListener('scroll', () => this.hideOptionTooltip(), { passive: true })
     body.addEventListener('scroll', () => this.hideOptionTooltip(), { passive: true })
+    drawer.addEventListener('click', (e) => {
+      if (!(e.target as HTMLElement | null)?.closest('.ctrl-info-btn')) {
+        this.hideOptionTooltip()
+      }
+    })
 
     drawer.appendChild(body)
-    return drawer
+    this.syncTimePanel()
+    this.syncSwitches()
+    if (this.uiManager?.cameraTarget) {
+      this.updateActiveTargetChips(this.uiManager.cameraTarget)
+    }
   }
 
   private createTabsStrip(): HTMLElement {
@@ -301,12 +336,13 @@ export class ControlCenter {
       if (isLazyModalOpen(this.uiManager, '_eventModal', 'eventModal')) {
         this.uiManager.eventModal.hide()
       }
-      this.drawerElement.classList.remove('closed')
+      this.ensurePanelsBuilt()
+      this._drawerElement.classList.remove('closed')
       this.backdropElement.classList.add('open')
       this.syncTimePanel()
       this.syncSwitches()
     } else {
-      this.drawerElement.classList.add('closed')
+      this._drawerElement.classList.add('closed')
       this.backdropElement.classList.remove('open')
     }
 
@@ -345,12 +381,18 @@ export class ControlCenter {
   }
 
   public updateActiveTargetChips(targetName: string): void {
+    if (!this.panelsBuilt) {
+      return
+    }
     this.targetChipButtons.forEach((btn, name) => {
       btn.classList.toggle('active', name === targetName)
     })
   }
 
   public syncTimePanel(): void {
+    if (!this.panelsBuilt) {
+      return
+    }
     const currentSpeed = this.sceneManager?.timeScale ?? CONTROL_CENTER_DEFAULT_TIME_SCALE
     if (currentSpeed === this.lastSyncedTimeScale) {
       return
@@ -359,10 +401,16 @@ export class ControlCenter {
   }
 
   public syncSwitches(): void {
+    if (!this.panelsBuilt) {
+      return
+    }
     syncControlCenterSwitches(this.getSyncState())
   }
 
   public updateTranslations(): void {
+    if (!this.panelsBuilt) {
+      return
+    }
     updateControlCenterTranslations(this.getSyncState())
     this.hideOptionTooltip()
     this.syncTimePanel()
@@ -423,8 +471,8 @@ export class ControlCenter {
       document.removeEventListener('fullscreenchange', this.onFullscreenChangeBound)
       this.onFullscreenChangeBound = null
     }
-    if (this.drawerElement.parentElement) {
-      this.drawerElement.parentElement.removeChild(this.drawerElement)
+    if (this._drawerElement.parentElement) {
+      this._drawerElement.parentElement.removeChild(this._drawerElement)
     }
     if (this.backdropElement.parentElement) {
       this.backdropElement.parentElement.removeChild(this.backdropElement)

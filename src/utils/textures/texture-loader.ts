@@ -159,6 +159,22 @@ export async function loadPrebakedBumpAsync(name: string): Promise<THREE.CanvasT
  * decode it off the main thread via `createImageBitmap` (`imageOrientation: 'flipY'`), and
  * only fall back to a 2D canvas when runtime bump-map pixel derivation or downscaling is needed.
  */
+async function fetchPrebakedImageResponse(url: string): Promise<Response | null> {
+  try {
+    const res = await fetch(url)
+    if (!res.ok) {
+      return null
+    }
+    const contentType = res.headers?.get?.('content-type') || ''
+    if (contentType && !contentType.includes('image')) {
+      return null
+    }
+    return res
+  } catch {
+    return null
+  }
+}
+
 export async function loadPrebakedTextureAsync(
   name: string,
   isMobile: boolean,
@@ -168,22 +184,35 @@ export async function loadPrebakedTextureAsync(
   }
   try {
     const baseUrl = import.meta.env?.BASE_URL || '/'
-    const url =
-      name === 'Moon'
-        ? `${baseUrl}textures/moon.webp`
-        : `${baseUrl}textures/planets/${encodeURIComponent(name)}.webp`
-    const res = await fetch(url)
-    if (!res.ok) {
-      return null
+    let usedMobileVariant = false
+    let res: Response | null = null
+
+    if (isMobile && (name === 'Moon' || name === 'EarthClouds')) {
+      const mobileUrl =
+        name === 'Moon'
+          ? `${baseUrl}textures/moon_mobile.webp`
+          : `${baseUrl}textures/planets/EarthClouds_mobile.webp`
+      res = await fetchPrebakedImageResponse(mobileUrl)
+      if (res) {
+        usedMobileVariant = true
+      }
     }
-    const contentType = res.headers?.get?.('content-type') || ''
-    if (contentType && !contentType.includes('image')) {
+
+    if (!res) {
+      const url =
+        name === 'Moon'
+          ? `${baseUrl}textures/moon.webp`
+          : `${baseUrl}textures/planets/${encodeURIComponent(name)}.webp`
+      res = await fetchPrebakedImageResponse(url)
+    }
+
+    if (!res) {
       return null
     }
 
     const blob = await res.blob()
     const needsCanvasForBump = BUMP_WORLDS.has(name) && !PREBAKED_BUMP_WORLDS.has(name)
-    const needsMobileDownscale = isMobile && name === 'EarthClouds'
+    const needsMobileDownscale = isMobile && name === 'EarthClouds' && !usedMobileVariant
     if (!needsCanvasForBump && !needsMobileDownscale) {
       const bitmap = await createImageBitmap(blob, { imageOrientation: 'flipY' })
       const tex = configurePlanetCanvasTexture(

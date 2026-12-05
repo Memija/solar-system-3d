@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { CometData } from '../../../types'
 import { solveKepler } from '../../../utils/astronomy/math-utils'
 import { markLineBatchable } from '../../../utils/rendering/line-batcher'
+import { isMobileTextureViewport } from '../../../utils/textures/texture-noise'
 
 function disposeMaterial(material: THREE.Material | THREE.Material[] | null | undefined): void {
   if (!material) {
@@ -167,12 +168,8 @@ export class Comet {
   }
 
   createTail(): void {
-    const isMobile =
-      typeof window !== 'undefined' &&
-      ('ontouchstart' in window ||
-        (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
-        window.innerWidth <= 768)
-    const particleCount = isMobile ? 2000 : 4000
+    const isMobile = isMobileTextureViewport()
+    const particleCount = isMobile ? 1500 : 4000
     this.maxTailParticles = particleCount
     const sharedAttrs = Comet.getOrCreateSharedTailAttrs(isMobile, particleCount)
 

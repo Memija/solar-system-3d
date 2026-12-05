@@ -12,6 +12,7 @@ import {
   preloadStaticImageBitmap,
   prewarmTexturesAsync,
 } from './texture-loader'
+import { isDataSaverEnabled, isLowPowerMobileDevice } from './texture-noise'
 
 describe('texture-loader & earth-city-lights', () => {
   const originalFetch = globalThis.fetch
@@ -114,5 +115,56 @@ describe('texture-loader & earth-city-lights', () => {
     applyEarthRoughnessFromImage(tex, sourceCanvas, false)
     applyEarthRoughnessFromImage(tex, sourceCanvas, true)
     expect(tex).toBeInstanceOf(THREE.Texture)
+  })
+
+  it('prefers mobile-sized WebP textures on mobile viewports and detects Data-Saver / low-power devices', async () => {
+    const origInnerWidth = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+    const origConn = Object.getOwnPropertyDescriptor(navigator, 'connection')
+    const origMem = Object.getOwnPropertyDescriptor(navigator, 'deviceMemory')
+    Object.defineProperty(navigator, 'connection', {
+      value: { saveData: true, effectiveType: '2g' },
+      configurable: true,
+    })
+    Object.defineProperty(navigator, 'deviceMemory', { value: 2, configurable: true })
+
+    expect(isDataSaverEnabled()).toBe(true)
+    expect(isLowPowerMobileDevice()).toBe(true)
+
+    const fetchedUrls: string[] = []
+    const fakeBitmap = { width: 512, height: 256, close: vi.fn() } as unknown as ImageBitmap
+    globalThis.fetch = vi.fn((url: string | URL | Request) => {
+      fetchedUrls.push(String(url))
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: { get: () => 'image/webp' },
+        blob: () => Promise.resolve(new Blob(['webp'], { type: 'image/webp' })),
+      })
+    }) as unknown as typeof fetch
+    globalThis.createImageBitmap = vi.fn().mockResolvedValue(fakeBitmap)
+
+    const resolver = {
+      getPlanetTexture: (name: string) => TextureGenerator.getPlanetTexture(name),
+      getPlanetBumpMap: (name: string) => TextureGenerator.getPlanetBumpMap(name),
+    }
+    await prewarmTexturesAsync(['Moon', 'EarthClouds'], resolver)
+
+    expect(fetchedUrls.some((u) => u.endsWith('textures/moon_mobile.webp'))).toBe(true)
+    expect(fetchedUrls.some((u) => u.endsWith('textures/planets/EarthClouds_mobile.webp'))).toBe(
+      true,
+    )
+
+    Object.defineProperty(window, 'innerWidth', { value: origInnerWidth, configurable: true })
+    if (origConn) {
+      Object.defineProperty(navigator, 'connection', origConn)
+    } else {
+      delete (navigator as unknown as { connection?: unknown }).connection
+    }
+    if (origMem) {
+      Object.defineProperty(navigator, 'deviceMemory', origMem)
+    } else {
+      delete (navigator as unknown as { deviceMemory?: unknown }).deviceMemory
+    }
   })
 })
