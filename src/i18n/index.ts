@@ -413,6 +413,42 @@ class I18nManager {
     return this.getCatalogEntry('stars', canonicalName)?.description || fallbackDesc || ''
   }
 
+  /**
+   * Resolves a localized display name across all celestial catalogs without
+   * masking misses behind truthy English fallbacks.
+   */
+  public getLocalizedName(canonicalName: string, categoryHint?: string): string {
+    if (!canonicalName) {
+      return ''
+    }
+    const lookupSection = (
+      section: 'bodies' | 'spacecraft' | 'comets' | 'constellations' | 'stars',
+      aliases?: Record<string, string[]>,
+    ): string | undefined => this.getCatalogEntry(section, canonicalName, aliases)?.name
+
+    if (categoryHint === 'Spacecraft') {
+      return lookupSection('spacecraft', SPACECRAFT_ALIASES) || canonicalName
+    }
+    if (categoryHint === 'Comet') {
+      return lookupSection('comets', COMET_ALIASES) || canonicalName
+    }
+    if (categoryHint === 'Constellation') {
+      return lookupSection('constellations', CONSTELLATION_ALIASES) || canonicalName
+    }
+    if (categoryHint === 'Star' && canonicalName !== 'Sun') {
+      return lookupSection('stars') || lookupSection('bodies') || canonicalName
+    }
+
+    return (
+      lookupSection('bodies') ||
+      lookupSection('stars') ||
+      lookupSection('constellations', CONSTELLATION_ALIASES) ||
+      lookupSection('comets', COMET_ALIASES) ||
+      lookupSection('spacecraft', SPACECRAFT_ALIASES) ||
+      canonicalName
+    )
+  }
+
   public getMonths(): string[] {
     const entry = this.getLoadedTranslations(this.currentLang)?.datepicker?.months
     if (Array.isArray(entry) && entry.length === 12) {

@@ -18,16 +18,32 @@ export const AVAILABLE_HEADER_SLOTS: HeaderSlotDefinition[] = [
     icon: svgIcon('attach-camera'),
     shortcut: 'A',
     domId: 'hudSlot_attachCamera',
-    getState: (ui) => Boolean(ui.sceneManager?.focusedBody) && !ui.sceneManager?.surfaceViewBody,
+    getState: (ui) =>
+      Boolean(
+        ui.sceneManager?.focusedBody ||
+        ui.sceneManager?.focusedStar ||
+        ui.sceneManager?.focusedConstellation,
+      ) && !ui.sceneManager?.surfaceViewBody,
     action: (ui) => {
-      if (ui.cameraTarget) {
-        const target = ui.cameraTarget
-        const star = ui.sceneManager?.starMeshes?.find((m) => m.userData?.name === target)
-        if (star) {
-          ui.sceneManager?.focusOnStar?.(star)
-        } else if (typeof ui.sceneManager?.focusOnBody === 'function') {
-          ui.sceneManager.focusOnBody(target)
-        }
+      if (!ui.cameraTarget) {
+        return
+      }
+      if (typeof ui.focusCurrentTarget === 'function') {
+        ui.focusCurrentTarget(ui.cameraTarget)
+        return
+      }
+      const target = ui.cameraTarget
+      const star = ui.sceneManager?.starMeshes?.find((m) => m.userData?.name === target)
+      if (star) {
+        ui.sceneManager?.focusOnStar?.(star)
+      } else if (
+        ui.sceneManager?.constellationManager?.constellationMeshes?.some(
+          (g) => g.userData?.name === target,
+        )
+      ) {
+        ui.sceneManager?.focusOnConstellation?.(target)
+      } else if (typeof ui.sceneManager?.focusOnBody === 'function') {
+        ui.sceneManager.focusOnBody(target)
       }
     },
   },
@@ -335,7 +351,9 @@ export const AVAILABLE_HEADER_SLOTS: HeaderSlotDefinition[] = [
     domId: 'hudSlot_showMeteors',
     getState: (ui) => Boolean(ui.sceneManager?.showMeteors),
     action: (ui) => {
-      if (typeof ui.sceneManager?.toggleMeteors === 'function') {
+      if (typeof ui.setMeteorsVisible === 'function') {
+        ui.setMeteorsVisible(!ui.sceneManager?.showMeteors)
+      } else if (typeof ui.sceneManager?.toggleMeteors === 'function') {
         ui.sceneManager.toggleMeteors(!ui.sceneManager.showMeteors)
       }
     },

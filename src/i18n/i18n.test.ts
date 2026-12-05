@@ -606,7 +606,25 @@ describe('I18n System', () => {
         expect(val, `Missing or unresolved key '${key}' in locale '${code}'`).toBeTruthy()
         expect(val, `Unresolved key path '${key}' in locale '${code}'`).not.toBe(key)
       }
+      // WCAG 2.5.3 Label in Name: visible labels must appear inside their aria-label counterparts
+      const normalize = (s: string) =>
+        s
+          .toLowerCase()
+          .replace(/[.\u2026]/g, '')
+          .trim()
+      expect(normalize(i18n.t('ui.controlsToggle'))).toContain(normalize(i18n.t('ui.controls')))
+      expect(normalize(i18n.t('modal.audioGuideAria'))).toContain(
+        normalize(i18n.t('modal.audioGuide')),
+      )
+      expect(normalize(i18n.t('modal.audioGuidePlayingAria'))).toContain(
+        normalize(i18n.t('modal.audioPlaying')),
+      )
     }
+
+    // getLocalizedName resolves across stars, comets, constellations, and spacecraft without body-fallback masking
+    i18n.setLanguage('sr')
+    expect(i18n.getLocalizedName('Voyager 1')).toBe('Војаџер 1')
+    expect(i18n.getLocalizedName('Orion')).toBe('Орион (Ловац)')
     i18n.setLanguage('en')
   })
 })

@@ -225,4 +225,31 @@ describe('ShortcutController', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     expect(ui.sceneManager!.detachCamera).toHaveBeenCalledTimes(1)
   })
+
+  it('ignores browser modifier combos, does not hijack Space on buttons, and attaches to constellations', () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', metaKey: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', altKey: true }))
+    expect(ui.setRealisticDistances).not.toHaveBeenCalled()
+    expect(ui.sceneManager!.toggleConstellations).not.toHaveBeenCalled()
+    expect(ui.performanceMonitor!.toggle).not.toHaveBeenCalled()
+    expect(ui.sceneManager!.detachCamera).not.toHaveBeenCalled()
+
+    const btn = document.createElement('button')
+    document.body.appendChild(btn)
+    btn.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }))
+    expect(ui.togglePause).not.toHaveBeenCalled()
+    btn.remove()
+
+    const focusConstellation = vi.fn()
+    ui.cameraTarget = 'Orion'
+    ui.sceneManager!.constellationManager = {
+      isVisible: true,
+      constellationMeshes: [{ userData: { name: 'Orion' } } as never],
+    }
+    ui.sceneManager!.focusOnConstellation = focusConstellation
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
+    expect(focusConstellation).toHaveBeenCalledWith('Orion')
+  })
 })

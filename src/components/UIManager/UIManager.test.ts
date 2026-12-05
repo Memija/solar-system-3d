@@ -1334,6 +1334,8 @@ describe('UIManager', () => {
     const stylesDir = resolve(process.cwd(), 'src/styles')
     const tokensScss = readFileSync(resolve(stylesDir, '_tokens.scss'), 'utf8')
     const modalScss = readFileSync(resolve(stylesDir, '_modal.scss'), 'utf8')
+    const hudScss = readFileSync(resolve(stylesDir, '_hud.scss'), 'utf8')
+    const controlCenterScss = readFileSync(resolve(stylesDir, '_control-center.scss'), 'utf8')
     const responsiveScss = readFileSync(resolve(stylesDir, '_responsive.scss'), 'utf8')
     const baseScss = readFileSync(resolve(stylesDir, '_base.scss'), 'utf8')
 
@@ -1352,6 +1354,14 @@ describe('UIManager', () => {
     expect(zHeader).toBeLessThan(zModal)
     expect(zModal).toBeLessThan(zDialog)
     expect(zDialog).toBeLessThan(zDropdown)
+
+    // Language switcher container must elevate above header telemetry ticker (1550) when open
+    expect(hudScss).toMatch(
+      /\.lang-switcher-container\s*\{[\s\S]*?&\.open\s*\{\s*z-index:\s*\$z-dropdown/,
+    )
+    expect(controlCenterScss).toMatch(
+      /&\.has-lang-open\s*\{\s*z-index:\s*\$z-dropdown\s*!important;[\s\S]*?\.obs-header-actions/,
+    )
 
     expect(modalScss).toContain('&.obs-dialog-modal')
     expect(modalScss).toContain('z-index: $z-dialog')
@@ -1719,5 +1729,67 @@ describe('UIManager', () => {
     expect(uiManager.cameraTarget).toBe('Earth')
     expect((uiContainer.querySelector('#bodySelect') as HTMLSelectElement).value).toBe('Earth')
     expect(showModalSpy).not.toHaveBeenCalled()
+  })
+
+  it('keeps simulation paused after DatePicker jump or manual pause when selecting bodies or closing modals', () => {
+    sceneManager.timeScale = 1.0
+    uiManager.togglePause()
+    expect(sceneManager.timeScale).toBe(0)
+
+    // Selecting a normal planet and closing its modal must NOT unpause a paused simulation
+    uiManager.showModal({ name: 'Earth', description: 'Blue marble', radius: 1, distance: 10 })
+    expect(sceneManager.timeScale).toBe(0)
+    uiManager.hideInfo()
+    expect(sceneManager.timeScale).toBe(0)
+
+    // Fast orbiter slowdown restores original speed only when not paused manually
+    const issOrbiter = {
+      name: 'ISS (International Space Station)',
+      targetBody: 'Earth',
+      description: 'Space station',
+      distance: 2.5,
+      period: 0.05,
+    }
+    sceneManager.timeScale = 0.5
+    uiManager.showModal(issOrbiter)
+    expect(sceneManager.timeScale).toBe(0.01)
+    uiManager.showModal({ name: 'Mars', description: 'Red planet', radius: 0.5, distance: 15 })
+    expect(sceneManager.timeScale).toBe(0.5)
+
+    // If the user explicitly pauses while viewing a fast orbiter, closing keeps it paused
+    uiManager.showModal(issOrbiter)
+    uiManager.togglePause()
+    expect(sceneManager.timeScale).toBe(0)
+    uiManager.hideInfo()
+    expect(sceneManager.timeScale).toBe(0)
+  })
+
+  it('closes only Control Center on Escape without detaching camera, and dismisses competing header overlays', () => {
+    sceneManager.detachCamera = vi.fn()
+    sceneManager.tourMode = true
+
+    // Opening Control Center then pressing Escape must NOT fall through to detachCamera
+    uiManager.controlCenter?.open('layers')
+    expect(uiManager.controlCenter?.isOpen).toBe(true)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(uiManager.controlCenter?.isOpen).toBe(false)
+    expect(sceneManager.detachCamera).not.toHaveBeenCalled()
+
+    // Opening DatePicker dismisses open Control Center; opening Language dropdown dismisses DatePicker
+    uiManager.controlCenter?.open('target')
+    uiManager.customDatePicker?.openPopup()
+    expect(uiManager.controlCenter?.isOpen).toBe(false)
+    expect(uiManager.customDatePicker?.isOpen).toBe(true)
+
+    const langBtn = uiContainer.querySelector<HTMLButtonElement>('#hudLanguageBtn')
+    langBtn?.click()
+    expect(uiManager.customDatePicker?.isOpen).toBe(false)
+
+    // Brand logo click stops tourMode and detaches camera
+    sceneManager.tourMode = true
+    const brand = uiContainer.querySelector<HTMLElement>('.obs-brand')
+    brand?.click()
+    expect(sceneManager.tourMode).toBe(false)
+    expect(sceneManager.detachCamera).toHaveBeenCalledTimes(1)
   })
 })

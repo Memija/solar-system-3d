@@ -250,7 +250,7 @@ export const de: TranslationSchema = {
     audioGuideTitle: 'Audioguide-Narration',
     audioGuideStop: 'Narration stoppen',
     audioGuideAria: 'Himmlischen Audioguide anhören',
-    audioGuidePlayingAria: 'Audioguide-Narration stoppen',
+    audioGuidePlayingAria: 'Wiedergabe — Audioguide-Narration stoppen',
     prevImageAria: 'Vorheriges Bild',
     nextImageAria: 'Nächstes Bild',
     periodUnits: {

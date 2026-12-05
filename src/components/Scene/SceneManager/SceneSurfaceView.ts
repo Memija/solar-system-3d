@@ -34,6 +34,9 @@ export interface SurfaceViewHost {
   camera: THREE.PerspectiveCamera
   controls: OrbitControls
   realisticDistances: boolean
+  tourMode: boolean
+  showDwarfPlanets: boolean
+  showMoons: boolean
   surfaceViewBody: CelestialBody | null
   focusedBody: SceneTarget | null
   previousBodyPosition: THREE.Vector3 | null
@@ -44,6 +47,8 @@ export interface SurfaceViewHost {
   markRenderDirty: () => void
   stopSpacecraftJourney: (restoreClock: boolean) => void
   clearSpacecraftFocusedPreviews: () => void
+  toggleDwarfPlanets: (visible: boolean) => void
+  toggleMoons: (visible: boolean) => void
 }
 
 export function createSurfaceLookState(): SurfaceLookState {
@@ -187,7 +192,11 @@ export function activateSurfaceView(
   // Disallow surface landing on the Sun's gaseous photosphere
   if (!name || name === 'Sun') {
     host.surfaceViewBody = null
+    lookState.isSurfaceDragging = false
     host.camera.up.set(0, 1, 0)
+    if (host.controls) {
+      host.controls.enabled = true
+    }
     return false
   }
 
@@ -196,6 +205,13 @@ export function activateSurfaceView(
   if (target && target.mesh) {
     if (host.spacecraftJourney) {
       host.stopSpacecraftJourney(true)
+    }
+    host.tourMode = false
+    if (target.data?.isDwarfPlanet && !host.showDwarfPlanets) {
+      host.toggleDwarfPlanets?.(true)
+    }
+    if (target.isMoon && !host.showMoons) {
+      host.toggleMoons?.(true)
     }
     TextureGenerator.ensureDeferredLoaded?.(target.data.name, () => {
       host.markRenderDirty()
@@ -228,6 +244,10 @@ export function activateSurfaceView(
   }
 
   host.surfaceViewBody = null
+  lookState.isSurfaceDragging = false
   host.camera.up.set(0, 1, 0)
+  if (host.controls) {
+    host.controls.enabled = true
+  }
   return false
 }

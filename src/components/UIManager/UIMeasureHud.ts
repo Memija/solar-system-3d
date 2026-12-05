@@ -23,13 +23,13 @@ function getLocalizedTargetName(target: MeasureTargetLike | null | undefined): s
     return ''
   }
   const rawName = target.data?.name || target.name || ''
-  return (
-    i18n.getBodyName(rawName) ||
-    i18n.getStarName(rawName) ||
-    i18n.getCometName(rawName) ||
-    i18n.getSpacecraftName(rawName) ||
-    rawName
-  )
+  const categoryHint =
+    'tailParticles' in target
+      ? 'Comet'
+      : 'launchTimestamp' in target || 'baseGroup' in target
+        ? 'Spacecraft'
+        : undefined
+  return i18n.getLocalizedName(rawName, categoryHint)
 }
 
 function getWorldPositionFallback(target: MeasureTargetLike, outVec: THREE.Vector3): void {
@@ -145,8 +145,8 @@ export class UIMeasureHud {
       return {
         distanceAU: sm.currentMeasureDistance.distanceAU,
         distanceMkm: sm.currentMeasureDistance.distanceMkm,
-        unitAU: sm.currentMeasureDistance.unitAU || unitAU,
-        unitMkm: sm.currentMeasureDistance.unitMkm || unitMkm,
+        unitAU,
+        unitMkm,
       }
     }
 

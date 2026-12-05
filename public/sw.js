@@ -1,4 +1,4 @@
-const CACHE_NAME = 'solar-system-v15'
+const CACHE_NAME = 'solar-system-v16'
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()

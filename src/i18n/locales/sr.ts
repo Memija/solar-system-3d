@@ -247,8 +247,8 @@ export const sr: TranslationSchema = {
     audioPlaying: 'Пушта се...',
     audioGuideTitle: 'Аудио водич (нарација)',
     audioGuideStop: 'Заустави аудио водич',
-    audioGuideAria: 'Покрени аудио водич',
-    audioGuidePlayingAria: 'Заустави нарацију аудио водича',
+    audioGuideAria: 'Слушај небески аудио водич',
+    audioGuidePlayingAria: 'Пушта се — заустави нарацију аудио водича',
     prevImageAria: 'Претходна слика',
     nextImageAria: 'Следећа слика',
     periodUnits: {

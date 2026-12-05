@@ -249,7 +249,7 @@ export const id: TranslationSchema = {
     audioGuideTitle: 'Narasi Panduan Audio',
     audioGuideStop: 'Hentikan Narasi',
     audioGuideAria: 'Dengarkan panduan audio langit',
-    audioGuidePlayingAria: 'Hentikan narasi panduan audio',
+    audioGuidePlayingAria: 'Memutar — hentikan narasi panduan audio',
     prevImageAria: 'Gambar sebelumnya',
     nextImageAria: 'Gambar berikutnya',
     periodUnits: {

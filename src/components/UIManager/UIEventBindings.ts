@@ -117,6 +117,7 @@ export function bindUIEvents(host: UIEventBindingsHost): { dispose: () => void }
       const destDate = prevDate.getTime() > newDate.getTime() + 60_000 ? prevDate : new Date()
       sm.startSpacecraftJourney(targetName, newDate, destDate, prevSpeed)
       host.updateJourneyHud()
+      host.syncSwitchesAndSlots()
     }
 
     const matchedEvent = HISTORICAL_SPACE_EVENTS.find(
@@ -153,6 +154,9 @@ export function bindUIEvents(host: UIEventBindingsHost): { dispose: () => void }
       return
     }
 
+    if (sm.tourMode) {
+      sm.tourMode = false
+    }
     host.cameraTarget = targetName
     host.focusOrSurfaceTarget(targetName)
     host.syncDropdownSelection(targetName)

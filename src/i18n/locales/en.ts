@@ -246,7 +246,7 @@ export const en: TranslationSchema = {
     audioGuideTitle: 'Audio Guide Narration',
     audioGuideStop: 'Stop Narration',
     audioGuideAria: 'Listen to celestial audio guide',
-    audioGuidePlayingAria: 'Stop celestial audio guide narration',
+    audioGuidePlayingAria: 'Playing — stop celestial audio guide narration',
     prevImageAria: 'Previous image',
     nextImageAria: 'Next image',
     periodUnits: {

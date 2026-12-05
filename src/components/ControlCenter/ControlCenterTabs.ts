@@ -5,6 +5,7 @@ import { stripLeadingEmoji, svgIcon } from '../../utils/ui/svg-icons'
 import { HeaderSlotsManager, stripShortcutFromLabel } from '../Header/HeaderSlotsManager'
 import type { SceneManager } from '../Scene/SceneManager'
 import type { UIManager } from '../UIManager'
+import { focusCurrentCameraTarget } from '../UIManager/UIActionHandlers'
 
 const EARTH_YEAR_SIM_SECONDS = (2 * Math.PI) / 0.5
 const DAYS_PER_YEAR = 365.25
@@ -33,6 +34,7 @@ export interface ControlCenterPanelContext {
   updateActiveTargetChips: (targetName: string) => void
   closeDrawer: () => void
   setTourSpeedDisplay: (el: HTMLElement) => void
+  setTourSlider: (el: HTMLInputElement) => void
 }
 
 export interface ToggleRowConfig {
@@ -66,6 +68,13 @@ export function updateHeaderSlots(uiManager: UIManager): void {
   }
 }
 
+export function getQuickTargetChipLabel(canonicalName: string, targetType?: string): string {
+  if (canonicalName === 'ISS (International Space Station)' || canonicalName === 'ISS') {
+    return trControlCenter('datepicker.milestones.iss.shortName', 'ISS')
+  }
+  return i18n.getLocalizedName(canonicalName, targetType) || canonicalName
+}
+
 export function appendToggleRow(
   group: HTMLElement,
   ctx: ControlCenterPanelContext,
@@ -74,8 +83,10 @@ export function appendToggleRow(
   const row = document.createElement('div')
   row.className = 'ctrl-row-toggle'
 
+  const inputId = `ctrl-switch-${cfg.prop}`
   const labelWrap = document.createElement('label')
   labelWrap.className = 'toggle-label-wrap'
+  labelWrap.htmlFor = inputId
 
   const icon = document.createElement('span')
   icon.className = 'toggle-icon'
@@ -84,13 +95,13 @@ export function appendToggleRow(
 
   const labelText = document.createElement('span')
   labelText.dataset.i18nKey = cfg.labelKey
+  const accessibleLabel = cfg.stripShortcut
+    ? cleanControlLabel(cfg.labelKey, cfg.fallback || cfg.prop)
+    : stripLeadingEmoji(i18n.t(cfg.labelKey) || cfg.fallback || cfg.prop)
   if (cfg.stripShortcut) {
     labelText.dataset.stripShortcut = 'true'
-    labelText.textContent = cleanControlLabel(cfg.labelKey, cfg.fallback || cfg.prop)
-  } else {
-    const raw = i18n.t(cfg.labelKey) || cfg.fallback || cfg.prop
-    labelText.textContent = stripLeadingEmoji(raw)
   }
+  labelText.textContent = accessibleLabel
   labelWrap.appendChild(labelText)
 
   if (cfg.kbd) {
@@ -109,10 +120,14 @@ export function appendToggleRow(
 
   const input = document.createElement('input')
   input.type = 'checkbox'
+  input.id = inputId
   input.checked = cfg.initial
-  if (cfg.inputAriaLabel) {
-    input.setAttribute('aria-label', cleanControlLabel(cfg.labelKey, cfg.fallback || cfg.prop))
+  input.dataset.labelKey = cfg.labelKey
+  input.dataset.fallback = cfg.fallback || cfg.prop
+  if (cfg.stripShortcut) {
+    input.dataset.stripShortcut = 'true'
   }
+  input.setAttribute('aria-label', accessibleLabel)
   input.onchange = () => {
     cfg.onChange(input.checked)
     updateHeaderSlots(ctx.uiManager)
@@ -139,7 +154,7 @@ export function createTargetPanel(ctx: ControlCenterPanelContext): HTMLElement {
   const quickGroup = document.createElement('div')
   quickGroup.className = 'ctrl-group'
 
-  const quickTitle = document.createElement('h4')
+  const quickTitle = document.createElement('h3')
   quickTitle.className = 'ctrl-group-title'
   quickTitle.innerHTML = `<span data-i18n-key="controls.sections.quickTargets">${i18n.t('controls.sections.quickTargets') || 'Quick Focus Targets'}</span>`
   quickGroup.appendChild(quickTitle)
@@ -159,7 +174,7 @@ export function createTargetPanel(ctx: ControlCenterPanelContext): HTMLElement {
     { name: 'Uranus', icon: 'planet', type: 'Planet' },
     { name: 'Neptune', icon: 'planet', type: 'Planet' },
     { name: 'Pluto', icon: 'planet', type: 'Planet' },
-    { name: 'ISS', icon: 'spacecraft', type: 'Spacecraft' },
+    { name: 'ISS (International Space Station)', icon: 'spacecraft', type: 'Spacecraft' },
     { name: 'Voyager 1', icon: 'spacecraft', type: 'Spacecraft' },
   ]
 
@@ -167,11 +182,8 @@ export function createTargetPanel(ctx: ControlCenterPanelContext): HTMLElement {
     const chip = document.createElement('button')
     chip.type = 'button'
     chip.className = `target-chip-btn ${ctx.uiManager?.cameraTarget === t.name ? 'active' : ''}`
-    const locName =
-      i18n.getBodyName(t.name) ||
-      i18n.getStarName(t.name) ||
-      i18n.getSpacecraftName(t.name) ||
-      t.name
+    chip.dataset.targetType = t.type
+    const locName = getQuickTargetChipLabel(t.name, t.type)
     chip.innerHTML = `<span class="chip-icon">${svgIcon(t.icon)}</span> <span class="chip-name">${locName}</span>`
     chip.onclick = () => {
       ctx.uiManager.syncDropdownSelection(t.name, t.type)
@@ -193,8 +205,12 @@ export function createTargetPanel(ctx: ControlCenterPanelContext): HTMLElement {
   actionBtn1.className = 'master-action-btn focus-action-btn'
   actionBtn1.innerHTML = `<span>${svgIcon('attach-camera')} <span data-i18n-key="controls.sections.focusAlign">${stripLeadingEmoji(i18n.t('controls.sections.focusAlign') || 'Focus & Align Camera')}</span></span>`
   actionBtn1.onclick = () => {
-    ctx.sceneManager.focusOnBody(ctx.uiManager.cameraTarget)
-    ctx.syncSwitches()
+    if (typeof ctx.uiManager?.focusCurrentTarget === 'function') {
+      ctx.uiManager.focusCurrentTarget(ctx.uiManager.cameraTarget)
+    } else {
+      focusCurrentCameraTarget(ctx.sceneManager, ctx.uiManager.cameraTarget)
+      ctx.syncSwitches()
+    }
   }
   actionsGroup.appendChild(actionBtn1)
 
@@ -222,7 +238,7 @@ export function createTimePanel(ctx: ControlCenterPanelContext): HTMLElement {
   const presetGroup = document.createElement('div')
   presetGroup.className = 'ctrl-group'
 
-  const presetTitle = document.createElement('h4')
+  const presetTitle = document.createElement('h3')
   presetTitle.className = 'ctrl-group-title'
   presetTitle.innerHTML = `<span data-i18n-key="controls.speedPreset">${i18n.t('controls.speedPreset') || 'Speed Presets'}</span>`
   presetTitle.appendChild(ctx.createInfoButton('speedPresets', 'Speed Presets'))
@@ -271,11 +287,15 @@ export function createTimePanel(ctx: ControlCenterPanelContext): HTMLElement {
     btn.dataset.presetKey = p.key
     btn.textContent = i18n.t(p.labelKey) || p.fallback
     btn.onclick = () => {
-      ctx.sceneManager.timeScale = p.speed
-      if (ctx.sceneManager.onTimeScaleChange) {
-        ctx.sceneManager.onTimeScaleChange(p.speed)
+      if (typeof ctx.uiManager?.applyTimeSpeed === 'function') {
+        ctx.uiManager.applyTimeSpeed(p.speed)
+      } else {
+        ctx.sceneManager.timeScale = p.speed
+        if (ctx.sceneManager.onTimeScaleChange) {
+          ctx.sceneManager.onTimeScaleChange(p.speed)
+        }
+        ctx.syncTimePanel()
       }
-      ctx.syncTimePanel()
     }
     presetGrid.appendChild(btn)
     ctx.presetButtons.set(p.key, btn)
@@ -296,7 +316,7 @@ export function createLayersPanel(ctx: ControlCenterPanelContext): HTMLElement {
   const group = document.createElement('div')
   group.className = 'ctrl-group'
 
-  const title = document.createElement('h4')
+  const title = document.createElement('h3')
   title.className = 'ctrl-group-title'
   title.innerHTML = `<span data-i18n-key="controls.sections.entitiesTrails">${i18n.t('controls.sections.entitiesTrails') || 'Cosmic Entities & Trails'}</span>`
   group.appendChild(title)
@@ -380,9 +400,14 @@ export function createLayersPanel(ctx: ControlCenterPanelContext): HTMLElement {
       kbd: 'Y',
       initial: sm.showMeteors ?? false,
       onChange: (v) => {
+        if (typeof ctx.uiManager?.setMeteorsVisible === 'function') {
+          ctx.uiManager.setMeteorsVisible(v)
+          return
+        }
         sm.toggleMeteors(v)
         if (v) {
           sm.focusOnBody?.('Earth')
+          ctx.uiManager?.syncDropdownSelection?.('Earth', 'Planet')
           ctx.uiManager?.modal?.show?.({
             titleKey: 'popups.meteorsTitle',
             descKey: 'popups.meteorsDesc',

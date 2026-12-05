@@ -2,6 +2,7 @@ import { i18n } from '../../i18n'
 import { EventBus } from '../../store/event-bus'
 import type { SvgIconName } from '../../types'
 import { stripLeadingEmoji, svgIcon } from '../../utils/ui/svg-icons'
+import { focusCurrentCameraTarget } from '../UIManager/UIActionHandlers'
 import type { ControlCenterPanelContext, ToggleRowConfig } from './ControlCenterTabs'
 import { appendToggleRow, cleanControlLabel, updateHeaderSlots } from './ControlCenterTabs'
 
@@ -63,7 +64,7 @@ export function createCameraPanel(ctx: ControlCenterPanelContext): HTMLElement {
   const modesGroup = document.createElement('div')
   modesGroup.className = 'ctrl-group'
 
-  const modesTitle = document.createElement('h4')
+  const modesTitle = document.createElement('h3')
   modesTitle.className = 'ctrl-group-title'
   modesTitle.innerHTML = `<span data-i18n-key="controls.sections.cameraPerspective">${i18n.t('controls.sections.cameraPerspective') || 'Camera Perspective'}</span>`
   modesGroup.appendChild(modesTitle)
@@ -87,7 +88,7 @@ export function createCameraPanel(ctx: ControlCenterPanelContext): HTMLElement {
       labelKey: 'controls.sections.orbitFocus',
       fallback: 'Orbit Focus',
       kbd: 'A',
-      action: () => ctx.sceneManager.focusOnBody(ctx.uiManager.cameraTarget),
+      action: () => focusCurrentCameraTarget(ctx.sceneManager, ctx.uiManager.cameraTarget),
     },
     {
       key: 'surface',
@@ -137,7 +138,7 @@ export function createCameraPanel(ctx: ControlCenterPanelContext): HTMLElement {
   const tourGroup = document.createElement('div')
   tourGroup.className = 'ctrl-group'
 
-  const tourTitle = document.createElement('h4')
+  const tourTitle = document.createElement('h3')
   tourTitle.className = 'ctrl-group-title'
   tourTitle.innerHTML = `<span data-i18n-key="controls.cinematicTour">${stripLeadingEmoji(i18n.t('controls.cinematicTour') || 'Cinematic Grand Tour')}</span>`
   tourGroup.appendChild(tourTitle)
@@ -145,9 +146,14 @@ export function createCameraPanel(ctx: ControlCenterPanelContext): HTMLElement {
   const tourRow = document.createElement('div')
   tourRow.className = 'ctrl-row-toggle'
 
+  const tourInputId = 'ctrl-switch-tourMode'
+  const tourLabelText = stripLeadingEmoji(
+    i18n.t('controls.sections.autonomousTour') || 'Autonomous Grand Tour',
+  )
   const tourLabel = document.createElement('label')
   tourLabel.className = 'toggle-label-wrap'
-  tourLabel.innerHTML = `<span class="toggle-icon">${svgIcon('cinematic-tour')}</span><span data-i18n-key="controls.sections.autonomousTour">${stripLeadingEmoji(i18n.t('controls.sections.autonomousTour') || 'Autonomous Grand Tour')}</span><kbd class="ctrl-kbd-badge">T</kbd>`
+  tourLabel.htmlFor = tourInputId
+  tourLabel.innerHTML = `<span class="toggle-icon">${svgIcon('cinematic-tour')}</span><span data-i18n-key="controls.sections.autonomousTour">${tourLabelText}</span><kbd class="ctrl-kbd-badge">T</kbd>`
   tourLabel.appendChild(ctx.createInfoButton('cinematicTour', 'Autonomous Grand Tour'))
   tourRow.appendChild(tourLabel)
 
@@ -156,6 +162,10 @@ export function createCameraPanel(ctx: ControlCenterPanelContext): HTMLElement {
 
   const tourInput = document.createElement('input')
   tourInput.type = 'checkbox'
+  tourInput.id = tourInputId
+  tourInput.dataset.labelKey = 'controls.sections.autonomousTour'
+  tourInput.dataset.fallback = 'Autonomous Grand Tour'
+  tourInput.setAttribute('aria-label', tourLabelText)
   tourInput.checked = ctx.sceneManager.tourMode
   tourInput.onchange = () => {
     const val = tourInput.checked
@@ -203,12 +213,17 @@ export function createCameraPanel(ctx: ControlCenterPanelContext): HTMLElement {
   tourSlider.min = '1'
   tourSlider.max = '10'
   tourSlider.step = '1'
-  tourSlider.value = '5'
+  tourSlider.value = String(Math.min(10, Math.max(1, Math.round((22 - initialInterval) / 2))))
+  tourSlider.setAttribute(
+    'aria-label',
+    stripLeadingEmoji(i18n.t('controls.tourSpeed') || 'Tour Dwell Duration'),
+  )
   tourSlider.oninput = () => {
     const speed = parseInt(tourSlider.value, 10)
     ctx.sceneManager.tourInterval = 22 - speed * 2
     tourSpeedVal.textContent = formatTourSpeedText(ctx.sceneManager.tourInterval)
   }
+  ctx.setTourSlider(tourSlider)
 
   tourSpeedWrap.appendChild(tourSlider)
   tourSpeedWrap.appendChild(tourSpeedVal)
@@ -228,7 +243,7 @@ export function createOpticsPanel(ctx: ControlCenterPanelContext): HTMLElement {
   const group = document.createElement('div')
   group.className = 'ctrl-group'
 
-  const title = document.createElement('h4')
+  const title = document.createElement('h3')
   title.className = 'ctrl-group-title'
   title.innerHTML = `<span data-i18n-key="controls.sections.opticsScale">${i18n.t('controls.sections.opticsScale') || 'Optics & Physical Scale'}</span>`
   group.appendChild(title)
@@ -320,7 +335,7 @@ export function createSystemPanel(ctx: ControlCenterPanelContext): HTMLElement {
   const toolsGroup = document.createElement('div')
   toolsGroup.className = 'ctrl-group'
 
-  const toolsTitle = document.createElement('h4')
+  const toolsTitle = document.createElement('h3')
   toolsTitle.className = 'ctrl-group-title'
   toolsTitle.innerHTML = `<span data-i18n-key="controls.sections.observatoryInstruments">${i18n.t('controls.sections.observatoryInstruments') || 'Observatory Instruments'}</span>`
   toolsGroup.appendChild(toolsTitle)

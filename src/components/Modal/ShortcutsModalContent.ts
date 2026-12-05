@@ -8,7 +8,7 @@ export function buildShortcutsContentHtml(): string {
   return `
     <div class="shortcuts-guide-modal">
       <div class="shortcuts-section">
-        <h4 class="shortcuts-group-title">${svgIcon('target')} <span>${clean(s('navTitle'))}</span></h4>
+        <h3 class="shortcuts-group-title">${svgIcon('target')} <span>${clean(s('navTitle'))}</span></h3>
         <div class="shortcuts-grid">
           <div class="shortcut-item"><kbd>1</kbd>–<kbd>8</kbd><span>${s('mercuryToNeptune')}</span></div>
           <div class="shortcut-item"><kbd>9</kbd><span>${s('pluto')}</span></div>
@@ -17,7 +17,7 @@ export function buildShortcutsContentHtml(): string {
       </div>
 
       <div class="shortcuts-section">
-        <h4 class="shortcuts-group-title">${svgIcon('camera')} <span>${clean(s('cameraTitle') || 'Camera & Perspective')}</span></h4>
+        <h3 class="shortcuts-group-title">${svgIcon('camera')} <span>${clean(s('cameraTitle') || 'Camera & Perspective')}</span></h3>
         <div class="shortcuts-grid">
           <div class="shortcut-item"><kbd>A</kbd><span>${s('attachCamera') || 'Focus / Attach Camera'}</span></div>
           <div class="shortcut-item"><kbd>V</kbd><span>${s('surfaceView') || 'View from Surface'}</span></div>
@@ -27,7 +27,7 @@ export function buildShortcutsContentHtml(): string {
       </div>
 
       <div class="shortcuts-section">
-        <h4 class="shortcuts-group-title">${svgIcon('time')} <span>${clean(s('timeTitle'))}</span></h4>
+        <h3 class="shortcuts-group-title">${svgIcon('time')} <span>${clean(s('timeTitle'))}</span></h3>
         <div class="shortcuts-grid">
           <div class="shortcut-item"><kbd>Space</kbd><span>${s('pauseResume')}</span></div>
           <div class="shortcut-item"><kbd>[</kbd> / <kbd>]</kbd><span>${s('warpSpeed')}</span></div>
@@ -35,7 +35,7 @@ export function buildShortcutsContentHtml(): string {
       </div>
 
       <div class="shortcuts-section">
-        <h4 class="shortcuts-group-title">${svgIcon('optics')} <span>${clean(s('opticsTitle') || 'Optics & Scale')}</span></h4>
+        <h3 class="shortcuts-group-title">${svgIcon('optics')} <span>${clean(s('opticsTitle') || 'Optics & Scale')}</span></h3>
         <div class="shortcuts-grid">
           <div class="shortcut-item"><kbd>B</kbd><span>${s('bloom') || 'Toggle Bloom Glow'}</span></div>
           <div class="shortcut-item"><kbd>L</kbd><span>${s('lighting') || 'Toggle Realistic Lighting'}</span></div>
@@ -47,7 +47,7 @@ export function buildShortcutsContentHtml(): string {
       </div>
 
       <div class="shortcuts-section">
-        <h4 class="shortcuts-group-title">${svgIcon('layers')} <span>${clean(i18n.t('ui.layersCategory') || 'Celestial Layers')}</span></h4>
+        <h3 class="shortcuts-group-title">${svgIcon('layers')} <span>${clean(i18n.t('ui.layersCategory') || 'Celestial Layers')}</span></h3>
         <div class="shortcuts-grid">
           <div class="shortcut-item"><kbd>O</kbd><span>${s('orbits') || i18n.t('controls.showOrbits')}</span></div>
           <div class="shortcut-item"><kbd>N</kbd><span>${i18n.t('controls.showMoons')}</span></div>
@@ -63,7 +63,7 @@ export function buildShortcutsContentHtml(): string {
       </div>
 
       <div class="shortcuts-section">
-        <h4 class="shortcuts-group-title">${svgIcon('system')} <span>${clean(s('toolsTitle'))}</span></h4>
+        <h3 class="shortcuts-group-title">${svgIcon('system')} <span>${clean(s('toolsTitle'))}</span></h3>
         <div class="shortcuts-grid">
           <div class="shortcut-item"><kbd>M</kbd><span>${s('minimap')}</span></div>
           <div class="shortcut-item"><kbd>S</kbd><span>${s('audio')}</span></div>

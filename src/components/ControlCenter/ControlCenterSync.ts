@@ -7,8 +7,10 @@ import type { SceneManager } from '../Scene/SceneManager'
 import type { UIManager } from '../UIManager'
 import { formatTourSpeedText } from './ControlCenterSystemTabs'
 import {
+  cleanControlLabel,
   CONTROL_CENTER_DEFAULT_TIME_SCALE,
   CONTROL_CENTER_SPEED_PRESETS,
+  getQuickTargetChipLabel,
   updateHeaderSlots,
 } from './ControlCenterTabs'
 
@@ -20,6 +22,7 @@ export interface ControlCenterSyncState {
   subTitleEl: HTMLElement | null
   closeBtnEl: HTMLElement | null
   tourSpeedDisplay: HTMLElement | null
+  tourSliderEl: HTMLInputElement | null
   tabButtons: Map<ControlCenterTab, HTMLElement>
   switches: Map<string, HTMLInputElement>
   presetButtons: Map<string, HTMLElement>
@@ -120,6 +123,17 @@ export function syncControlCenterSwitches(state: ControlCenterSyncState): void {
   setChecked('audio', Boolean(state.uiManager?.audioManager?.getAudioEnabled?.()))
   setChecked('fullscreen', typeof document !== 'undefined' && Boolean(document.fullscreenElement))
 
+  const tourInterval = sm.tourInterval || 12
+  if (state.tourSliderEl) {
+    const sliderVal = String(Math.min(10, Math.max(1, Math.round((22 - tourInterval) / 2))))
+    if (state.tourSliderEl.value !== sliderVal) {
+      state.tourSliderEl.value = sliderVal
+    }
+  }
+  if (state.tourSpeedDisplay) {
+    state.tourSpeedDisplay.textContent = formatTourSpeedText(tourInterval)
+  }
+
   const isSurface = Boolean(sm.surfaceViewBody)
   const isFree =
     !sm.focusedBody && !sm.surfaceViewBody && !sm.focusedStar && !sm.focusedConstellation
@@ -143,8 +157,10 @@ const PRESET_LABEL_MAP: Record<string, string> = {
 }
 
 export function updateControlCenterTranslations(state: ControlCenterSyncState): void {
+  const drawerTitle = i18n.t('controls.drawerTitle') || 'Observatory Command'
+  state.drawerElement.setAttribute('aria-label', drawerTitle)
   if (state.mainTitleEl) {
-    state.mainTitleEl.textContent = i18n.t('controls.drawerTitle') || 'Observatory Command'
+    state.mainTitleEl.textContent = drawerTitle
   }
   if (state.subTitleEl) {
     state.subTitleEl.textContent =
@@ -183,11 +199,25 @@ export function updateControlCenterTranslations(state: ControlCenterSyncState): 
   })
 
   state.targetChipButtons.forEach((chip, name) => {
-    const locName =
-      i18n.getBodyName(name) || i18n.getStarName(name) || i18n.getSpacecraftName(name) || name
+    const locName = getQuickTargetChipLabel(name, chip.dataset.targetType)
     const span = chip.querySelector('.chip-name')
     if (span) {
       span.textContent = locName
+    }
+  })
+
+  state.switches.forEach((input) => {
+    const labelKey = input.dataset.labelKey
+    if (!labelKey) {
+      return
+    }
+    const fallback = input.dataset.fallback || ''
+    const nextLabel =
+      input.dataset.stripShortcut === 'true'
+        ? cleanControlLabel(labelKey, fallback)
+        : stripLeadingEmoji(i18n.t(labelKey) || fallback)
+    if (nextLabel) {
+      input.setAttribute('aria-label', nextLabel)
     }
   })
 
@@ -201,6 +231,12 @@ export function updateControlCenterTranslations(state: ControlCenterSyncState): 
     }
   })
 
+  if (state.tourSliderEl) {
+    state.tourSliderEl.setAttribute(
+      'aria-label',
+      stripLeadingEmoji(i18n.t('controls.tourSpeed') || 'Tour Dwell Duration'),
+    )
+  }
   if (state.tourSpeedDisplay) {
     const interval = state.sceneManager?.tourInterval || 12
     state.tourSpeedDisplay.textContent = formatTourSpeedText(interval)

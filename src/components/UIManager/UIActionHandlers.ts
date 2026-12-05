@@ -21,6 +21,7 @@ export interface UIActionHost {
   sceneManager: SceneManager
   cameraTarget: string
   previousTimeSpeed: number | null
+  fastOrbiterSavedTimeScale: number | null
   activeHistoricalEventId: HistoricalSpaceEvent['id'] | null
   _modal: Modal | null
   _eventModal: Modal | null
@@ -29,11 +30,18 @@ export interface UIActionHost {
   modal: Modal
   eventModal: Modal
   customDatePicker: CustomDatePicker | null
+  closeLangDropdown?: (() => void) | null
   minimap: Minimap
-  controlCenter: { syncTimePanel: () => void; updateTranslations: () => void } | null
+  controlCenter: {
+    isOpen?: boolean
+    close?: () => void
+    syncTimePanel: () => void
+    updateTranslations: () => void
+  } | null
   syncSwitchesAndSlots: () => void
   syncDropdownSelection: (targetName: string, targetType?: string) => void
   syncTransportState: () => void
+  syncHeaderSlotsTriggerState?: () => void
   updateMeasureHud: () => void
   updateJourneyHud: () => void
   openHeaderSlotsCustomizer: () => void
@@ -97,8 +105,93 @@ export function applyRealisticDistances(host: UIActionHost, enabled: boolean): v
   host.syncSwitchesAndSlots()
 }
 
+export function focusCurrentCameraTarget(
+  sm:
+    | {
+        starMeshes?: Array<{ userData?: { name?: unknown } }>
+        constellationManager?: {
+          constellationMeshes?: Array<{ userData?: { name?: unknown } }>
+        } | null
+        focusOnStar?: (star: never) => void
+        focusOnConstellation?: (name: string) => void
+        focusOnBody?: (name: string) => void
+      }
+    | null
+    | undefined,
+  targetName: string | undefined,
+): void {
+  if (!sm || !targetName) {
+    return
+  }
+  const star = sm.starMeshes?.find((m) => m.userData?.name === targetName)
+  if (star && typeof sm.focusOnStar === 'function') {
+    sm.focusOnStar(star as never)
+    return
+  }
+  const constellation = sm.constellationManager?.constellationMeshes?.find(
+    (g) => g.userData?.name === targetName,
+  )
+  if (constellation && typeof sm.focusOnConstellation === 'function') {
+    sm.focusOnConstellation(targetName)
+    return
+  }
+  sm.focusOnBody?.(targetName)
+}
+
+export function dismissHeaderOverlays(
+  host: UIActionHost,
+  exclude: 'datePicker' | 'language',
+): void {
+  if (exclude !== 'language') {
+    host.closeLangDropdown?.()
+  }
+  if (exclude !== 'datePicker' && host.customDatePicker?.isOpen) {
+    host.customDatePicker.closePopup()
+  }
+  if (host.controlCenter?.isOpen) {
+    host.controlCenter.close?.()
+  }
+  if (isLazyModalOpen(host, '_headerSlotsModal', 'headerSlotsModal')) {
+    host._headerSlotsModal?.hide()
+    host.syncHeaderSlotsTriggerState?.()
+  }
+  if (isLazyModalOpen(host, '_shortcutsModal', 'shortcutsModal')) {
+    host._shortcutsModal?.hide()
+  }
+}
+
+export function applyMeteorsVisible(host: UIActionHost, enabled: boolean): void {
+  const sm = host.sceneManager
+  if (!sm) {
+    return
+  }
+  if (typeof sm.toggleMeteors === 'function') {
+    sm.toggleMeteors(enabled)
+  } else {
+    sm.showMeteors = enabled
+  }
+  if (enabled) {
+    sm.focusOnBody?.('Earth')
+    host.syncDropdownSelection('Earth', 'Planet')
+    host.modal?.show({
+      titleKey: 'popups.meteorsTitle',
+      descKey: 'popups.meteorsDesc',
+      name: i18n.t('popups.meteorsTitle'),
+      description: i18n.t('popups.meteorsDesc'),
+    })
+  } else if (
+    host.modal?.isOpen &&
+    (host.modal.isShowingPopup('popups.meteorsTitle') ||
+      host.modal.titleElement?.textContent === i18n.t('popups.meteorsTitle'))
+  ) {
+    host.modal.hide()
+  }
+  host.syncSwitchesAndSlots()
+}
+
 export function pauseSimulationPreservingSpeed(host: UIActionHost): void {
   const sm = host.sceneManager
+  host.fastOrbiterSavedTimeScale = null
   if ((sm.timeScale ?? 0) > 0) {
     host.previousTimeSpeed = sm.timeScale
   }
@@ -115,6 +208,7 @@ export function applySimDateChange(
   syncDatePickerDisplay: boolean = false,
 ): void {
   const sm = host.sceneManager
+  host.fastOrbiterSavedTimeScale = null
   const prevFocusName = getFocusedBodyName(sm)
   if (typeof sm.setSimDate === 'function') {
     sm.setSimDate(newDate)
@@ -164,11 +258,11 @@ export function syncModalTimeScale(
 ): void {
   const sm = host.sceneManager
   if (isFastOrbiterData(data)) {
-    if (host.previousTimeSpeed === null) {
-      host.previousTimeSpeed = sm.timeScale
-    }
     const slowSpeed = 0.01
     if (sm.timeScale > slowSpeed) {
+      if (host.fastOrbiterSavedTimeScale === null) {
+        host.fastOrbiterSavedTimeScale = sm.timeScale
+      }
       sm.timeScale = slowSpeed
       sm.onTimeScaleChange?.(slowSpeed)
     }
@@ -178,10 +272,14 @@ export function syncModalTimeScale(
 }
 
 export function restoreSavedTimeScale(host: UIActionHost): void {
-  if (host.previousTimeSpeed !== null) {
-    host.sceneManager.timeScale = host.previousTimeSpeed
-    host.sceneManager.onTimeScaleChange?.(host.previousTimeSpeed)
-    host.previousTimeSpeed = null
+  if (host.fastOrbiterSavedTimeScale !== null) {
+    const saved = host.fastOrbiterSavedTimeScale
+    host.fastOrbiterSavedTimeScale = null
+    // Never unpause a simulation the user explicitly paused while inspecting a fast orbiter
+    if (host.sceneManager.timeScale > 0) {
+      host.sceneManager.timeScale = saved
+      host.sceneManager.onTimeScaleChange?.(saved)
+    }
   }
 }
 

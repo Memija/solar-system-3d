@@ -32,12 +32,7 @@ export interface ShortcutControllerUIContext extends HeaderSlotUIContext {
     dismissYearModal?: () => void
     closePopup?: () => void
   } | null
-  audioManager: {
-    getAudioEnabled?: () => boolean
-    toggle: () => boolean
-    playTick?: () => void
-    playShutter?: () => void
-  }
+  audioManager: NonNullable<HeaderSlotUIContext['audioManager']> & { toggle: () => boolean }
   modal: {
     isOpen?: boolean
     titleElement?: HTMLElement | null
@@ -59,8 +54,12 @@ export interface ShortcutControllerUIContext extends HeaderSlotUIContext {
   setTourMode: (active: boolean) => void
   toggleMinimap: () => void
   setRealisticDistances: (active: boolean) => void
+  syncDropdownSelection?: (targetName: string, targetType?: string) => void
   updateMeasureHud: () => void
 }
+
+const INTERACTIVE_SPACE_TAGS = new Set(['button', 'a', 'input'])
+const INTERACTIVE_SPACE_ROLES = new Set(['button', 'tab', 'option', 'switch'])
 
 const DIGIT_BODY_MAP: Record<string, string> = {
   '0': 'Sun',
@@ -109,6 +108,17 @@ export class ShortcutController {
     )
   }
 
+  private isInteractiveSpaceTarget(target: HTMLElement | null): boolean {
+    if (!target) {
+      return false
+    }
+    const role = target.getAttribute?.('role')
+    return (
+      INTERACTIVE_SPACE_TAGS.has(target.tagName?.toLowerCase()) ||
+      Boolean(role && INTERACTIVE_SPACE_ROLES.has(role))
+    )
+  }
+
   private dismissTopOverlay(): boolean {
     const ui = this.ui
     if (ui.controlCenter?.tooltipElement?.classList.contains('visible')) {
@@ -127,11 +137,10 @@ export class ShortcutController {
       ui.customDatePicker.closePopup?.()
       return true
     }
-    if (
+    const hasOpenLang =
       typeof document !== 'undefined' &&
-      document.querySelector('.lang-switcher-container.open') &&
-      ui.closeLangDropdown
-    ) {
+      Boolean(document.querySelector('.lang-switcher-container.open'))
+    if (hasOpenLang && ui.closeLangDropdown) {
       ui.closeLangDropdown()
       return true
     }
@@ -204,26 +213,32 @@ export class ShortcutController {
   private toggleMeteorsShortcut(): void {
     const ui = this.ui
     const sm = ui.sceneManager
-    if (typeof sm?.toggleMeteors !== 'function') {
-      this.syncAndTick()
+    if (typeof ui.setMeteorsVisible === 'function') {
+      ui.setMeteorsVisible(!sm?.showMeteors)
+      ui.audioManager?.playTick?.()
       return
     }
-    const next = !sm.showMeteors
-    sm.toggleMeteors(next)
-    if (next) {
-      sm.focusOnBody?.('Earth')
-      ui.modal.show({
-        titleKey: 'popups.meteorsTitle',
-        descKey: 'popups.meteorsDesc',
-        name: i18n.t('popups.meteorsTitle'),
-        description: i18n.t('popups.meteorsDesc'),
-      })
-    } else if (
-      ui.modal.isOpen &&
-      (ui.modal.isShowingPopup('popups.meteorsTitle') ||
-        ui.modal.titleElement?.textContent === i18n.t('popups.meteorsTitle'))
-    ) {
-      ui.modal.hide()
+    if (typeof sm?.toggleMeteors === 'function') {
+      const next = !sm.showMeteors
+      sm.toggleMeteors(next)
+      if (next) {
+        sm.focusOnBody?.('Earth')
+        ui.syncDropdownSelection?.('Earth', 'Planet')
+        const name = i18n.t('popups.meteorsTitle')
+        const description = i18n.t('popups.meteorsDesc')
+        ui.modal.show({
+          titleKey: 'popups.meteorsTitle',
+          descKey: 'popups.meteorsDesc',
+          name,
+          description,
+        })
+      } else if (
+        ui.modal.isOpen &&
+        (ui.modal.isShowingPopup('popups.meteorsTitle') ||
+          ui.modal.titleElement?.textContent === i18n.t('popups.meteorsTitle'))
+      ) {
+        ui.modal.hide()
+      }
     }
     this.syncAndTick()
   }
@@ -290,12 +305,18 @@ export class ShortcutController {
       return true
     }
     if (lower === 'a') {
-      if (ui.cameraTarget) {
-        const star = sm?.starMeshes?.find((m) => m.userData?.name === ui.cameraTarget)
+      const target = ui.cameraTarget
+      if (target) {
+        const star = sm?.starMeshes?.find((m) => m.userData?.name === target)
+        const isConstellation = sm?.constellationManager?.constellationMeshes?.some(
+          (g) => g.userData?.name === target,
+        )
         if (star) {
           sm?.focusOnStar?.(star)
+        } else if (isConstellation) {
+          sm?.focusOnConstellation?.(target)
         } else {
-          sm?.focusOnBody?.(ui.cameraTarget)
+          sm?.focusOnBody?.(target)
         }
         this.syncAndTick()
       }
@@ -376,12 +397,15 @@ export class ShortcutController {
       this.handleLayeredEscape(inFormInput)
       return
     }
-    if (inFormInput) {
+    if (inFormInput || event.ctrlKey || event.metaKey || event.altKey) {
       return
     }
 
     const lower = event.key.toLowerCase()
     if (event.code === 'Space') {
+      if (this.isInteractiveSpaceTarget(target)) {
+        return
+      }
       event.preventDefault()
       this.ui.togglePause()
     } else if (DIGIT_BODY_MAP[event.key]) {

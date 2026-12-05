@@ -184,7 +184,10 @@ export class NotFoundPage {
 
     if (this.langButton) {
       this.langButton.title = t.languageToggle
-      this.langButton.setAttribute('aria-label', t.languageToggle)
+      this.langButton.setAttribute(
+        'aria-label',
+        `${this.currentLang.toUpperCase()} — ${t.languageToggle}`,
+      )
     }
 
     this.updateLanguageSwitcherUI()

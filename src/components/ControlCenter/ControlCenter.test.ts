@@ -909,4 +909,52 @@ describe('ControlCenter Component', () => {
     lazyCenter.dispose()
     lazyHost.remove()
   })
+
+  it('dispatches canonical ISS spacecraft name, localizes chips, and exposes accessible switch/slider labels', () => {
+    const emitSpy = vi.spyOn(EventBus, 'emit')
+    const issChip = controlCenter.drawerElement.querySelector<HTMLButtonElement>(
+      '.target-chip-btn:nth-child(12)',
+    )
+    const voyagerChip = controlCenter.drawerElement.querySelector<HTMLButtonElement>(
+      '.target-chip-btn:nth-child(13)',
+    )
+    expect(issChip?.querySelector('.chip-name')?.textContent).toBe('ISS')
+    issChip?.click()
+    expect(mockUIManager.syncDropdownSelection).toHaveBeenCalledWith(
+      'ISS (International Space Station)',
+      'Spacecraft',
+    )
+    expect(emitSpy).toHaveBeenCalledWith('select-celestial-body', {
+      name: 'ISS (International Space Station)',
+    })
+
+    // Serbian localization updates both ISS short label and Voyager 1 spacecraft name
+    i18n.setLanguage('sr')
+    expect(issChip?.querySelector('.chip-name')?.textContent).toBe('МСС')
+    expect(voyagerChip?.querySelector('.chip-name')?.textContent).toBe('Војаџер 1')
+    i18n.setLanguage('en')
+
+    // Every toggle switch checkbox and range slider has a localized aria-label and id/for link
+    const inputs = controlCenter.drawerElement.querySelectorAll<HTMLInputElement>(
+      'input[type="checkbox"], input[type="range"]',
+    )
+    expect(inputs.length).toBeGreaterThanOrEqual(21)
+    inputs.forEach((input) => {
+      expect(input.getAttribute('aria-label')?.trim()).toBeTruthy()
+      if (input.type === 'checkbox') {
+        expect(input.id).toBeTruthy()
+        expect(controlCenter.drawerElement.querySelector(`label[for="${input.id}"]`)).not.toBeNull()
+      }
+    })
+
+    // Repeated tap on the same (i) info button toggles tooltip closed for touch devices
+    controlCenter.switchTab('layers')
+    const infoBtn = controlCenter.drawerElement.querySelector<HTMLButtonElement>(
+      '.ctrl-info-btn[data-option-id="showOrbits"]',
+    )!
+    infoBtn.click()
+    expect(controlCenter.tooltipElement?.classList.contains('visible')).toBe(true)
+    infoBtn.click()
+    expect(controlCenter.tooltipElement?.classList.contains('visible')).toBe(false)
+  })
 })

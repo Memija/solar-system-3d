@@ -9,6 +9,7 @@ function tr(key: string, fallback: string): string {
 export class ControlCenterTooltipController {
   private readonly uiContainer: HTMLElement
   public tooltipElement: HTMLElement | null = null
+  private activeOptionId: string | null = null
 
   constructor(uiContainer: HTMLElement) {
     this.uiContainer = uiContainer
@@ -22,7 +23,7 @@ export class ControlCenterTooltipController {
     const info = getSettingOptionInfo(optionId)
     const infoWord = tr('ui.help', 'Information')
     btn.setAttribute('aria-label', `${infoWord}: ${info?.title || label}`)
-    btn.textContent = 'i'
+    btn.innerHTML = '<span aria-hidden="true">i</span>'
 
     btn.addEventListener('mouseenter', () => {
       this.show(optionId, btn)
@@ -39,7 +40,11 @@ export class ControlCenterTooltipController {
     btn.addEventListener('click', (e) => {
       e.preventDefault()
       e.stopPropagation()
-      this.show(optionId, btn)
+      if (this.isVisible() && this.activeOptionId === optionId) {
+        this.hide()
+      } else {
+        this.show(optionId, btn)
+      }
     })
     return btn
   }
@@ -49,6 +54,7 @@ export class ControlCenterTooltipController {
     if (!info) {
       return
     }
+    this.activeOptionId = optionId
 
     if (!this.tooltipElement) {
       const tooltip = document.createElement('div')
@@ -80,20 +86,35 @@ export class ControlCenterTooltipController {
 
     if (targetEl && typeof targetEl.getBoundingClientRect === 'function') {
       const rect = targetEl.getBoundingClientRect()
-      const tooltipWidth = isTelemetry ? 330 : 280
-      let left = rect.left - tooltipWidth - 12
+      const margin = 12
+      const maxWidth = Math.max(180, window.innerWidth - margin * 2)
+      const measuredW = tooltip.offsetWidth
+      const tooltipWidth = Math.min(maxWidth, measuredW > 0 ? measuredW : isTelemetry ? 330 : 280)
+      const measuredH = tooltip.offsetHeight
+      const tooltipHeight = Math.min(
+        window.innerHeight - margin * 2,
+        measuredH > 0 ? measuredH : isTelemetry ? 340 : 120,
+      )
 
-      if (left < 12) {
-        if (rect.right + tooltipWidth + 12 < window.innerWidth) {
+      let left = rect.left - tooltipWidth - 12
+      let top = rect.top + rect.height / 2 - 24
+
+      if (left < margin) {
+        if (rect.right + tooltipWidth + 12 <= window.innerWidth - margin) {
           left = rect.right + 12
         } else {
-          left = Math.max(12, Math.min(rect.left, window.innerWidth - tooltipWidth - 12))
+          left = Math.max(margin, Math.min(rect.left, window.innerWidth - tooltipWidth - margin))
+          // Place below or above target so touch users aren't blocked from re-tapping the (i) button
+          if (rect.bottom + tooltipHeight + 8 <= window.innerHeight - margin) {
+            top = rect.bottom + 8
+          } else if (rect.top - tooltipHeight - 8 >= margin) {
+            top = rect.top - tooltipHeight - 8
+          }
         }
       }
 
-      let top = rect.top + rect.height / 2 - 24
-      const maxTop = window.innerHeight - (isTelemetry ? 340 : 120)
-      top = Math.max(12, Math.min(top, maxTop))
+      const maxTop = Math.max(margin, window.innerHeight - tooltipHeight - margin)
+      top = Math.max(margin, Math.min(top, maxTop))
 
       tooltip.style.left = `${Math.round(left)}px`
       tooltip.style.top = `${Math.round(top)}px`
@@ -103,6 +124,7 @@ export class ControlCenterTooltipController {
   }
 
   public hide(): void {
+    this.activeOptionId = null
     if (this.tooltipElement) {
       this.tooltipElement.classList.remove('visible')
     }

@@ -74,6 +74,17 @@ export function focusCameraOnBody(
     }
   } else {
     host.clearSpacecraftFocusedPreviews()
+    if ('data' in target && 'isDwarfPlanet' in target.data && target.data.isDwarfPlanet) {
+      if (!host.showDwarfPlanets) {
+        host.toggleDwarfPlanets?.(true)
+      }
+    }
+    if ('isMoon' in target && target.isMoon && !host.showMoons) {
+      host.toggleMoons?.(true)
+    }
+    if ('tailParticles' in target && !host.showComets) {
+      host.toggleComets?.(true)
+    }
   }
 
   if ('ensureModelBuilt' in target) {
@@ -168,6 +179,7 @@ export function focusCameraOnBody(
 
   host.previousBodyPosition = vPos.clone()
 
+  host.controls.enabled = true
   host.controls.autoRotate = true
   host.controls.autoRotateSpeed = 0.5
 

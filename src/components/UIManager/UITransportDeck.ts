@@ -18,12 +18,14 @@ export interface UITransportDeckHost {
   sceneManager: SceneManager
   uiContainer: HTMLElement
   previousTimeSpeed: number | null
+  fastOrbiterSavedTimeScale?: number | null
   _modal: { syncSimDate?: (date: Date) => void } | null
   minimap?: { invalidate?: () => void } | null
   controlCenter: { syncTimePanel: () => void } | null
   audioManager: { playTick?: () => void } | null
   applySimDateChange: (newDate: Date, syncDatePickerDisplay?: boolean) => void
   pauseSimulationPreservingSpeed: () => void
+  dismissOverlaysForDatePicker?: () => void
   syncTransportState: () => void
   slowDown: () => void
   speedUp: () => void
@@ -86,7 +88,10 @@ export class UITransportDeck {
     this.customDatePicker = new CustomDatePicker(
       initialDate,
       (newDate: Date) => host.applySimDateChange(newDate, false),
-      () => host.pauseSimulationPreservingSpeed(),
+      () => {
+        host.dismissOverlaysForDatePicker?.()
+        host.pauseSimulationPreservingSpeed()
+      },
       { onSnapToLive: () => this.handleSnapToLive(), lazyPopup: true },
     )
     mainRow.appendChild(this.customDatePicker.domElement)
@@ -139,9 +144,9 @@ export class UITransportDeck {
     const initialScale = host.sceneManager?.timeScale ?? SceneManager.DEFAULT_TIME_SCALE
     const isInitialRealTime = !isPaused && initialScale <= SceneManager.SPEED_PRESETS.realTime * 1.5
     const pausedLabel = i18n.t('controls.speedPresets.paused') || 'Paused'
-    speedBadge.textContent = isPaused
-      ? `⏸ ${pausedLabel}`
-      : `▶ ${this.getFormattedSpeed(initialScale)}`
+    speedBadge.innerHTML = isPaused
+      ? `<span class="speed-glyph" aria-hidden="true">⏸</span> <span class="speed-text">${pausedLabel}</span>`
+      : `<span class="speed-glyph" aria-hidden="true">▶</span> <span class="speed-text">${this.getFormattedSpeed(initialScale)}</span>`
     if (isPaused) {
       speedBadge.classList.add('paused')
     }
@@ -192,6 +197,7 @@ export class UITransportDeck {
 
   private handleSnapToLive(): void {
     const rt = SceneManager.SPEED_PRESETS.realTime
+    this.host.fastOrbiterSavedTimeScale = null
     this.host.previousTimeSpeed = rt
     this.host.sceneManager.timeScale = rt
     this.host.sceneManager.onTimeScaleChange?.(rt)
@@ -270,9 +276,11 @@ export class UITransportDeck {
     const isRealTime = !isPaused && effectiveScale <= SceneManager.SPEED_PRESETS.realTime * 1.5
 
     const pausedLabel = i18n.t('controls.speedPresets.paused') || 'Paused'
-    const text = isPaused ? `⏸ ${pausedLabel}` : `▶ ${this.getFormattedSpeed(effectiveScale)}`
+    const glyph = isPaused ? '⏸' : '▶'
+    const labelText = isPaused ? pausedLabel : this.getFormattedSpeed(effectiveScale)
+    const text = `${glyph} ${labelText}`
     if (this.speedBadge.textContent !== text) {
-      this.speedBadge.textContent = text
+      this.speedBadge.innerHTML = `<span class="speed-glyph" aria-hidden="true">${glyph}</span> <span class="speed-text">${labelText}</span>`
     }
     const speedPauseLabel = i18n.t('ui.speedPause')
     this.speedBadge.title = speedPauseLabel
@@ -322,11 +330,12 @@ export class UITransportDeck {
     this.applyTimeSpeed(nextSpeed)
   }
 
-  private applyTimeSpeed(nextSpeed: number): void {
+  public applyTimeSpeed(nextSpeed: number): void {
     const sm = this.host.sceneManager
     if (!sm) {
       return
     }
+    this.host.fastOrbiterSavedTimeScale = null
     if (nextSpeed > 0 && sm.getSpacecraftJourneyState?.()) {
       sm.stopSpacecraftJourney?.(false)
       this.host.updateJourneyHud()
@@ -354,6 +363,7 @@ export class UITransportDeck {
       this.host.updateJourneyHud()
       return
     }
+    this.host.fastOrbiterSavedTimeScale = null
     if (sm.timeScale === 0) {
       const prev = this.host.previousTimeSpeed
       const restored =

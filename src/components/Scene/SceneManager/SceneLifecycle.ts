@@ -92,6 +92,7 @@ export interface SceneLifecycleHost extends CameraControllerHost, LayerControlle
   measureMode: boolean
   measureLine: THREE.Line | null
   measureLabel: THREE.Sprite | null
+  currentMeasureDistance: unknown
   baseDate: Date
   spacecraftJourney: SpacecraftJourneyState | null
   planets: CelestialBody[]
@@ -182,6 +183,7 @@ export function initializeSceneManager(host: SceneLifecycleHost, rt: SceneRuntim
 
   rt.unregisterI18n = i18n.onLanguageChange(() => {
     rt.measureCache.lastMeasureRoundedAU = NaN
+    host.currentMeasureDistance = null
     if (host.measureLabel) {
       host.measureLabel.userData.lastText = null
     }

@@ -12,10 +12,12 @@ import {
   renderCalendarDaysGrid,
 } from './DatePickerCalendarGrid'
 import {
+  clampEphemerisYear,
   DatePickerEphemerisTooltip,
   formatHeroBannerDate,
   formatHeroJdReadout,
   formatYear,
+  isValidEphemerisDate,
 } from './DatePickerEphemeris'
 import type { DatePickerBuilderCallbacks } from './DatePickerHtml'
 import {
@@ -166,11 +168,7 @@ export class CustomDatePicker {
     this.yearModal = new DatePickerYearModal({
       getAnchorInput: () => this.refs!.yearInput,
       getViewYear: () => this.viewDate.getUTCFullYear(),
-      onSelectYear: (val) => {
-        this.viewDate.setUTCDate(1)
-        this.viewDate.setUTCFullYear(val)
-        this.renderCalendar()
-      },
+      onSelectYear: (val) => this.setViewYear(val),
     })
     this.updateLocalizedLabels()
   }
@@ -205,6 +203,7 @@ export class CustomDatePicker {
   private assemblePopup(): DatePickerPopupRefs {
     const callbacks: DatePickerBuilderCallbacks = {
       onShowEphemerisTooltip: (targetEl) => this.showEphemerisTooltip(targetEl),
+      onToggleEphemerisTooltip: (targetEl) => this.ephemerisTooltip.toggle(targetEl),
       onHideEphemerisTooltip: () => this.hideEphemerisTooltip(),
       onClosePopup: () => this.closePopup(),
       onReturnToActiveMonth: () => {
@@ -231,22 +230,19 @@ export class CustomDatePicker {
         this.viewDate.setUTCMonth(monthIndex)
         this.renderCalendar()
       },
-      onStepViewYear: (deltaYears) => {
-        this.viewDate.setUTCDate(1)
-        this.viewDate.setUTCFullYear(this.viewDate.getUTCFullYear() + deltaYears)
-        this.renderCalendar()
-      },
+      onStepViewYear: (deltaYears) => this.setViewYear(this.viewDate.getUTCFullYear() + deltaYears),
       onOpenYearModal: () => this.yearModal?.open(this.viewDate.getUTCFullYear()),
       onCommitYear: (year) => {
-        this.viewDate.setUTCDate(1)
-        this.viewDate.setUTCFullYear(year)
-        this.renderCalendar()
+        this.setViewYear(year)
         this.yearModal?.close()
       },
       onGetCurrentViewYear: () => this.viewDate.getUTCFullYear(),
       onScrubDate: (modifier) => {
         const newD = new Date(this.currentDate.getTime())
         modifier(newD)
+        if (!isValidEphemerisDate(newD)) {
+          return
+        }
         this.setDate(newD)
         this.viewDate.setTime(newD.getTime())
         this.onChange(newD)
@@ -273,13 +269,23 @@ export class CustomDatePicker {
     const scrub = buildScrubBar(callbacks)
     const milestones = buildMilestonesSection(callbacks)
 
-    this._popupElement.appendChild(hud.element)
-    this._popupElement.appendChild(hero.element)
-    this._popupElement.appendChild(nav.element)
-    this._popupElement.appendChild(scrub.element)
-    this._popupElement.appendChild(this.daysHeader)
-    this._popupElement.appendChild(this.daysGridElement)
-    this._popupElement.appendChild(milestones.element)
+    this._popupElement.append(
+      hud.element,
+      hero.element,
+      nav.element,
+      scrub.element,
+      this.daysHeader,
+      this.daysGridElement,
+      milestones.element,
+    )
+    this._popupElement.addEventListener('click', (e) => {
+      if (!(e.target as HTMLElement | null)?.closest('[data-option-id="ephemeris"]')) {
+        this.hideEphemerisTooltip()
+      }
+    })
+    this._popupElement.addEventListener('scroll', () => this.hideEphemerisTooltip(), {
+      passive: true,
+    })
 
     return {
       displayElement: this.displayElement,
@@ -304,6 +310,12 @@ export class CustomDatePicker {
       milestoneHeaderTitleEl: milestones.milestoneHeaderTitleEl,
       milestoneChipEls: milestones.milestoneChipEls,
     }
+  }
+
+  private setViewYear(year: number): void {
+    this.viewDate.setUTCDate(1)
+    this.viewDate.setUTCFullYear(clampEphemerisYear(year))
+    this.renderCalendar()
   }
 
   private handleClickOutside(e: MouseEvent): void {
@@ -399,16 +411,20 @@ export class CustomDatePicker {
     positionDatePickerPopup(this.displayElement, this.popupElement, reanchor)
   }
 
-  public openPopup(): void {
-    this.ensurePopupBuilt()
-    this.isOpen = true
-    this.domElement.classList.add('is-open')
-    this.displayElement.setAttribute('aria-expanded', 'true')
-    this.domElement.closest('.date-panel-hud')?.classList.add('is-datepicker-open')
+  private syncOpenClasses(open: boolean): void {
+    this.isOpen = open
+    this.domElement.classList.toggle('is-open', open)
+    this.displayElement.setAttribute('aria-expanded', String(open))
+    this.domElement.closest('.date-panel-hud')?.classList.toggle('is-datepicker-open', open)
     this.domElement
       .closest('.observatory-header-bar, .selection-menu-container')
-      ?.classList.add('has-datepicker-open')
-    this._popupElement.style.display = 'block'
+      ?.classList.toggle('has-datepicker-open', open)
+    this._popupElement.style.display = open ? 'block' : 'none'
+  }
+
+  public openPopup(): void {
+    this.ensurePopupBuilt()
+    this.syncOpenClasses(true)
     this.viewDate.setTime(this.currentDate.getTime())
     this.renderCalendar()
     if (this.isPortaled) {
@@ -426,14 +442,7 @@ export class CustomDatePicker {
   }
 
   public closePopup(): void {
-    this.isOpen = false
-    this.domElement.classList.remove('is-open')
-    this.displayElement.setAttribute('aria-expanded', 'false')
-    this.domElement.closest('.date-panel-hud')?.classList.remove('is-datepicker-open')
-    this.domElement
-      .closest('.observatory-header-bar, .selection-menu-container')
-      ?.classList.remove('has-datepicker-open')
-    this._popupElement.style.display = 'none'
+    this.syncOpenClasses(false)
     this.hideEphemerisTooltip()
     this.yearModal?.close()
   }

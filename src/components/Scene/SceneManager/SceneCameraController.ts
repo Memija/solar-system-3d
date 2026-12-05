@@ -26,8 +26,11 @@ export interface CameraControllerHost {
   constellationManager: ConstellationManager
   simDate: Date
   realisticDistances: boolean
+  tourMode: boolean
   showSpacecrafts: boolean
   showMoons: boolean
+  showDwarfPlanets: boolean
+  showComets: boolean
   focusedBody: SceneTarget | null
   surfaceViewBody: CelestialBody | null
   focusedStar: THREE.Object3D | null
@@ -42,6 +45,8 @@ export interface CameraControllerHost {
   clearSpacecraftFocusedPreviews: (except?: Spacecraft) => void
   toggleSpacecrafts: (visible: boolean) => void
   toggleMoons: (visible: boolean) => void
+  toggleDwarfPlanets: (visible: boolean) => void
+  toggleComets: (visible: boolean) => void
   toggleConstellations: (visible?: boolean) => boolean
   focusOnBody: (name: string, smooth?: boolean) => void
   updateZoomLimits: () => void
@@ -304,6 +309,7 @@ export function stepSceneCamera(params: {
       host.cameraTransition = null
       host.updateZoomLimits()
     }
+    host.controls.enabled = true
     host.controls.update()
     return
   }
@@ -339,6 +345,7 @@ export function detachSceneCamera(host: CameraControllerHost, lookState: Surface
   if (host.spacecraftJourney) {
     host.stopSpacecraftJourney(true)
   }
+  host.tourMode = false
   host.clearSpacecraftFocusedPreviews()
   host.focusedBody = null
   host.surfaceViewBody = null

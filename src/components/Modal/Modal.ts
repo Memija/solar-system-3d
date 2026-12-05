@@ -49,7 +49,7 @@ export class Modal {
   public isOpen: boolean = false
   public currentData: ModalData | CustomModalData | null = null
   private unregisterI18n: (() => void) | null = null
-  private readonly hideTooltipHandler: () => void
+  private readonly hideTooltipHandler: (e: Event) => void
   private previousFocusedElement: HTMLElement | null = null
 
   public get audioNarrator(): AudioNarrator {
@@ -86,7 +86,11 @@ export class Modal {
       }
     })
 
-    this.hideTooltipHandler = () => {
+    this.hideTooltipHandler = (e: Event) => {
+      const target = e.target as HTMLElement | null
+      if (target?.closest('.info-btn') || target?.closest('.modal-tooltip')) {
+        return
+      }
       if (this.tooltipElement.style.display === 'block') {
         this.tooltipElement.style.display = 'none'
       }

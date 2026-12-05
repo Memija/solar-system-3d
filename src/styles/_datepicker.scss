@@ -1363,7 +1363,7 @@
 }
 
 .datepicker-ephemeris-tooltip {
-  width: 330px !important;
+  width: min(330px, calc(100vw - 24px)) !important;
   padding: 12px 14px !important;
 
   .ephemeris-detail-list {

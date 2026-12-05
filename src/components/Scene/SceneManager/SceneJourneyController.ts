@@ -32,6 +32,7 @@ export interface JourneyControllerHost {
   simDate: Date
   timeScale: number
   realisticDistances: boolean
+  tourMode: boolean
   showOrbits: boolean
   showTrails: boolean
   showDwarfPlanets: boolean
@@ -167,6 +168,7 @@ export function startSceneSpacecraftJourney(
     host.spacecraftJourney.spacecraft.setJourneyOrbitalOverride?.(null, null)
     host.spacecraftJourney = null
   }
+  host.tourMode = false
 
   if (!host.showSpacecrafts) {
     host.toggleSpacecrafts(true)

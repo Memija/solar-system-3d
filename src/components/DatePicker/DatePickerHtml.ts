@@ -2,11 +2,12 @@ import { HISTORICAL_SPACE_EVENTS } from '../../data/historical-events'
 import { i18n } from '../../i18n'
 import type { HistoricalSpaceEvent } from '../../types'
 import { svgIcon } from '../../utils/ui/svg-icons'
-import { formatYear } from './DatePickerEphemeris'
+import { clampEphemerisYear, formatYear } from './DatePickerEphemeris'
 import type { MilestoneChipItem, ScrubBtnItem } from './DatePickerLocalization'
 
 export interface DatePickerBuilderCallbacks {
   onShowEphemerisTooltip: (targetEl: HTMLElement) => void
+  onToggleEphemerisTooltip?: (targetEl: HTMLElement) => void
   onHideEphemerisTooltip: () => void
   onClosePopup: () => void
   onReturnToActiveMonth: () => void
@@ -26,6 +27,7 @@ function attachEphemerisTooltipHandlers(
   callbacks: DatePickerBuilderCallbacks,
 ): void {
   el.dataset.optionId = 'ephemeris'
+  el.tabIndex = 0
   el.addEventListener('mouseenter', () => callbacks.onShowEphemerisTooltip(el))
   el.addEventListener('mouseleave', () => callbacks.onHideEphemerisTooltip())
   el.addEventListener('focus', () => callbacks.onShowEphemerisTooltip(el))
@@ -33,7 +35,11 @@ function attachEphemerisTooltipHandlers(
   el.addEventListener('click', (e) => {
     e.preventDefault()
     e.stopPropagation()
-    callbacks.onShowEphemerisTooltip(el)
+    if (callbacks.onToggleEphemerisTooltip) {
+      callbacks.onToggleEphemerisTooltip(el)
+    } else {
+      callbacks.onShowEphemerisTooltip(el)
+    }
   })
 }
 
@@ -257,9 +263,11 @@ export function buildNavigationHeader(callbacks: DatePickerBuilderCallbacks): {
     const raw = yearInput.value.trim()
     const bcToken = (i18n.t('datepicker.bc') || 'BC').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const isBC = new RegExp(`(bc|${bcToken})`, 'i').test(raw)
+    const isNegative = !isBC && raw.startsWith('-')
     const num = parseInt(raw.replace(/[^0-9]/g, ''), 10)
     if (!Number.isNaN(num)) {
-      callbacks.onCommitYear(isBC ? -num + 1 : num)
+      const parsedYear = isBC ? -num + 1 : isNegative ? -num : num
+      callbacks.onCommitYear(clampEphemerisYear(parsedYear))
     } else {
       yearInput.value = formatYear(callbacks.onGetCurrentViewYear())
     }

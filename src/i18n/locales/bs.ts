@@ -247,7 +247,7 @@ export const bs: TranslationSchema = {
     audioGuideTitle: 'Audio vodič naracija',
     audioGuideStop: 'Zaustavi naraciju',
     audioGuideAria: 'Slušaj nebeski audio vodič',
-    audioGuidePlayingAria: 'Zaustavi naraciju nebeskog audio vodiča',
+    audioGuidePlayingAria: 'Reprodukcija — zaustavi naraciju nebeskog audio vodiča',
     prevImageAria: 'Prethodna slika',
     nextImageAria: 'Sljedeća slika',
     periodUnits: {

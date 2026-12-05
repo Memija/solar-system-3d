@@ -4,7 +4,7 @@ export const pl: TranslationSchema = {
   ui: {
     simDate: 'Data symulacji:',
     radarToggle: 'Przełącz radar minimapy (M)',
-    controlsToggle: 'Przełącz panel sterowania',
+    controlsToggle: 'Przełącz sterowanie symulacją',
     languageToggle: 'Zmień język',
     orbiting: '(krąży wokół: {planet})',
     jumpToDate: 'Przejdź do daty startu ({date})',
@@ -248,8 +248,8 @@ export const pl: TranslationSchema = {
     audioPlaying: 'Odtwarzanie...',
     audioGuideTitle: 'Przewodnik audio (narracja)',
     audioGuideStop: 'Zatrzymaj przewodnika audio',
-    audioGuideAria: 'Włącz przewodnika audio',
-    audioGuidePlayingAria: 'Zatrzymaj narrację przewodnika audio',
+    audioGuideAria: 'Słuchaj przewodnika audio',
+    audioGuidePlayingAria: 'Odtwarzanie — zatrzymaj narrację przewodnika audio',
     prevImageAria: 'Poprzednie zdjęcie',
     nextImageAria: 'Następne zdjęcie',
     periodUnits: {

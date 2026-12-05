@@ -50,6 +50,7 @@ export class ControlCenter {
   private readonly targetChipButtons = new Map<string, HTMLElement>()
   private readonly camModeButtons = new Map<string, HTMLElement>()
   private tourSpeedDisplay: HTMLElement | null = null
+  private tourSliderEl: HTMLInputElement | null = null
   private mainTitleEl: HTMLElement | null = null
   private subTitleEl: HTMLElement | null = null
   private closeBtnEl: HTMLElement | null = null
@@ -96,6 +97,7 @@ export class ControlCenter {
       subTitleEl: this.subTitleEl,
       closeBtnEl: this.closeBtnEl,
       tourSpeedDisplay: this.tourSpeedDisplay,
+      tourSliderEl: this.tourSliderEl,
       tabButtons: this.tabButtons,
       switches: this.switches,
       presetButtons: this.presetButtons,
@@ -115,7 +117,7 @@ export class ControlCenter {
     const drawer = document.createElement('aside')
     drawer.id = 'unifiedControlCenter'
     drawer.className = 'unified-control-drawer closed'
-    drawer.setAttribute('aria-label', 'Observatory Control Center')
+    drawer.setAttribute('aria-label', i18n.t('controls.drawerTitle') || 'Observatory Command')
     return drawer
   }
 
@@ -132,7 +134,7 @@ export class ControlCenter {
     const titleGroup = document.createElement('div')
     titleGroup.className = 'drawer-title-group'
 
-    const mainTitle = document.createElement('span')
+    const mainTitle = document.createElement('h2')
     mainTitle.className = 'drawer-main-title'
     mainTitle.textContent = i18n.t('controls.drawerTitle') || 'Observatory Command'
     titleGroup.appendChild(mainTitle)
@@ -177,6 +179,9 @@ export class ControlCenter {
       closeDrawer: () => this.close(),
       setTourSpeedDisplay: (el) => {
         this.tourSpeedDisplay = el
+      },
+      setTourSlider: (el) => {
+        this.tourSliderEl = el
       },
     }
 
@@ -443,6 +448,7 @@ export class ControlCenter {
       }
       if (this.isOpen) {
         this.close()
+        e.stopImmediatePropagation()
       }
     }
     window.addEventListener('keydown', this.onKeyDownBound)

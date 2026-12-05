@@ -21,9 +21,12 @@ import {
 } from '../Modal'
 import type { SceneManager } from '../Scene/SceneManager'
 import {
+  applyMeteorsVisible,
   applyRealisticDistances,
   applySimDateChange,
   applyTourMode,
+  dismissHeaderOverlays,
+  focusCurrentCameraTarget,
   pauseSimulationPreservingSpeed,
   refreshAllUILocalizations,
   restoreSavedTimeScale,
@@ -74,6 +77,7 @@ export class UIManager {
   customDatePicker: CustomDatePicker | null = null
   minimap: Minimap
   previousTimeSpeed: number | null = null
+  fastOrbiterSavedTimeScale: number | null = null
   cameraTarget: string = 'Earth'
   ignoreNextBodyChange: boolean = false
   dateLabel: HTMLElement | null = null
@@ -201,6 +205,19 @@ export class UIManager {
     applyRealisticDistances(this, enabled)
   }
 
+  public setMeteorsVisible(enabled: boolean): void {
+    applyMeteorsVisible(this, enabled)
+  }
+
+  public focusCurrentTarget(targetName: string = this.cameraTarget): void {
+    focusCurrentCameraTarget(this.sceneManager, targetName)
+    this.syncSwitchesAndSlots()
+  }
+
+  public dismissOverlaysForDatePicker(): void {
+    dismissHeaderOverlays(this, 'datePicker')
+  }
+
   createInfoPanel(): HTMLElement {
     const panel = document.createElement('div')
     panel.className = 'hud-info-panel'
@@ -267,6 +284,10 @@ export class UIManager {
     this.transportDeckController?.togglePause()
   }
 
+  public applyTimeSpeed(nextSpeed: number): void {
+    this.transportDeckController?.applyTimeSpeed(nextSpeed)
+  }
+
   public toggleMinimap(): boolean {
     return toggleMinimapVisibility(this)
   }
@@ -289,12 +310,17 @@ export class UIManager {
       datePanel: this.datePanel,
       headerSlotContext: this.asHeaderSlotContext(),
       onBrandClick: () => {
+        if (this.sceneManager?.tourMode) {
+          this.setTourMode(false, false)
+        }
         if (typeof this.sceneManager?.detachCamera === 'function') {
           this.sceneManager.detachCamera()
         }
+        this.syncSwitchesAndSlots()
       },
       onSlotAddClick: () => this.toggleHeaderSlotsCustomizer(),
       onControlsClick: () => this.controlCenter?.toggle(),
+      onLanguageOpen: () => dismissHeaderOverlays(this, 'language'),
     })
 
     this.headerElements = header

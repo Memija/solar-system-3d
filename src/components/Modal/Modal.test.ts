@@ -585,4 +585,29 @@ describe('Modal Localization & Audio Guide', () => {
 
     dateAwareModal.dispose()
   })
+
+  it('toggles stat info tooltips cleanly on mobile touch without hideTooltipHandler racing click', () => {
+    modal.show({
+      name: 'Mars',
+      description: 'The red planet',
+      radius: 0.53,
+      distance: 15,
+      distanceAU: 1.524,
+      period: 1.88,
+      axialTilt: 25.19,
+    })
+
+    const infoBtn = modal.contentElement.querySelector<HTMLButtonElement>('.info-btn')!
+    expect(infoBtn).not.toBeNull()
+
+    // First touch tap opens tooltip
+    infoBtn.dispatchEvent(new Event('touchstart', { bubbles: true }))
+    infoBtn.click()
+    expect(modal.tooltipElement.style.display).toBe('block')
+
+    // Second touch tap on the same button closes tooltip (document touchstart does not race)
+    infoBtn.dispatchEvent(new Event('touchstart', { bubbles: true }))
+    infoBtn.click()
+    expect(modal.tooltipElement.style.display).toBe('none')
+  })
 })

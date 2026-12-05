@@ -173,4 +173,38 @@ describe('DatePicker interactions & YearModal', () => {
     })
     untouched.dispose()
   })
+
+  it('parses negative years, clamps extreme year input, and toggles ephemeris tooltip on click', () => {
+    const onChange = vi.fn()
+    picker = new CustomDatePicker(new Date(Date.UTC(2026, 4, 15, 12, 0, 0)), onChange)
+    container.appendChild(picker.domElement)
+    picker.openPopup()
+
+    const yearInput = picker.popupElement.querySelector<HTMLInputElement>(
+      '.custom-datepicker-input',
+    )!
+    yearInput.value = '-500'
+    yearInput.dispatchEvent(new Event('change'))
+    expect(yearInput.value).toContain('501')
+
+    yearInput.value = '999999999'
+    yearInput.dispatchEvent(new Event('change'))
+    expect(yearInput.value).toBe('100000')
+    expect(picker.popupElement.querySelectorAll('.datepicker-day-cell').length).toBeGreaterThan(27)
+
+    const epochTag = picker.popupElement.querySelector<HTMLElement>('.datepicker-epoch-tag')!
+    epochTag.click()
+    const tooltip = document.querySelector<HTMLElement>('.datepicker-ephemeris-tooltip')
+    expect(tooltip?.classList.contains('visible')).toBe(true)
+
+    // Second tap on same tag toggles tooltip off
+    epochTag.click()
+    expect(tooltip?.classList.contains('visible')).toBe(false)
+
+    // Reopen then tap elsewhere inside popup dismisses tooltip
+    epochTag.click()
+    expect(tooltip?.classList.contains('visible')).toBe(true)
+    picker.popupElement.click()
+    expect(tooltip?.classList.contains('visible')).toBe(false)
+  })
 })

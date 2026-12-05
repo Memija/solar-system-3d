@@ -7,6 +7,8 @@ import type { CelestialBody } from '../CelestialBody'
 import type { Comet } from '../Comet'
 import type { ConstellationManager } from '../Constellations'
 import type { Spacecraft } from '../Spacecraft'
+import { type CameraControllerHost, detachSceneCamera } from './SceneCameraController'
+import { focusCameraOnBody } from './SceneCameraFocus'
 import {
   applyBootScenePreferences,
   type LayerControllerHost,
@@ -30,6 +32,7 @@ import {
 } from './SceneLayerController'
 import { syncBloomResolution } from './ScenePostProcessing'
 import { detectDeviceRenderProfile } from './SceneRendererSetup'
+import { activateSurfaceView, createSurfaceLookState } from './SceneSurfaceView'
 import { daysPerSecondToTimeScale, formatTimeSpeed, timeScaleToDaysPerSecond } from './SceneTypes'
 
 function createMockHost(): LayerControllerHost {
@@ -299,5 +302,119 @@ describe('SceneLayerController & SceneTypes', () => {
     } else {
       delete (navigator as unknown as { deviceMemory?: unknown }).deviceMemory
     }
+  })
+
+  it('restores OrbitControls after Surface View exit, auto-enables hidden layers on focus, and stops tour on detach', () => {
+    const earthMesh = new THREE.Mesh()
+    const plutoMesh = new THREE.Mesh()
+    const moonMesh = new THREE.Mesh()
+    const cometMesh = new THREE.Mesh()
+
+    const moon = {
+      data: { name: 'Moon', radius: 0.27 },
+      isMoon: true,
+      mesh: moonMesh,
+      moons: [],
+    } as unknown as CelestialBody
+
+    const earth = {
+      data: { name: 'Earth', radius: 1 },
+      mesh: earthMesh,
+      moons: [moon],
+    } as unknown as CelestialBody
+
+    const pluto = {
+      data: { name: 'Pluto', radius: 0.2, isDwarfPlanet: true },
+      mesh: plutoMesh,
+      moons: [],
+    } as unknown as CelestialBody
+
+    const comet = {
+      data: { name: "Halley's Comet", radius: 0.1 },
+      mesh: cometMesh,
+      tailParticles: new THREE.Points(),
+    } as unknown as Comet
+
+    const controls = {
+      enabled: true,
+      autoRotate: false,
+      autoRotateSpeed: 0.5,
+      target: new THREE.Vector3(),
+      minDistance: 1,
+      maxDistance: 1000,
+    }
+
+    const camHost = {
+      camera: new THREE.PerspectiveCamera(45, 1.5, 0.1, 10000),
+      controls,
+      renderer: { shadowMap: { needsUpdate: false } },
+      planets: [earth, pluto],
+      comets: [comet],
+      spacecrafts: [],
+      constellationManager: { isVisible: true, constellationMeshes: [] },
+      simDate: new Date('2026-01-01T00:00:00Z'),
+      realisticDistances: false,
+      tourMode: true,
+      showSpacecrafts: false,
+      showMoons: false,
+      showDwarfPlanets: false,
+      showComets: false,
+      focusedBody: null,
+      surfaceViewBody: null,
+      focusedStar: null,
+      focusedConstellation: null,
+      constellationDistance: 20000,
+      previousBodyPosition: null,
+      cameraTransition: null,
+      spacecraftJourney: null,
+      markRenderDirty: vi.fn(),
+      getSimTimePassed: vi.fn(() => 0),
+      stopSpacecraftJourney: vi.fn(),
+      clearSpacecraftFocusedPreviews: vi.fn(),
+      toggleSpacecrafts: vi.fn(),
+      toggleMoons: vi.fn(() => {
+        camHost.showMoons = true
+      }),
+      toggleDwarfPlanets: vi.fn(() => {
+        camHost.showDwarfPlanets = true
+      }),
+      toggleComets: vi.fn(() => {
+        camHost.showComets = true
+      }),
+      toggleConstellations: vi.fn(),
+      focusOnBody: vi.fn(),
+      updateZoomLimits: vi.fn(),
+      refreshAllLODs: vi.fn(),
+    }
+
+    const lookState = createSurfaceLookState()
+
+    // Entering surface view disables OrbitControls and stops tourMode
+    expect(activateSurfaceView(camHost as unknown as never, lookState, 'Earth')).toBe(true)
+    expect(controls.enabled).toBe(false)
+    expect(camHost.tourMode).toBe(false)
+
+    // Failing surface view on Sun re-enables OrbitControls
+    expect(activateSurfaceView(camHost as unknown as never, lookState, 'Sun')).toBe(false)
+    expect(controls.enabled).toBe(true)
+
+    // Re-enter surface view then switch via focusCameraOnBody -> must re-enable OrbitControls
+    activateSurfaceView(camHost as unknown as never, lookState, 'Earth')
+    expect(controls.enabled).toBe(false)
+    focusCameraOnBody(camHost as unknown as CameraControllerHost, 'Pluto', false)
+    expect(controls.enabled).toBe(true)
+    expect(camHost.toggleDwarfPlanets).toHaveBeenCalledWith(true)
+
+    // Focusing hidden Moon and Comet auto-enables their layers
+    focusCameraOnBody(camHost as unknown as CameraControllerHost, 'Moon', false)
+    expect(camHost.toggleMoons).toHaveBeenCalledWith(true)
+    focusCameraOnBody(camHost as unknown as CameraControllerHost, "Halley's Comet", false)
+    expect(camHost.toggleComets).toHaveBeenCalledWith(true)
+
+    // Detaching camera disables active tourMode
+    camHost.tourMode = true
+    detachSceneCamera(camHost as unknown as CameraControllerHost, lookState)
+    expect(camHost.tourMode).toBe(false)
+    expect(controls.enabled).toBe(true)
   })
 })

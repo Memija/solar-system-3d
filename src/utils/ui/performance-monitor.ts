@@ -16,6 +16,7 @@ export class PerformanceMonitor {
   public tooltipElement: HTMLElement | null = null
   private isVisible: boolean = true
   private unregisterI18n: (() => void) | null = null
+  private readonly onDocumentClickBound: (e: MouseEvent) => void
 
   private lastTimestamp: number = 0
   private lastDomUpdate: number = 0
@@ -80,8 +81,20 @@ export class PerformanceMonitor {
     })
     this.domElement.addEventListener('click', (e) => {
       e.stopPropagation()
-      this.showTelemetryTooltip()
+      if (this.isTooltipVisible()) {
+        this.hideTelemetryTooltip()
+      } else {
+        this.showTelemetryTooltip()
+      }
     })
+
+    this.onDocumentClickBound = (e: MouseEvent) => {
+      const target = e.target as Node | null
+      if (this.isTooltipVisible() && target && !this.domElement.contains(target)) {
+        this.hideTelemetryTooltip()
+      }
+    }
+    document.addEventListener('click', this.onDocumentClickBound)
 
     this.fpsBadge = this.domElement.querySelector('#perfFps') as HTMLElement
     this.msBadge = this.domElement.querySelector('#perfMs') as HTMLElement
@@ -165,10 +178,14 @@ export class PerformanceMonitor {
 
       if (rect.top > window.innerHeight * 0.45) {
         tooltip.style.top = 'auto'
-        tooltip.style.bottom = `${Math.max(margin, Math.round(window.innerHeight - rect.top + 10))}px`
+        const rawBottom = Math.max(margin, Math.round(window.innerHeight - rect.top + 10))
+        const maxBottom = Math.max(margin, window.innerHeight - margin - 120)
+        tooltip.style.bottom = `${Math.min(rawBottom, maxBottom)}px`
       } else {
         tooltip.style.bottom = 'auto'
-        tooltip.style.top = `${Math.max(margin, Math.round(rect.bottom + 10))}px`
+        const rawTop = Math.max(margin, Math.round(rect.bottom + 10))
+        const maxTop = Math.max(margin, window.innerHeight - margin - 120)
+        tooltip.style.top = `${Math.min(rawTop, maxTop)}px`
       }
     }
 
@@ -287,6 +304,9 @@ export class PerformanceMonitor {
 
   public dispose(): void {
     this.hideTelemetryTooltip()
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('click', this.onDocumentClickBound)
+    }
     if (this.tooltipElement && this.tooltipElement.parentNode) {
       this.tooltipElement.parentNode.removeChild(this.tooltipElement)
       this.tooltipElement = null

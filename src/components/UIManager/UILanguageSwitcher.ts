@@ -10,7 +10,10 @@ export interface UILanguageSwitcherHandle {
 /**
  * Builds the observatory header language switcher button and accessible listbox dropdown.
  */
-export function createLanguageSwitcher(menuContainer: HTMLElement): UILanguageSwitcherHandle {
+export function createLanguageSwitcher(
+  menuContainer: HTMLElement,
+  onOpen?: () => void,
+): UILanguageSwitcherHandle {
   const langContainer = document.createElement('div')
   langContainer.className = 'lang-switcher-container'
 
@@ -56,6 +59,7 @@ export function createLanguageSwitcher(menuContainer: HTMLElement): UILanguageSw
   }
 
   const open = (): void => {
+    onOpen?.()
     langDropdown.style.display = 'block'
     langBtn.classList.add('active')
     langBtn.setAttribute('aria-expanded', 'true')

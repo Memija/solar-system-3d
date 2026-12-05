@@ -3,6 +3,18 @@ import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectCom
 
 import { i18n } from '../../i18n'
 
+function formatSafeExportDate(simDate: Date | undefined): string {
+  const d = simDate && !Number.isNaN(simDate.getTime()) ? simDate : new Date()
+  const year = d.getUTCFullYear()
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
+  const dd = String(d.getUTCDate()).padStart(2, '0')
+  if (year <= 0) {
+    const bc = i18n.t('datepicker.bc') || 'BC'
+    return `${Math.abs(year) + 1}${bc}-${mm}-${dd}`
+  }
+  return `${String(year).padStart(4, '0')}-${mm}-${dd}`
+}
+
 /**
  * Renders the current observatory viewport with an unobtrusive telemetry watermark
  * and triggers a PNG download.
@@ -32,15 +44,14 @@ export function exportObservatoryScreenshot(
 
   const w = exportCanvas.width
   const h = exportCanvas.height
-  const badgeWidth = Math.min(380, w * 0.48)
+  const pad = Math.min(24, Math.max(8, Math.floor(w * 0.04)))
+  const badgeWidth = Math.min(380, Math.max(Math.min(240, w - pad * 2), w * 0.48))
   const badgeHeight = 52
-  const badgeX = w - badgeWidth - 24
-  const badgeY = h - badgeHeight - 24
+  const badgeX = Math.max(pad, w - badgeWidth - pad)
+  const badgeY = Math.max(pad, h - badgeHeight - pad)
 
-  const localizedTarget = i18n.getBodyName(rawTargetName) || rawTargetName || 'Solar System'
-  const dateLabel = simDate
-    ? simDate.toISOString().split('T')[0]
-    : new Date().toISOString().split('T')[0]
+  const localizedTarget = i18n.getLocalizedName(rawTargetName) || rawTargetName || 'Solar System'
+  const dateLabel = formatSafeExportDate(simDate)
 
   ctx.save()
   ctx.fillStyle = 'rgba(6, 12, 26, 0.82)'
@@ -71,7 +82,11 @@ export function exportObservatoryScreenshot(
       }
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
-      const cleanName = (rawTargetName || 'solar-system').toLowerCase().replace(/\s+/g, '-')
+      const cleanName =
+        (rawTargetName || 'solar-system')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '') || 'solar-system'
       a.download = `${cleanName}-${dateLabel}.png`
       a.href = url
       document.body.appendChild(a)

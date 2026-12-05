@@ -41,8 +41,8 @@ export function buildGalleryHtml<TModal>(data: ModalInputData<TModal>): string {
     const navHtml =
       data.images.length > 1
         ? `
-          <button type="button" class="gallery-btn prev-btn" aria-label="${escapeAttr(i18n.t('modal.prevImageAria') || 'Previous image')}">❮</button>
-          <button type="button" class="gallery-btn next-btn" aria-label="${escapeAttr(i18n.t('modal.nextImageAria') || 'Next image')}">❯</button>
+          <button type="button" class="gallery-btn prev-btn" aria-label="${escapeAttr(i18n.t('modal.prevImageAria') || 'Previous image')}"><span aria-hidden="true">❮</span></button>
+          <button type="button" class="gallery-btn next-btn" aria-label="${escapeAttr(i18n.t('modal.nextImageAria') || 'Next image')}"><span aria-hidden="true">❯</span></button>
         `
         : ''
 
@@ -59,7 +59,7 @@ export function buildLinksHtml<TModal>(data: ModalInputData<TModal>): string {
     const sortedLinks: LinkData[] = [...data.links].sort((a, b) => a.title.localeCompare(b.title))
     return `
       <div class="modal-links-section">
-        <h4>${i18n.t('modal.resourcesHeader')}</h4>
+        <h3>${i18n.t('modal.resourcesHeader')}</h3>
         <ul>
           ${sortedLinks
             .map(
@@ -82,7 +82,7 @@ function createStatChipHtml(stat: StatChipDescriptor): string {
     <div class="stat-chip">
       <div class="stat-label-wrap">
         <span class="stat-label">${stat.label}</span>
-        <button type="button" class="info-btn gui-info-icon" aria-label="${escapeAttr(stat.tooltipTitle)}" data-title="${escapeAttr(stat.tooltipTitle)}" data-text="${escapeAttr(stat.tooltipText)}">i</button>
+        <button type="button" class="info-btn gui-info-icon" aria-label="${escapeAttr(stat.tooltipTitle)}" data-title="${escapeAttr(stat.tooltipTitle)}" data-text="${escapeAttr(stat.tooltipText)}"><span aria-hidden="true">i</span></button>
       </div>
       <span class="stat-value">${stat.value}</span>
       ${stat.subValue ? `<span class="stat-subvalue">${stat.subValue}</span>` : ''}
@@ -120,7 +120,7 @@ function collectCometStats(comet: CometData, stats: StatChipDescriptor[]): void 
     },
     {
       label: i18n.t('modal.labels.semiMajorAxis'),
-      value: `${smaFormatted} AU`,
+      value: `${smaFormatted} ${i18n.t('measurement.unitAU') || 'AU'}`,
       tooltipTitle: i18n.t('modal.tooltipTitles.semiMajorAxis'),
       tooltipText: i18n.t('modal.tooltips.semiMajorAxis'),
     },
@@ -164,7 +164,7 @@ function collectBodyStats(body: CelestialBodyData, stats: StatChipDescriptor[]):
     stats.push(
       {
         label: i18n.t('modal.labels.distance'),
-        value: `${distFormatted} AU`,
+        value: `${distFormatted} ${i18n.t('measurement.unitAU') || 'AU'}`,
         tooltipTitle: i18n.t('modal.tooltipTitles.distance'),
         tooltipText: isMoon
           ? i18n.t('modal.tooltips.distPlanet')

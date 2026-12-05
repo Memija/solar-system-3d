@@ -14,6 +14,7 @@ export interface UIHeaderBuildOptions {
   onBrandClick: () => void
   onSlotAddClick: () => void
   onControlsClick: () => void
+  onLanguageOpen?: () => void
 }
 
 export interface UIHeaderElements {
@@ -57,15 +58,8 @@ export function getTargetIcon(name: string, type?: string): string {
   return svgIcon('planet')
 }
 
-function getLocalizedTargetLabel(targetName: string): string {
-  return (
-    i18n.getBodyName(targetName) ||
-    i18n.getStarName(targetName) ||
-    i18n.getConstellationName(targetName) ||
-    i18n.getCometName(targetName) ||
-    i18n.getSpacecraftName(targetName) ||
-    targetName
-  )
+function getLocalizedTargetLabel(targetName: string, targetType?: string): string {
+  return i18n.getLocalizedName(targetName, targetType)
 }
 
 export function updateTargetPillDisplay(
@@ -77,7 +71,7 @@ export function updateTargetPillDisplay(
     return
   }
   const icon = getTargetIcon(targetName, targetType)
-  const localizedName = getLocalizedTargetLabel(targetName)
+  const localizedName = getLocalizedTargetLabel(targetName, targetType)
   const iconEl = targetPill.querySelector('.target-icon')
   if (iconEl) {
     iconEl.innerHTML = icon
@@ -195,7 +189,7 @@ export function buildObservatoryHeader(options: UIHeaderBuildOptions): UIHeaderE
     options.onControlsClick()
   }
 
-  const languageSwitcher = createLanguageSwitcher(menuContainer)
+  const languageSwitcher = createLanguageSwitcher(menuContainer, options.onLanguageOpen)
 
   actionsContainer.appendChild(controlsBtn)
   actionsContainer.appendChild(languageSwitcher.container)

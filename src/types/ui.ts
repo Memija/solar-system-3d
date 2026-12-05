@@ -190,8 +190,13 @@ export interface HeaderSlotUIContext {
     showAxes?: boolean
     measureMode?: boolean
     bloomPass?: { enabled: boolean } | null
-    constellationManager?: { isVisible?: boolean; toggleVisibility?: (v: boolean) => void } | null
+    constellationManager?: {
+      isVisible?: boolean
+      constellationMeshes?: THREE.Object3D[]
+      toggleVisibility?: (v: boolean) => void
+    } | null
     focusOnStar?: (star: THREE.Object3D) => void
+    focusOnConstellation?: (name: string) => void
     focusOnBody?: (name: string) => void
     setSurfaceView?: (name: string) => void
     detachCamera?: () => void
@@ -241,6 +246,8 @@ export interface HeaderSlotUIContext {
   } | null
   setTourMode?: (active: boolean) => void
   setRealisticDistances?: (active: boolean) => void
+  setMeteorsVisible?: (active: boolean) => void
+  focusCurrentTarget?: (target?: string) => void
   toggleMinimap?: () => void
   toggleShortcutsModal?: () => void
   updateMeasureHud?: () => void

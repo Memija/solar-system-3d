@@ -6,6 +6,20 @@ import type { HistoricalSpaceEvent } from '../../types'
 const MS_PER_DAY = 86_400_000
 const UNIX_EPOCH_JD = 2440587.5
 const J2000_JD = 2451545.0
+export const MAX_EPHEMERIS_YEAR = 100_000
+
+export function clampEphemerisYear(year: number): number {
+  return Math.max(-MAX_EPHEMERIS_YEAR, Math.min(MAX_EPHEMERIS_YEAR, year))
+}
+
+export function isValidEphemerisDate(date: Date): boolean {
+  const t = date.getTime()
+  if (Number.isNaN(t)) {
+    return false
+  }
+  const y = date.getUTCFullYear()
+  return y >= -MAX_EPHEMERIS_YEAR && y <= MAX_EPHEMERIS_YEAR
+}
 
 export function getJulianDate(d: Date): number {
   return d.getTime() / MS_PER_DAY + UNIX_EPOCH_JD
@@ -125,17 +139,47 @@ export class DatePickerEphemerisTooltip {
 
     if (targetEl && typeof targetEl.getBoundingClientRect === 'function') {
       const rect = targetEl.getBoundingClientRect()
-      const tooltipWidth = 330
-      const left = Math.max(
-        12,
-        Math.min(rect.right - tooltipWidth, window.innerWidth - tooltipWidth - 12),
+      const margin = 12
+      const maxWidth = Math.max(180, window.innerWidth - margin * 2)
+      const measuredW = tooltip.offsetWidth
+      const tooltipWidth = Math.min(maxWidth, measuredW > 0 ? measuredW : 330)
+      const measuredH = tooltip.offsetHeight
+      const tooltipHeight = Math.min(
+        window.innerHeight - margin * 2,
+        measuredH > 0 ? measuredH : 240,
       )
-      const top = Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - 240))
+      const left = Math.max(
+        margin,
+        Math.min(rect.right - tooltipWidth, window.innerWidth - tooltipWidth - margin),
+      )
+      let top = rect.bottom + 8
+      if (
+        top + tooltipHeight > window.innerHeight - margin &&
+        rect.top - tooltipHeight - 8 >= margin
+      ) {
+        top = rect.top - tooltipHeight - 8
+      }
+      const maxTop = Math.max(margin, window.innerHeight - tooltipHeight - margin)
+      top = Math.max(margin, Math.min(top, maxTop))
       tooltip.style.left = `${Math.round(left)}px`
       tooltip.style.top = `${Math.round(top)}px`
     }
 
     tooltip.classList.add('visible')
+  }
+
+  public isVisibleFor(targetEl: HTMLElement): boolean {
+    return Boolean(
+      this.tooltipEl?.classList.contains('visible') && this.activeTargetEl === targetEl,
+    )
+  }
+
+  public toggle(targetEl: HTMLElement): void {
+    if (this.isVisibleFor(targetEl)) {
+      this.hide()
+    } else {
+      this.show(targetEl)
+    }
   }
 
   public hide(): void {

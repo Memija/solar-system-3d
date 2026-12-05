@@ -200,7 +200,7 @@ function buildHeaderSlotsHtml(ui: UIManager): string {
     html += `
       <div class="slots-category-section" data-cat-id="${cat.id}">
         <div class="slots-category-header">
-          <h4 class="slots-category-title">${svgIcon(cat.icon)} <span>${catTitle}</span></h4>
+          <h3 class="slots-category-title">${svgIcon(cat.icon)} <span>${catTitle}</span></h3>
           <span class="category-pinned-pill" data-cat-counter="${cat.id}">${activeInCat} / ${slotsInCat.length}</span>
         </div>
         <div class="slots-grid">
@@ -227,7 +227,7 @@ function buildHeaderSlotsHtml(ui: UIManager): string {
             </div>
           </div>
           <label class="sci-switch ${isDisabled ? 'is-disabled' : ''}" title="${switchTitle}">
-            <input type="checkbox" class="slot-toggle-input" data-slot-id="${slot.id}" ${isActive ? 'checked' : ''} ${isDisabled ? 'disabled aria-disabled="true"' : ''} />
+            <input type="checkbox" class="slot-toggle-input" data-slot-id="${slot.id}" aria-label="${label}" ${isActive ? 'checked' : ''} ${isDisabled ? 'disabled aria-disabled="true"' : ''} />
             <span class="sci-slider"></span>
           </label>
         </div>
