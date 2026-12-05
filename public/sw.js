@@ -1,4 +1,4 @@
-const CACHE_NAME = 'solar-system-v13';
+const CACHE_NAME = 'solar-system-v14';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -7,6 +7,7 @@ self.addEventListener('install', (event) => {
       cache.addAll([
         './',
         './index.html',
+        './404.html',
         './manifest.webmanifest',
         './favicon-32x32.png',
         './icon-192.png',
@@ -40,11 +41,25 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          if (response && response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
           return response;
         })
-        .catch(() => caches.match(request).then((res) => res || caches.match('./index.html')))
+        .catch(() =>
+          caches.match(request).then((res) => {
+            if (res) return res;
+            const scopePath = new URL(self.registration.scope).pathname;
+            const isRootNav =
+              url.pathname === scopePath ||
+              url.pathname === `${scopePath}index.html` ||
+              `${url.pathname}/` === scopePath;
+            return caches
+              .match(isRootNav ? './index.html' : './404.html')
+              .then((fallback) => fallback || caches.match('./index.html'));
+          })
+        )
     );
     return;
   }
