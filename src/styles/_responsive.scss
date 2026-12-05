@@ -4,285 +4,288 @@
 // MOBILE & TABLET RESPONSIVE SYSTEM
 // ==========================================
 @media (max-width: 768px) {
-    // Standalone Top HUD Bar (when not using observatory-header-bar)
-    .selection-menu-container:not(.observatory-header-bar) {
-        position: fixed !important;
-        top: calc(10px + env(safe-area-inset-top, 0px)) !important;
-        left: 10px !important;
-        right: 10px !important;
-        width: auto !important;
-        display: flex !important;
-        align-items: center !important;
-        gap: 6px !important;
-        padding: 6px 10px !important;
-        border-radius: 12px !important;
-        z-index: $z-header !important;
+  // Standalone Top HUD Bar (when not using observatory-header-bar)
+  .selection-menu-container:not(.observatory-header-bar) {
+    position: fixed !important;
+    top: calc(10px + env(safe-area-inset-top, 0px)) !important;
+    left: 10px !important;
+    right: 10px !important;
+    width: auto !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 6px 10px !important;
+    border-radius: 12px !important;
+    z-index: $z-header !important;
 
-        &.has-lang-open {
-            z-index: $z-dropdown !important;
-        }
-
-        &.has-datepicker-open {
-            z-index: 2300 !important;
-        }
-
-        .lang-dropdown-menu {
-            z-index: $z-dropdown !important;
-        }
-
-        select {
-            flex: 1 1 auto !important;
-            min-width: 0 !important;
-            font-size: 11.5px !important;
-            padding: 6px 8px !important;
-            text-overflow: ellipsis !important;
-        }
-
-        .top-actions-container {
-            flex: 0 0 auto !important;
-            gap: 6px !important;
-        }
-
-        .hud-icon-btn {
-            width: 30px !important;
-            height: 30px !important;
-            font-size: 13px !important;
-        }
+    &.has-lang-open {
+      z-index: $z-dropdown !important;
     }
 
-    // Dossier Modal as Native Bottom Sheet (always above Control Center drawer)
-    .dossier-modal {
-        position: fixed !important;
-        bottom: 0 !important;
-        left: 0 !important;
-        right: 0 !important;
-        top: auto !important;
-        transform: translateY(0) !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        max-height: 68vh !important;
-        border-radius: 20px 20px 0 0 !important;
-        border-bottom: none !important;
-        border-left: none !important;
-        border-right: none !important;
-        border-top: 3px solid $neon-cyan !important;
-        z-index: $z-modal !important;
-        padding: 12px 18px calc(18px + env(safe-area-inset-bottom, 0px)) 18px !important;
-        box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.8), 0 0 25px rgba(56, 189, 248, 0.15) !important;
-        animation: bottomSheetSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
-
-        &.obs-dialog-modal {
-            z-index: $z-dialog !important;
-        }
-
-        .sheet-drag-handle {
-            display: block !important;
-        }
-
-        .modal-header {
-            margin-bottom: 10px !important;
-
-            h2, .modal-title {
-                font-size: 19px !important;
-                margin: 0 !important;
-            }
-        }
-
-        .modal-close-btn {
-            position: static !important;
-            top: auto !important;
-            right: auto !important;
-            width: 28px !important;
-            height: 28px !important;
-            font-size: 15px !important;
-        }
-
-        .modal-audio-guide-btn {
-            position: static !important;
-            top: auto !important;
-            right: auto !important;
-            height: 28px !important;
-            padding: 0 10px !important;
-            font-size: 10.5px !important;
-        }
-
-        h2 {
-            font-size: 19px !important;
-            margin-bottom: 6px !important;
-        }
-
-        p.description {
-            font-size: 12.5px !important;
-            line-height: 1.5 !important;
-            margin: 8px 0 !important;
-        }
-
-        .gallery-container {
-            height: 150px !important;
-            margin: 10px 0 !important;
-        }
-
-        .telemetry-grid {
-            grid-template-columns: repeat(2, 1fr) !important;
-            gap: 8px !important;
-            margin: 12px 0 !important;
-        }
-
-        .stat-chip {
-            padding: 6px 10px !important;
-
-            .stat-label {
-                font-size: 10px !important;
-            }
-
-            .stat-value {
-                font-size: 11.5px !important;
-            }
-
-            .stat-subvalue {
-                font-size: 10px !important;
-            }
-        }
-
-        .jump-to-date-btn {
-            padding: 8px 14px !important;
-            font-size: 11.5px !important;
-        }
+    &.has-datepicker-open {
+      z-index: 2300 !important;
     }
 
-    // Performance Monitor docked cleanly at top-left below header to prevent bottom HUD collisions
-    .perf-monitor-hud {
-        top: calc(64px + env(safe-area-inset-top, 0px)) !important;
-        bottom: auto !important;
-        left: 10px !important;
-        padding: 6px 10px !important;
+    .lang-dropdown-menu {
+      z-index: $z-dropdown !important;
+    }
+
+    select {
+      flex: 1 1 auto !important;
+      min-width: 0 !important;
+      font-size: 11.5px !important;
+      padding: 6px 8px !important;
+      text-overflow: ellipsis !important;
+    }
+
+    .top-actions-container {
+      flex: 0 0 auto !important;
+      gap: 6px !important;
+    }
+
+    .hud-icon-btn {
+      width: 30px !important;
+      height: 30px !important;
+      font-size: 13px !important;
+    }
+  }
+
+  // Dossier Modal as Native Bottom Sheet (always above Control Center drawer)
+  .dossier-modal {
+    position: fixed !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    top: auto !important;
+    transform: translateY(0) !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 68vh !important;
+    border-radius: 20px 20px 0 0 !important;
+    border-bottom: none !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-top: 3px solid $neon-cyan !important;
+    z-index: $z-modal !important;
+    padding: 12px 18px calc(18px + env(safe-area-inset-bottom, 0px)) 18px !important;
+    box-shadow:
+      0 -10px 40px rgba(0, 0, 0, 0.8),
+      0 0 25px rgba(56, 189, 248, 0.15) !important;
+    animation: bottomSheetSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+
+    &.obs-dialog-modal {
+      z-index: $z-dialog !important;
+    }
+
+    .sheet-drag-handle {
+      display: block !important;
+    }
+
+    .modal-header {
+      margin-bottom: 10px !important;
+
+      h2,
+      .modal-title {
+        font-size: 19px !important;
+        margin: 0 !important;
+      }
+    }
+
+    .modal-close-btn {
+      position: static !important;
+      top: auto !important;
+      right: auto !important;
+      width: 28px !important;
+      height: 28px !important;
+      font-size: 15px !important;
+    }
+
+    .modal-audio-guide-btn {
+      position: static !important;
+      top: auto !important;
+      right: auto !important;
+      height: 28px !important;
+      padding: 0 10px !important;
+      font-size: 10.5px !important;
+    }
+
+    h2 {
+      font-size: 19px !important;
+      margin-bottom: 6px !important;
+    }
+
+    p.description {
+      font-size: 12.5px !important;
+      line-height: 1.5 !important;
+      margin: 8px 0 !important;
+    }
+
+    .gallery-container {
+      height: 150px !important;
+      margin: 10px 0 !important;
+    }
+
+    .telemetry-grid {
+      grid-template-columns: repeat(2, 1fr) !important;
+      gap: 8px !important;
+      margin: 12px 0 !important;
+    }
+
+    .stat-chip {
+      padding: 6px 10px !important;
+
+      .stat-label {
         font-size: 10px !important;
-        gap: 3px !important;
+      }
 
-        .perf-row.main {
-            font-size: 12px !important;
-            gap: 8px !important;
+      .stat-value {
+        font-size: 11.5px !important;
+      }
 
-            .fps-metric .perf-val {
-                font-size: 14px !important;
-            }
-        }
-
-        .perf-row.sub {
-            font-size: 9.5px !important;
-            gap: 8px !important;
-        }
+      .stat-subvalue {
+        font-size: 10px !important;
+      }
     }
 
-    // Compact Radar Minimap at bottom-right (130px matches Minimap.getEffectiveSize)
-    canvas.minimap-radar {
-        bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
-        right: 12px !important;
-        width: 130px !important;
-        height: 130px !important;
+    .jump-to-date-btn {
+      padding: 8px 14px !important;
+      font-size: 11.5px !important;
+    }
+  }
+
+  // Performance Monitor docked cleanly at top-left below header to prevent bottom HUD collisions
+  .perf-monitor-hud {
+    top: calc(64px + env(safe-area-inset-top, 0px)) !important;
+    bottom: auto !important;
+    left: 10px !important;
+    padding: 6px 10px !important;
+    font-size: 12px !important;
+    gap: 3px !important;
+
+    .perf-row.main {
+      font-size: 12px !important;
+      gap: 8px !important;
+
+      .fps-metric .perf-val {
+        font-size: 14px !important;
+      }
     }
 
-    // Active Measure Mode HUD positioned cleanly above minimap on mobile
-    .measure-hud-bar {
-        bottom: calc(152px + env(safe-area-inset-bottom, 0px)) !important;
-        left: 10px !important;
-        right: 10px !important;
-        transform: none !important;
-        max-width: none !important;
-        white-space: normal !important;
-        border-radius: 14px !important;
-        padding: 8px 12px !important;
-        font-size: 12px !important;
-        justify-content: space-between;
-
-        .measure-hud-text {
-            flex-wrap: wrap;
-        }
+    .perf-row.sub {
+      font-size: 12px !important;
+      gap: 8px !important;
     }
+  }
 
-    // Standalone Date Panel on Mobile (fallback)
-    .date-panel-hud:not(.obs-mission-clock) {
-        bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
-        left: 12px !important;
-        padding: 6px 10px !important;
-        gap: 8px !important;
-        border-radius: 10px !important;
-        max-width: calc(100vw - 160px) !important;
+  // Compact Radar Minimap at bottom-right (130px matches Minimap.getEffectiveSize)
+  canvas.minimap-radar {
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 12px !important;
+    width: 130px !important;
+    height: 130px !important;
+  }
 
-        label {
-            font-size: 10px !important;
-            white-space: nowrap !important;
-        }
+  // Active Measure Mode HUD positioned cleanly above minimap on mobile
+  .measure-hud-bar {
+    bottom: calc(152px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 10px !important;
+    right: 10px !important;
+    transform: none !important;
+    max-width: none !important;
+    white-space: normal !important;
+    border-radius: 14px !important;
+    padding: 8px 12px !important;
+    font-size: 12px !important;
+    justify-content: space-between;
+
+    .measure-hud-text {
+      flex-wrap: wrap;
     }
+  }
 
-    @keyframes bottomSheetSlideUp {
-        from {
-            opacity: 0;
-            transform: translateY(100%) !important;
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0) !important;
-        }
+  // Standalone Date Panel on Mobile (fallback)
+  .date-panel-hud:not(.obs-mission-clock) {
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 12px !important;
+    padding: 6px 10px !important;
+    gap: 8px !important;
+    border-radius: 10px !important;
+    max-width: calc(100vw - 160px) !important;
+
+    label {
+      font-size: 10px !important;
+      white-space: nowrap !important;
     }
+  }
+
+  @keyframes bottomSheetSlideUp {
+    from {
+      opacity: 0;
+      transform: translateY(100%) !important;
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) !important;
+    }
+  }
 }
 
 // ==========================================
 // LANDSCAPE MODE ADJUSTMENTS (SHORT SCREENS)
 // ==========================================
 @media (max-height: 500px) and (orientation: landscape) {
-    .selection-menu-container:not(.observatory-header-bar) {
-        top: 6px !important;
-        left: 8px !important;
-        right: 8px !important;
-        padding: 4px 8px !important;
+  .selection-menu-container:not(.observatory-header-bar) {
+    top: 6px !important;
+    left: 8px !important;
+    right: 8px !important;
+    padding: 4px 8px !important;
+  }
+
+  .dossier-modal {
+    bottom: 0 !important;
+    top: 0 !important;
+    right: 0 !important;
+    left: auto !important;
+    transform: translateX(0) !important;
+    width: 320px !important;
+    max-width: 45vw !important;
+    max-height: 100vh !important;
+    border-radius: 16px 0 0 16px !important;
+    border-left: 2px solid $neon-cyan !important;
+    border-top: none !important;
+    z-index: $z-modal !important;
+    animation: drawerSlideLeft 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+
+    &.obs-dialog-modal {
+      z-index: $z-dialog !important;
     }
 
-    .dossier-modal {
-        bottom: 0 !important;
-        top: 0 !important;
-        right: 0 !important;
-        left: auto !important;
-        transform: translateX(0) !important;
-        width: 320px !important;
-        max-width: 45vw !important;
-        max-height: 100vh !important;
-        border-radius: 16px 0 0 16px !important;
-        border-left: 2px solid $neon-cyan !important;
-        border-top: none !important;
-        z-index: $z-modal !important;
-        animation: drawerSlideLeft 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
-
-        &.obs-dialog-modal {
-            z-index: $z-dialog !important;
-        }
-
-        .sheet-drag-handle {
-            display: none !important;
-        }
+    .sheet-drag-handle {
+      display: none !important;
     }
+  }
 
-    canvas.minimap-radar {
-        bottom: 6px !important;
-        right: 6px !important;
-        width: 100px !important;
-        height: 100px !important;
-    }
+  canvas.minimap-radar {
+    bottom: 6px !important;
+    right: 6px !important;
+    width: 100px !important;
+    height: 100px !important;
+  }
 
-    .date-panel-hud:not(.obs-mission-clock) {
-        bottom: 6px !important;
-        left: 6px !important;
-        padding: 4px 8px !important;
-    }
+  .date-panel-hud:not(.obs-mission-clock) {
+    bottom: 6px !important;
+    left: 6px !important;
+    padding: 4px 8px !important;
+  }
 
-    @keyframes drawerSlideLeft {
-        from {
-            opacity: 0;
-            transform: translateX(100%) !important;
-        }
-        to {
-            opacity: 1;
-            transform: translateX(0) !important;
-        }
+  @keyframes drawerSlideLeft {
+    from {
+      opacity: 0;
+      transform: translateX(100%) !important;
     }
+    to {
+      opacity: 1;
+      transform: translateX(0) !important;
+    }
+  }
 }

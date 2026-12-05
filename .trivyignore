@@ -1,0 +1,4 @@
+# Trivy Ignore Configuration
+# https://trivy.dev/docs/latest/configuration/filtering/#trivyignore
+#
+# Keep this file empty unless a documented, mitigated CVE with an expiration date is required.

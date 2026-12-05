@@ -4,54 +4,57 @@
 // TELEMETRY INFO ICONS & TOOLTIPS
 // ==========================================
 .gui-info-icon {
-    cursor: help;
-    background: rgba(56, 189, 248, 0.15) !important;
-    border: 1px solid rgba(56, 189, 248, 0.3);
-    color: $neon-cyan !important;
-    border-radius: 50%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 16px;
-    padding: 0;
-    line-height: 1;
-    font-size: 9.5px;
-    font-family: $font-mono;
-    font-weight: 700;
-    margin-left: 6px;
-    vertical-align: middle;
-    transition: all 0.2s ease;
+  cursor: help;
+  background: rgba(56, 189, 248, 0.15) !important;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: $neon-cyan !important;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  line-height: 1;
+  font-size: 9.5px;
+  font-family: $font-mono;
+  font-weight: 700;
+  margin-left: 6px;
+  vertical-align: middle;
+  transition: all 0.2s ease;
 
-    &:hover, &:focus-visible {
-        background: $neon-cyan !important;
-        color: #030712 !important;
-        box-shadow: 0 0 8px $neon-cyan;
-    }
+  &:hover,
+  &:focus-visible {
+    background: $neon-cyan !important;
+    color: #030712 !important;
+    box-shadow: 0 0 8px $neon-cyan;
+  }
 }
 
 .gui-tooltip {
-    position: absolute;
-    background: rgba(9, 14, 28, 0.96);
-    border: 1px solid rgba(56, 189, 248, 0.4);
-    border-radius: 8px;
-    padding: 10px 14px;
-    color: #f1f5f9;
-    z-index: $z-tooltip;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.8), 0 0 15px rgba(56, 189, 248, 0.2);
-    max-width: 280px;
-    font-family: $font-sans;
-    font-size: 12.5px;
-    line-height: 1.45;
-    pointer-events: none;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+  position: absolute;
+  background: rgba(9, 14, 28, 0.96);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: #f1f5f9;
+  z-index: $z-tooltip;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.8),
+    0 0 15px rgba(56, 189, 248, 0.2);
+  max-width: 280px;
+  font-family: $font-sans;
+  font-size: 12.5px;
+  line-height: 1.45;
+  pointer-events: none;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 
-    strong {
-        color: $neon-cyan;
-        font-family: $font-display;
-        display: block;
-        margin-bottom: 4px;
-        font-size: 13px;
-    }
+  strong {
+    color: $neon-cyan;
+    font-family: $font-display;
+    display: block;
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
 }

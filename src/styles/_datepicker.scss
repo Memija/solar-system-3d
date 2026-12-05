@@ -4,1395 +4,1454 @@
 // DATE & TIMELINE PANEL (HUD CONTAINER)
 // ==========================================
 .date-panel-hud {
-    background: $glass-bg !important;
-    backdrop-filter: blur(16px) !important;
-    -webkit-backdrop-filter: blur(16px) !important;
-    border: 1px solid $glass-border !important;
-    border-radius: 14px !important;
-    box-shadow: $glass-shadow !important;
-    padding: 8px 16px !important;
+  background: $glass-bg !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid $glass-border !important;
+  border-radius: 14px !important;
+  box-shadow: $glass-shadow !important;
+  padding: 8px 16px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.3s ease;
+
+  &:hover {
+    border-color: $glass-border-hover !important;
+  }
+
+  .date-panel-main-row {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
-    transition: border-color 0.3s ease;
+    align-items: center;
+    gap: 10px;
+  }
+
+  label {
+    font-family: $font-display;
+    font-size: 12px;
+    font-weight: 700;
+    color: $neon-cyan;
+    letter-spacing: 0.8px;
+  }
+
+  .sim-transport-deck {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    background: linear-gradient(180deg, rgba(6, 11, 23, 0.92) 0%, rgba(12, 20, 38, 0.88) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    border-radius: 9px;
+    box-shadow:
+      inset 0 1px 3px rgba(0, 0, 0, 0.75),
+      0 1px 0 rgba(255, 255, 255, 0.07);
+  }
+
+  .sim-transport-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    background: linear-gradient(180deg, rgba(30, 48, 82, 0.78) 0%, rgba(14, 24, 46, 0.92) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    color: #7dd3fc;
+    cursor: pointer;
+    outline: none;
+    user-select: none;
+    flex-shrink: 0;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 1px 2px rgba(0, 0, 0, 0.5);
+    transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+
+    &.sim-speed-down-btn {
+      border-radius: 6px 3px 3px 6px;
+    }
+
+    &.sim-speed-up-btn {
+      border-radius: 3px 6px 6px 3px;
+    }
+
+    .transport-svg-icon {
+      width: 12px;
+      height: 12px;
+      stroke-width: 1.6;
+      transition:
+        transform 0.15s ease,
+        filter 0.15s ease;
+    }
+
+    &:hover:not(:disabled) {
+      color: #ffffff;
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.32) 0%, rgba(20, 42, 78, 0.95) 100%);
+      border-color: #38bdf8;
+      box-shadow:
+        0 0 10px rgba(56, 189, 248, 0.38),
+        inset 0 1px 0 rgba(255, 255, 255, 0.24);
+
+      .transport-svg-icon {
+        filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.7));
+      }
+    }
+
+    &.sim-speed-down-btn:hover:not(:disabled) .transport-svg-icon {
+      transform: translateX(-0.5px);
+    }
+
+    &.sim-speed-up-btn:hover:not(:disabled) .transport-svg-icon {
+      transform: translateX(0.5px);
+    }
+
+    &:active:not(:disabled) {
+      transform: translateY(1px);
+      background: linear-gradient(180deg, rgba(12, 22, 42, 0.95) 0%, rgba(22, 38, 68, 0.88) 100%);
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7);
+    }
+
+    &:focus-visible {
+      border-color: $neon-cyan-bright;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.38);
+    }
+
+    &:disabled,
+    &.is-limit {
+      opacity: 0.35;
+      cursor: not-allowed;
+      color: rgba(148, 163, 184, 0.55);
+      border-color: rgba(148, 163, 184, 0.15);
+      box-shadow: none;
+    }
+  }
+
+  .sim-speed-badge {
+    font-family: $font-mono;
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    font-weight: 600;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 4px;
+    padding: 3px 9px;
+    white-space: nowrap;
+    user-select: none;
+    letter-spacing: 0.4px;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    outline: none;
 
     &:hover {
-        border-color: $glass-border-hover !important;
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
     }
 
-    .date-panel-main-row {
-        display: flex;
-        align-items: center;
-        gap: 10px;
+    &:active {
+      transform: translateY(1px);
+      box-shadow: 0 0 6px rgba(56, 189, 248, 0.25);
     }
 
-    label {
-        font-family: $font-display;
-        font-size: 12px;
-        font-weight: 700;
-        color: $neon-cyan;
-        letter-spacing: 0.8px;
+    &.paused {
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.15);
+      border-color: rgba(245, 158, 11, 0.45);
+
+      &:hover {
+        background: rgba(245, 158, 11, 0.25);
+        border-color: #fbbf24;
+        box-shadow: 0 0 12px rgba(245, 158, 11, 0.35);
+      }
+    }
+  }
+
+  .sim-time-badge {
+    font-family: $font-mono;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    font-weight: 600;
+    color: #e2e8f0;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid $glass-border;
+    border-radius: 8px;
+    padding: 4px 8px;
+    white-space: nowrap;
+    user-select: none;
+    letter-spacing: 0.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+
+    .time-nums {
+      color: #f8fafc;
     }
 
-    .sim-transport-deck {
-        display: inline-flex;
-        align-items: center;
-        gap: 2px;
-        padding: 2px;
-        background: linear-gradient(180deg, rgba(6, 11, 23, 0.92) 0%, rgba(12, 20, 38, 0.88) 100%);
-        border: 1px solid rgba(56, 189, 248, 0.32);
-        border-radius: 9px;
-        box-shadow:
-            inset 0 1px 3px rgba(0, 0, 0, 0.75),
-            0 1px 0 rgba(255, 255, 255, 0.07);
+    .time-tz {
+      color: $neon-cyan;
+      font-size: 10px;
+      font-weight: 700;
+    }
+  }
+
+  .sim-live-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(34, 197, 94, 0.15);
+    border: 1px solid rgba(34, 197, 94, 0.4);
+    color: #4ade80;
+    font-family: $font-mono;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    user-select: none;
+
+    .live-pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+      animation: liveDotPulse 1.4s infinite cubic-bezier(0.4, 0, 0.6, 1);
+    }
+  }
+
+  .sim-telemetry-ticker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: rgba(14, 165, 233, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.2);
+    color: $color-text-muted;
+    font-family: $font-mono;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.3px;
+    user-select: none;
+
+    .ticker-body {
+      color: #38bdf8;
+      font-weight: 600;
     }
 
-    .sim-transport-btn {
-        appearance: none;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 24px;
-        height: 24px;
-        padding: 0;
-        background: linear-gradient(180deg, rgba(30, 48, 82, 0.78) 0%, rgba(14, 24, 46, 0.92) 100%);
-        border: 1px solid rgba(56, 189, 248, 0.28);
-        color: #7dd3fc;
-        cursor: pointer;
-        outline: none;
-        user-select: none;
-        flex-shrink: 0;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.14),
-            0 1px 2px rgba(0, 0, 0, 0.5);
-        transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
-
-        &.sim-speed-down-btn {
-            border-radius: 6px 3px 3px 6px;
-        }
-
-        &.sim-speed-up-btn {
-            border-radius: 3px 6px 6px 3px;
-        }
-
-        .transport-svg-icon {
-            width: 12px;
-            height: 12px;
-            stroke-width: 1.6;
-            transition: transform 0.15s ease, filter 0.15s ease;
-        }
-
-        &:hover:not(:disabled) {
-            color: #ffffff;
-            background: linear-gradient(180deg, rgba(56, 189, 248, 0.32) 0%, rgba(20, 42, 78, 0.95) 100%);
-            border-color: #38bdf8;
-            box-shadow:
-                0 0 10px rgba(56, 189, 248, 0.38),
-                inset 0 1px 0 rgba(255, 255, 255, 0.24);
-
-            .transport-svg-icon {
-                filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.7));
-            }
-        }
-
-        &.sim-speed-down-btn:hover:not(:disabled) .transport-svg-icon {
-            transform: translateX(-0.5px);
-        }
-
-        &.sim-speed-up-btn:hover:not(:disabled) .transport-svg-icon {
-            transform: translateX(0.5px);
-        }
-
-        &:active:not(:disabled) {
-            transform: translateY(1px);
-            background: linear-gradient(180deg, rgba(12, 22, 42, 0.95) 0%, rgba(22, 38, 68, 0.88) 100%);
-            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7);
-        }
-
-        &:focus-visible {
-            border-color: $neon-cyan-bright;
-            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.38);
-        }
-
-        &:disabled,
-        &.is-limit {
-            opacity: 0.35;
-            cursor: not-allowed;
-            color: rgba(148, 163, 184, 0.55);
-            border-color: rgba(148, 163, 184, 0.15);
-            box-shadow: none;
-        }
+    .ticker-speed {
+      color: #f1f5f9;
+      font-weight: 700;
     }
 
-    .sim-speed-badge {
-        font-family: $font-mono;
-        font-variant-numeric: tabular-nums;
-        font-size: 11px;
-        font-weight: 600;
-        color: #38bdf8;
-        background: rgba(56, 189, 248, 0.12);
-        border: 1px solid rgba(56, 189, 248, 0.35);
-        border-radius: 4px;
-        padding: 3px 9px;
-        white-space: nowrap;
-        user-select: none;
-        letter-spacing: 0.4px;
-        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        cursor: pointer;
-        outline: none;
-
-        &:hover {
-            background: rgba(56, 189, 248, 0.22);
-            border-color: #38bdf8;
-            box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
-        }
-
-        &:active {
-            transform: translateY(1px);
-            box-shadow: 0 0 6px rgba(56, 189, 248, 0.25);
-        }
-
-        &.paused {
-            color: #fbbf24;
-            background: rgba(245, 158, 11, 0.15);
-            border-color: rgba(245, 158, 11, 0.45);
-
-            &:hover {
-                background: rgba(245, 158, 11, 0.25);
-                border-color: #fbbf24;
-                box-shadow: 0 0 12px rgba(245, 158, 11, 0.35);
-            }
-        }
+    .ticker-dist {
+      color: #34d399;
+      font-weight: 600;
     }
 
-    .sim-time-badge {
-        font-family: $font-mono;
-        font-variant-numeric: tabular-nums;
-        font-size: 12px;
-        font-weight: 600;
-        color: #e2e8f0;
-        background: rgba(15, 23, 42, 0.65);
-        border: 1px solid $glass-border;
-        border-radius: 8px;
-        padding: 4px 8px;
-        white-space: nowrap;
-        user-select: none;
-        letter-spacing: 0.5px;
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-
-        .time-nums {
-            color: #f8fafc;
-        }
-
-        .time-tz {
-            color: $neon-cyan;
-            font-size: 10px;
-            font-weight: 700;
-        }
+    .ticker-divider {
+      color: rgba(148, 163, 184, 0.4);
     }
-
-    .sim-live-indicator {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 3px 8px;
-        border-radius: 6px;
-        background: rgba(34, 197, 94, 0.15);
-        border: 1px solid rgba(34, 197, 94, 0.4);
-        color: #4ade80;
-        font-family: $font-mono;
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 0.5px;
-        user-select: none;
-
-        .live-pulse-dot {
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background-color: #22c55e;
-            box-shadow: 0 0 8px #22c55e;
-            animation: liveDotPulse 1.4s infinite cubic-bezier(0.4, 0, 0.6, 1);
-        }
-    }
-
-    .sim-telemetry-ticker {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 4px 10px;
-        border-radius: 6px;
-        background: rgba(14, 165, 233, 0.08);
-        border: 1px solid rgba(56, 189, 248, 0.2);
-        color: $color-text-muted;
-        font-family: $font-mono;
-        font-variant-numeric: tabular-nums;
-        font-size: 11px;
-        font-weight: 500;
-        letter-spacing: 0.3px;
-        user-select: none;
-
-        .ticker-body {
-            color: #38bdf8;
-            font-weight: 600;
-        }
-
-        .ticker-speed {
-            color: #f1f5f9;
-            font-weight: 700;
-        }
-
-        .ticker-dist {
-            color: #34d399;
-            font-weight: 600;
-        }
-
-        .ticker-divider {
-            color: rgba(148, 163, 184, 0.4);
-        }
-    }
+  }
 }
 
 @keyframes liveDotPulse {
-    0%, 100% {
-        transform: scale(1);
-        opacity: 1;
-    }
-    50% {
-        transform: scale(1.3);
-        opacity: 0.4;
-    }
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.3);
+    opacity: 0.4;
+  }
 }
 
 // ==========================================
 // CUSTOM PREMIUM FLIGHT CHRONOMETER WIDGET
 // ==========================================
 .custom-datepicker-container {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    font-family: $font-sans;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  font-family: $font-sans;
 
-    &.is-open .custom-datepicker-display {
-        border-color: rgba(56, 189, 248, 0.85) !important;
-        background: linear-gradient(135deg, rgba(56, 189, 248, 0.24) 0%, rgba(99, 102, 241, 0.2) 100%) !important;
-        box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18), 0 0 18px rgba(56, 189, 248, 0.32) !important;
-        color: #ffffff !important;
+  &.is-open .custom-datepicker-display {
+    border-color: rgba(56, 189, 248, 0.85) !important;
+    background: linear-gradient(
+      135deg,
+      rgba(56, 189, 248, 0.24) 0%,
+      rgba(99, 102, 241, 0.2) 100%
+    ) !important;
+    box-shadow:
+      0 0 0 2px rgba(56, 189, 248, 0.18),
+      0 0 18px rgba(56, 189, 248, 0.32) !important;
+    color: #ffffff !important;
 
-        &::after {
-            transform: rotate(180deg);
-            opacity: 1;
-        }
+    &::after {
+      transform: rotate(180deg);
+      opacity: 1;
     }
+  }
 }
 
 // Display trigger pill in HUD
 .custom-datepicker-display {
-    cursor: pointer;
-    padding: 5px 10px;
-    border: 1px solid rgba(56, 189, 248, 0.32);
-    border-radius: 8px;
-    background: linear-gradient(135deg, rgba(15, 23, 42, 0.88), rgba(9, 14, 28, 0.96));
-    color: #f8fafc;
-    min-width: 118px;
-    text-align: center;
-    font-family: $font-mono;
-    font-variant-numeric: tabular-nums;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-    transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-    user-select: none;
-    outline: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+  cursor: pointer;
+  padding: 5px 10px;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.88), rgba(9, 14, 28, 0.96));
+  color: #f8fafc;
+  min-width: 118px;
+  text-align: center;
+  font-family: $font-mono;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+  outline: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 
-    &::before {
-        content: '';
-        width: 12.5px;
-        height: 12.5px;
-        display: inline-block;
-        flex-shrink: 0;
-        margin-right: 6px;
-        background-repeat: no-repeat;
-        background-position: center;
-        background-size: contain;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4.5' width='18' height='16.5' rx='2'/%3E%3Cpath d='M16 2.5v4M8 2.5v4M3 9.5h18'/%3E%3C/svg%3E");
-        filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.45));
-    }
+  &::before {
+    content: '';
+    width: 12.5px;
+    height: 12.5px;
+    display: inline-block;
+    flex-shrink: 0;
+    margin-right: 6px;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4.5' width='18' height='16.5' rx='2'/%3E%3Cpath d='M16 2.5v4M8 2.5v4M3 9.5h18'/%3E%3C/svg%3E");
+    filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.45));
+  }
+
+  &::after {
+    content: '';
+    width: 11px;
+    height: 11px;
+    display: inline-block;
+    flex-shrink: 0;
+    margin-left: 6px;
+    opacity: 0.72;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    transition:
+      transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+      opacity 0.2s ease;
+  }
+
+  &:hover,
+  &:focus-visible {
+    border-color: $neon-cyan;
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.2), rgba(15, 23, 42, 0.92));
+    box-shadow:
+      0 0 16px rgba(56, 189, 248, 0.3),
+      0 4px 12px rgba(0, 0, 0, 0.45);
+    color: #ffffff;
 
     &::after {
-        content: '';
-        width: 11px;
-        height: 11px;
-        display: inline-block;
-        flex-shrink: 0;
-        margin-left: 6px;
-        opacity: 0.72;
-        background-repeat: no-repeat;
-        background-position: center;
-        background-size: contain;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-        transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+      opacity: 1;
     }
+  }
 
-    &:hover, &:focus-visible {
-        border-color: $neon-cyan;
-        background: linear-gradient(135deg, rgba(14, 165, 233, 0.2), rgba(15, 23, 42, 0.92));
-        box-shadow: 0 0 16px rgba(56, 189, 248, 0.3), 0 4px 12px rgba(0, 0, 0, 0.45);
-        color: #ffffff;
-
-        &::after {
-            opacity: 1;
-        }
-    }
-
-    &:active {
-        transform: scale(0.985);
-    }
+  &:active {
+    transform: scale(0.985);
+  }
 }
 
 // Main Flight Chronometer Popover
 .custom-datepicker-popup {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 0;
+  padding: 15px 16px 16px;
+  width: 368px;
+  max-width: calc(100vw - 20px);
+  background: linear-gradient(
+    165deg,
+    rgba(13, 22, 46, 0.96) 0%,
+    rgba(7, 12, 26, 0.985) 55%,
+    rgba(4, 8, 19, 0.995) 100%
+  );
+  backdrop-filter: blur(32px) saturate(180%);
+  -webkit-backdrop-filter: blur(32px) saturate(180%);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  border-radius: 18px;
+  box-shadow:
+    0 28px 68px rgba(0, 0, 0, 0.88),
+    0 0 36px rgba(56, 189, 248, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  z-index: 2200;
+  box-sizing: border-box;
+  animation: datepickerEntrance 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+
+  // Top specular sapphire hairline
+  &::before {
+    content: '';
     position: absolute;
-    bottom: calc(100% + 12px);
-    left: 0;
-    padding: 15px 16px 16px;
-    width: 368px;
-    max-width: calc(100vw - 20px);
-    background: linear-gradient(165deg, rgba(13, 22, 46, 0.96) 0%, rgba(7, 12, 26, 0.985) 55%, rgba(4, 8, 19, 0.995) 100%);
-    backdrop-filter: blur(32px) saturate(180%);
-    -webkit-backdrop-filter: blur(32px) saturate(180%);
-    border: 1px solid rgba(56, 189, 248, 0.34);
-    border-radius: 18px;
-    box-shadow: 0 28px 68px rgba(0, 0, 0, 0.88),
-                0 0 36px rgba(56, 189, 248, 0.15),
-                inset 0 1px 0 rgba(255, 255, 255, 0.14);
-    z-index: 2200;
-    box-sizing: border-box;
-    animation: datepickerEntrance 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-    user-select: none;
+    top: 0;
+    left: 24px;
+    right: 24px;
+    height: 1.5px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(56, 189, 248, 0.85),
+      rgba(129, 140, 248, 0.7),
+      transparent
+    );
+    pointer-events: none;
+  }
 
-    // Top specular sapphire hairline
-    &::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 24px;
-        right: 24px;
-        height: 1.5px;
-        background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.85), rgba(129, 140, 248, 0.7), transparent);
-        pointer-events: none;
-    }
-
-    &.is-portaled {
-        position: fixed;
-        bottom: auto;
-        right: auto;
-        z-index: 2400;
-        max-height: calc(100dvh - 24px);
-        overflow-y: auto;
-    }
+  &.is-portaled {
+    position: fixed;
+    bottom: auto;
+    right: auto;
+    z-index: 2400;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
 }
 
 @media (max-width: 520px) {
-    .custom-datepicker-popup {
-        position: fixed !important;
-        top: calc(60px + env(safe-area-inset-top, 0px)) !important;
-        bottom: auto !important;
-        left: 10px !important;
-        right: 10px !important;
-        width: auto !important;
-        max-width: none !important;
-        transform: none !important;
-        animation: datepickerEntrance 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
-        max-height: calc(100dvh - 72px - env(safe-area-inset-bottom, 0px)) !important;
-        overflow-y: auto !important;
+  .custom-datepicker-popup {
+    position: fixed !important;
+    top: calc(60px + env(safe-area-inset-top, 0px)) !important;
+    bottom: auto !important;
+    left: 10px !important;
+    right: 10px !important;
+    width: auto !important;
+    max-width: none !important;
+    transform: none !important;
+    animation: datepickerEntrance 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    max-height: calc(100dvh - 72px - env(safe-area-inset-bottom, 0px)) !important;
+    overflow-y: auto !important;
 
-        &::after {
-            display: none !important;
-        }
+    &::after {
+      display: none !important;
     }
+  }
 }
 
 @keyframes datepickerEntrance {
-    from {
-        opacity: 0;
-        transform: translateY(-6px) scale(0.98);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-    }
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 @keyframes datepickerHeaderEntrance {
-    from {
-        opacity: 0;
-        transform: translateX(-50%) translateY(-6px) scale(0.98);
-    }
-    to {
-        opacity: 1;
-        transform: translateX(-50%) translateY(0) scale(1);
-    }
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
 }
 
 // 1. HUD Telemetry Title Bar
 .datepicker-hud-bar {
-    display: flex;
-    justify-content: space-between;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 11px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+
+  .datepicker-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-family: $font-display;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.11em;
+    color: $neon-cyan;
+
+    .hud-status-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .datepicker-pulse-beacon {
+      width: 6px;
+      height: 6px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background-color: #38bdf8;
+      box-shadow: 0 0 8px #38bdf8;
+      animation: liveDotPulse 1.8s infinite ease-in-out;
+    }
+  }
+
+  .datepicker-hud-right {
+    display: inline-flex;
     align-items: center;
     gap: 8px;
-    margin-bottom: 11px;
-    padding-bottom: 9px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+  }
 
-    .datepicker-status-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        min-width: 0;
-        font-family: $font-display;
-        font-size: 9.5px;
-        font-weight: 700;
-        letter-spacing: 0.11em;
-        color: $neon-cyan;
+  .datepicker-epoch-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
 
-        .hud-status-title {
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
+  .datepicker-epoch-tag {
+    font-family: $font-mono;
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: rgba(125, 211, 252, 0.85);
+    background: rgba(56, 189, 248, 0.09);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    border-radius: 5px;
+    padding: 2px 6px;
+    cursor: help;
+  }
 
-        .datepicker-pulse-beacon {
-            width: 6px;
-            height: 6px;
-            flex-shrink: 0;
-            border-radius: 50%;
-            background-color: #38bdf8;
-            box-shadow: 0 0 8px #38bdf8;
-            animation: liveDotPulse 1.8s infinite ease-in-out;
-        }
+  .datepicker-close-x-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: $color-text-muted;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    outline: none;
+
+    svg {
+      width: 13px;
+      height: 13px;
     }
 
-    .datepicker-hud-right {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        flex-shrink: 0;
+    &:hover,
+    &:focus-visible {
+      color: #ffffff;
+      background: rgba(239, 68, 68, 0.22);
+      border-color: rgba(239, 68, 68, 0.55);
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.35);
     }
-
-    .datepicker-epoch-wrap {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-    }
-
-    .datepicker-epoch-tag {
-        font-family: $font-mono;
-        font-size: 8.5px;
-        font-weight: 700;
-        letter-spacing: 0.1em;
-        color: rgba(125, 211, 252, 0.85);
-        background: rgba(56, 189, 248, 0.09);
-        border: 1px solid rgba(56, 189, 248, 0.22);
-        border-radius: 5px;
-        padding: 2px 6px;
-        cursor: help;
-    }
-
-    .datepicker-close-x-btn {
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        color: $color-text-muted;
-        width: 24px;
-        height: 24px;
-        padding: 0;
-        border-radius: 7px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-        outline: none;
-
-        svg {
-            width: 13px;
-            height: 13px;
-        }
-
-        &:hover, &:focus-visible {
-            color: #ffffff;
-            background: rgba(239, 68, 68, 0.22);
-            border-color: rgba(239, 68, 68, 0.55);
-            box-shadow: 0 0 10px rgba(239, 68, 68, 0.35);
-        }
-    }
+  }
 }
 
 // 2. Hero Ephemeris Readout Card
 .datepicker-hero-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 11px;
+  background: linear-gradient(135deg, rgba(16, 30, 62, 0.72) 0%, rgba(9, 16, 34, 0.86) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  .hero-left-wrap {
     display: flex;
-    justify-content: space-between;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .hero-date-readout {
+    font-family: $font-display;
+    font-variant-numeric: tabular-nums;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #f8fafc;
+    letter-spacing: 0.04em;
+    text-shadow: 0 0 14px rgba(56, 189, 248, 0.32);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hero-jd-row {
+    display: inline-flex;
     align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
-    margin-bottom: 11px;
-    background: linear-gradient(135deg, rgba(16, 30, 62, 0.72) 0%, rgba(9, 16, 34, 0.86) 100%);
-    border: 1px solid rgba(56, 189, 248, 0.24);
-    border-radius: 12px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    gap: 6px;
+    min-width: 0;
+  }
 
-    .hero-left-wrap {
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        min-width: 0;
+  .hero-jd-readout {
+    font-family: $font-mono;
+    font-variant-numeric: tabular-nums;
+    font-size: 10px;
+    font-weight: 500;
+    color: #7dd3fc;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    cursor: help;
+  }
+
+  .hero-actions-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .hero-return-btn {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 7px;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: $neon-cyan;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    outline: none;
+
+    svg {
+      width: 13px;
+      height: 13px;
     }
 
-    .hero-date-readout {
-        font-family: $font-display;
-        font-variant-numeric: tabular-nums;
-        font-size: 14.5px;
-        font-weight: 700;
-        color: #f8fafc;
-        letter-spacing: 0.04em;
-        text-shadow: 0 0 14px rgba(56, 189, 248, 0.32);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+    &:hover {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: $neon-cyan;
+      color: #ffffff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+    }
+  }
+
+  .hero-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(52, 211, 153, 0.42);
+    color: #34d399;
+    font-family: $font-mono;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 0 9px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    outline: none;
+
+    .live-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background-color: #10b981;
+      box-shadow: 0 0 6px #10b981;
     }
 
-    .hero-jd-row {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-width: 0;
+    &:hover,
+    &:focus-visible {
+      background: rgba(16, 185, 129, 0.26);
+      border-color: #34d399;
+      color: #ecfdf5;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
+      transform: translateY(-0.5px);
     }
 
-    .hero-jd-readout {
-        font-family: $font-mono;
-        font-variant-numeric: tabular-nums;
-        font-size: 10px;
-        font-weight: 500;
-        color: #7dd3fc;
-        letter-spacing: 0.02em;
-        white-space: nowrap;
-        cursor: help;
+    &:active {
+      transform: translateY(0);
     }
-
-    .hero-actions-wrap {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        flex-shrink: 0;
-    }
-
-    .hero-return-btn {
-        width: 26px;
-        height: 26px;
-        padding: 0;
-        border-radius: 7px;
-        background: rgba(56, 189, 248, 0.12);
-        border: 1px solid rgba(56, 189, 248, 0.35);
-        color: $neon-cyan;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        transition: all 0.18s ease;
-        outline: none;
-
-        svg {
-            width: 13px;
-            height: 13px;
-        }
-
-        &:hover {
-            background: rgba(56, 189, 248, 0.24);
-            border-color: $neon-cyan;
-            color: #ffffff;
-            box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
-        }
-    }
-
-    .hero-live-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        height: 26px;
-        background: rgba(16, 185, 129, 0.14);
-        border: 1px solid rgba(52, 211, 153, 0.42);
-        color: #34d399;
-        font-family: $font-mono;
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 0.05em;
-        padding: 0 9px;
-        border-radius: 7px;
-        cursor: pointer;
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-        outline: none;
-
-        .live-dot {
-            width: 5px;
-            height: 5px;
-            border-radius: 50%;
-            background-color: #10b981;
-            box-shadow: 0 0 6px #10b981;
-        }
-
-        &:hover, &:focus-visible {
-            background: rgba(16, 185, 129, 0.26);
-            border-color: #34d399;
-            color: #ecfdf5;
-            box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
-            transform: translateY(-0.5px);
-        }
-
-        &:active {
-            transform: translateY(0);
-        }
-    }
+  }
 }
 
 // 3. Header: Unified Month & Year Precision Capsules
 .custom-datepicker-header {
-    display: grid;
-    grid-template-columns: 1.06fr 1.14fr;
-    align-items: center;
-    margin-bottom: 8px;
-    gap: 8px;
+  display: grid;
+  grid-template-columns: 1.06fr 1.14fr;
+  align-items: center;
+  margin-bottom: 8px;
+  gap: 8px;
 }
 
 .custom-datepicker-month-container,
 .custom-datepicker-year-container {
-    display: flex;
-    align-items: center;
-    height: 36px;
-    background: rgba(9, 15, 32, 0.85);
-    border: 1px solid rgba(56, 189, 248, 0.22);
-    border-radius: 10px;
-    padding: 0 4px;
-    box-sizing: border-box;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  background: rgba(9, 15, 32, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 10px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 
-    &:hover,
-    &:focus-within {
-        border-color: rgba(56, 189, 248, 0.5);
-        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 12px rgba(56, 189, 248, 0.14);
-    }
+  &:hover,
+  &:focus-within {
+    border-color: rgba(56, 189, 248, 0.5);
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.4),
+      0 0 12px rgba(56, 189, 248, 0.14);
+  }
 }
 
 .custom-datepicker-month-container {
-    gap: 2px;
+  gap: 2px;
 }
 
 .custom-datepicker-year-container {
-    gap: 1px;
+  gap: 1px;
 }
 
 .datepicker-select-wrap {
-    position: relative;
-    flex: 1;
-    min-width: 0;
-    height: 100%;
-    display: flex;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+
+  .select-chevron {
+    position: absolute;
+    right: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    display: inline-flex;
     align-items: center;
+    color: rgba(56, 189, 248, 0.78);
 
-    .select-chevron {
-        position: absolute;
-        right: 2px;
-        top: 50%;
-        transform: translateY(-50%);
-        pointer-events: none;
-        display: inline-flex;
-        align-items: center;
-        color: rgba(56, 189, 248, 0.78);
-
-        svg {
-            width: 11px;
-            height: 11px;
-        }
+    svg {
+      width: 11px;
+      height: 11px;
     }
+  }
 }
 
 .custom-datepicker-select {
-    width: 100%;
-    height: 100%;
-    appearance: none;
-    -webkit-appearance: none;
-    background: transparent;
+  width: 100%;
+  height: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  color: #f8fafc;
+  border: none;
+  padding: 0 15px 0 4px;
+  font-size: 12px;
+  font-family: $font-display;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  text-align: center;
+  text-align-last: center;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  option {
+    background: #0b1329;
     color: #f8fafc;
-    border: none;
-    padding: 0 15px 0 4px;
-    font-size: 12px;
-    font-family: $font-display;
-    font-weight: 600;
-    outline: none;
-    cursor: pointer;
-    text-align: center;
-    text-align-last: center;
-    letter-spacing: 0.02em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-family: $font-sans;
+    padding: 6px 10px;
+  }
 
-    option {
-        background: #0b1329;
-        color: #f8fafc;
-        font-family: $font-sans;
-        padding: 6px 10px;
-    }
-
-    &:hover, &:focus {
-        color: $neon-cyan;
-    }
+  &:hover,
+  &:focus {
+    color: $neon-cyan;
+  }
 }
 
 .custom-datepicker-input {
-    flex: 1;
-    min-width: 44px;
-    width: 100%;
-    height: 100%;
-    background: transparent;
-    color: $neon-cyan;
-    border: none;
-    padding: 0 2px;
-    font-family: $font-mono;
-    font-variant-numeric: tabular-nums;
-    font-size: 12.5px;
-    font-weight: 700;
-    text-align: center;
-    cursor: pointer;
-    outline: none;
-    letter-spacing: 0.03em;
-    transition: color 0.18s ease, text-shadow 0.18s ease;
+  flex: 1;
+  min-width: 44px;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  color: $neon-cyan;
+  border: none;
+  padding: 0 2px;
+  font-family: $font-mono;
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  outline: none;
+  letter-spacing: 0.03em;
+  transition:
+    color 0.18s ease,
+    text-shadow 0.18s ease;
 
-    &:hover, &:focus {
-        color: #ffffff;
-        text-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
-    }
+  &:hover,
+  &:focus {
+    color: #ffffff;
+    text-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+  }
 }
 
 .custom-datepicker-nav-btn {
-    background: transparent;
-    border: none;
-    color: #94a3b8;
-    cursor: pointer;
-    width: 24px;
-    height: 26px;
-    padding: 0;
-    border-radius: 6px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    transition: all 0.16s ease;
-    user-select: none;
-    outline: none;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  width: 24px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+  user-select: none;
+  outline: none;
 
-    svg {
-        width: 13.5px;
-        height: 13.5px;
+  svg {
+    width: 13.5px;
+    height: 13.5px;
+  }
+
+  &:hover,
+  &:focus-visible {
+    background: rgba(56, 189, 248, 0.18);
+    color: $neon-cyan;
+  }
+
+  &:active {
+    transform: scale(0.9);
+  }
+
+  &.prev-decade,
+  &.next-decade {
+    width: 22px;
+    color: #64748b;
+
+    &:hover,
+    &:focus-visible {
+      color: $neon-cyan;
     }
-
-    &:hover, &:focus-visible {
-        background: rgba(56, 189, 248, 0.18);
-        color: $neon-cyan;
-    }
-
-    &:active {
-        transform: scale(0.9);
-    }
-
-    &.prev-decade, &.next-decade {
-        width: 22px;
-        color: #64748b;
-
-        &:hover, &:focus-visible {
-            color: $neon-cyan;
-        }
-    }
+  }
 }
 
 // 4. Precision Astronomical Step Strip
 .datepicker-scrub-bar {
-    display: flex;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  margin-bottom: 11px;
+  background: rgba(9, 15, 32, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 9px;
+  padding: 3px;
+
+  .scrub-divider {
+    width: 1px;
+    height: 14px;
+    background: rgba(56, 189, 248, 0.25);
+    margin: 0 2px;
+    flex-shrink: 0;
+  }
+
+  .scrub-step-btn {
+    flex: 1;
+    height: 22px;
+    padding: 0 2px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: #94a3b8;
+    font-family: $font-mono;
+    font-variant-numeric: tabular-nums;
+    font-size: 9.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    display: inline-flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 2px;
-    margin-bottom: 11px;
-    background: rgba(9, 15, 32, 0.68);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 9px;
-    padding: 3px;
+    justify-content: center;
+    transition: all 0.15s ease;
+    outline: none;
 
-    .scrub-divider {
-        width: 1px;
-        height: 14px;
-        background: rgba(56, 189, 248, 0.25);
-        margin: 0 2px;
-        flex-shrink: 0;
+    &:hover,
+    &:focus-visible {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.38);
+      color: #ffffff;
     }
 
-    .scrub-step-btn {
-        flex: 1;
-        height: 22px;
-        padding: 0 2px;
-        background: transparent;
-        border: 1px solid transparent;
-        border-radius: 6px;
-        color: #94a3b8;
-        font-family: $font-mono;
-        font-variant-numeric: tabular-nums;
-        font-size: 9.5px;
-        font-weight: 600;
-        white-space: nowrap;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        transition: all 0.15s ease;
-        outline: none;
-
-        &:hover, &:focus-visible {
-            background: rgba(56, 189, 248, 0.18);
-            border-color: rgba(56, 189, 248, 0.38);
-            color: #ffffff;
-        }
-
-        &:active {
-            transform: scale(0.93);
-        }
+    &:active {
+      transform: scale(0.93);
     }
+  }
 }
 
 // 5. Weekdays Header
 .custom-datepicker-days-header {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 4px;
-    margin-bottom: 6px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-bottom: 6px;
 }
 
 .datepicker-weekday-cell {
-    text-align: center;
-    font-family: $font-display;
-    font-size: 9.5px;
-    font-weight: 700;
-    color: #64748b;
-    letter-spacing: 0.08em;
+  text-align: center;
+  font-family: $font-display;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.08em;
 }
 
 // 6. Days Matrix Grid
 .custom-datepicker-days-grid {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 4px;
-    margin-bottom: 12px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-bottom: 12px;
 }
 
 .datepicker-day-slot.trailing {
-    height: 33px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    font-size: 11px;
-    font-family: $font-mono;
-    font-variant-numeric: tabular-nums;
-    border-radius: 8px;
-    color: rgba(148, 163, 184, 0.28);
-    background: transparent;
-    border: 1px solid transparent;
-    transition: all 0.15s ease;
-    user-select: none;
+  height: 33px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 11px;
+  font-family: $font-mono;
+  font-variant-numeric: tabular-nums;
+  border-radius: 8px;
+  color: rgba(148, 163, 184, 0.28);
+  background: transparent;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+  user-select: none;
 
-    &:hover {
-        background: rgba(255, 255, 255, 0.05);
-        color: rgba(148, 163, 184, 0.72);
-    }
+  &:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(148, 163, 184, 0.72);
+  }
 }
 
 .datepicker-day-cell {
-    height: 33px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    font-size: 12px;
-    font-family: $font-mono;
-    font-variant-numeric: tabular-nums;
-    font-weight: 500;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.032);
-    border: 1px solid rgba(255, 255, 255, 0.055);
-    color: #e2e8f0;
-    transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
-    position: relative;
-    user-select: none;
-    outline: none;
+  height: 33px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 12px;
+  font-family: $font-mono;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.032);
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  color: #e2e8f0;
+  transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  user-select: none;
+  outline: none;
 
-    &:hover, &:focus-visible {
-        background: rgba(56, 189, 248, 0.18);
-        border-color: rgba(56, 189, 248, 0.55);
-        color: #ffffff;
-        box-shadow: 0 0 12px rgba(56, 189, 248, 0.24);
-        transform: translateY(-1px);
+  &:hover,
+  &:focus-visible {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: rgba(56, 189, 248, 0.55);
+    color: #ffffff;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.24);
+    transform: translateY(-1px);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+
+  // Real-Time Today Indicator
+  &.is-today {
+    border-color: rgba(52, 211, 153, 0.55);
+    background: rgba(16, 185, 129, 0.08);
+    color: #34d399;
+    font-weight: 700;
+
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: 3px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 3.5px;
+      height: 3.5px;
+      border-radius: 50%;
+      background-color: #10b981;
+      box-shadow: 0 0 5px #10b981;
     }
+  }
 
-    &:active {
-        transform: translateY(0);
+  // Active Selected Day
+  &.active {
+    background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%) !important;
+    border-color: #7dd3fc !important;
+    color: #020617 !important;
+    font-weight: 800 !important;
+    box-shadow:
+      0 0 16px rgba(56, 189, 248, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
+
+    &::after {
+      display: none;
     }
-
-    // Real-Time Today Indicator
-    &.is-today {
-        border-color: rgba(52, 211, 153, 0.55);
-        background: rgba(16, 185, 129, 0.08);
-        color: #34d399;
-        font-weight: 700;
-
-        &::after {
-            content: '';
-            position: absolute;
-            bottom: 3px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 3.5px;
-            height: 3.5px;
-            border-radius: 50%;
-            background-color: #10b981;
-            box-shadow: 0 0 5px #10b981;
-        }
-    }
-
-    // Active Selected Day
-    &.active {
-        background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%) !important;
-        border-color: #7dd3fc !important;
-        color: #020617 !important;
-        font-weight: 800 !important;
-        box-shadow: 0 0 16px rgba(56, 189, 248, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
-
-        &::after {
-            display: none;
-        }
-    }
+  }
 }
 
 // 7. Historical Space Missions Bento Grid (2x3)
 .datepicker-milestones-section {
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 10px;
 
-    .milestone-section-title {
-        display: flex;
+  .milestone-section-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: $font-display;
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #94a3b8;
+    letter-spacing: 0.1em;
+    margin-bottom: 8px;
+
+    .milestone-title-icon {
+      display: inline-flex;
+      align-items: center;
+      color: $neon-cyan;
+
+      svg {
+        width: 12.5px;
+        height: 12.5px;
+      }
+    }
+  }
+
+  .datepicker-milestone-chips {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+
+    .milestone-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 31px;
+      padding: 0 8px;
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.72) 0%, rgba(9, 15, 32, 0.88) 100%);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 8px;
+      color: #e2e8f0;
+      font-size: 11px;
+      font-family: $font-display;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+      outline: none;
+      min-width: 0;
+
+      .chip-icon {
+        display: inline-flex;
         align-items: center;
-        gap: 6px;
-        font-family: $font-display;
+        justify-content: center;
+        flex-shrink: 0;
+        color: $neon-cyan;
+
+        svg {
+          width: 13px;
+          height: 13px;
+        }
+      }
+
+      .chip-label {
+        flex: 1;
+        min-width: 0;
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .chip-year {
+        flex-shrink: 0;
+        color: #7dd3fc;
+        background: rgba(56, 189, 248, 0.1);
+        border: 1px solid rgba(56, 189, 248, 0.18);
+        border-radius: 4px;
+        padding: 1px 5px;
+        font-family: $font-mono;
+        font-variant-numeric: tabular-nums;
         font-size: 9.5px;
         font-weight: 700;
-        color: #94a3b8;
-        letter-spacing: 0.1em;
-        margin-bottom: 8px;
+      }
 
-        .milestone-title-icon {
-            display: inline-flex;
-            align-items: center;
-            color: $neon-cyan;
+      &:hover,
+      &:focus-visible {
+        background: linear-gradient(
+          135deg,
+          rgba(56, 189, 248, 0.18) 0%,
+          rgba(99, 102, 241, 0.14) 100%
+        );
+        border-color: rgba(56, 189, 248, 0.55);
+        color: #ffffff;
+        box-shadow:
+          0 4px 12px rgba(0, 0, 0, 0.3),
+          0 0 12px rgba(56, 189, 248, 0.18);
+        transform: translateY(-1px);
 
-            svg {
-                width: 12.5px;
-                height: 12.5px;
-            }
+        .chip-year {
+          background: rgba(56, 189, 248, 0.22);
+          color: #ffffff;
         }
-    }
+      }
 
-    .datepicker-milestone-chips {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 6px;
+      &:active {
+        transform: translateY(0);
+      }
 
-        .milestone-chip {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            height: 31px;
-            padding: 0 8px;
-            background: linear-gradient(135deg, rgba(15, 23, 42, 0.72) 0%, rgba(9, 15, 32, 0.88) 100%);
-            border: 1px solid rgba(56, 189, 248, 0.16);
-            border-radius: 8px;
-            color: #e2e8f0;
-            font-size: 11px;
-            font-family: $font-display;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-            outline: none;
-            min-width: 0;
+      &.active {
+        background: linear-gradient(
+          135deg,
+          rgba(56, 189, 248, 0.24) 0%,
+          rgba(99, 102, 241, 0.22) 100%
+        );
+        border-color: $neon-cyan;
+        color: #ffffff;
+        box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
 
-            .chip-icon {
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                flex-shrink: 0;
-                color: $neon-cyan;
-
-                svg {
-                    width: 13px;
-                    height: 13px;
-                }
-            }
-
-            .chip-label {
-                flex: 1;
-                min-width: 0;
-                text-align: left;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
-            .chip-year {
-                flex-shrink: 0;
-                color: #7dd3fc;
-                background: rgba(56, 189, 248, 0.1);
-                border: 1px solid rgba(56, 189, 248, 0.18);
-                border-radius: 4px;
-                padding: 1px 5px;
-                font-family: $font-mono;
-                font-variant-numeric: tabular-nums;
-                font-size: 9.5px;
-                font-weight: 700;
-            }
-
-            &:hover, &:focus-visible {
-                background: linear-gradient(135deg, rgba(56, 189, 248, 0.18) 0%, rgba(99, 102, 241, 0.14) 100%);
-                border-color: rgba(56, 189, 248, 0.55);
-                color: #ffffff;
-                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3), 0 0 12px rgba(56, 189, 248, 0.18);
-                transform: translateY(-1px);
-
-                .chip-year {
-                    background: rgba(56, 189, 248, 0.22);
-                    color: #ffffff;
-                }
-            }
-
-            &:active {
-                transform: translateY(0);
-            }
-
-            &.active {
-                background: linear-gradient(135deg, rgba(56, 189, 248, 0.24) 0%, rgba(99, 102, 241, 0.22) 100%);
-                border-color: $neon-cyan;
-                color: #ffffff;
-                box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
-
-                .chip-year {
-                    background: $neon-cyan;
-                    border-color: $neon-cyan;
-                    color: #020617;
-                }
-            }
+        .chip-year {
+          background: $neon-cyan;
+          border-color: $neon-cyan;
+          color: #020617;
         }
+      }
     }
+  }
 }
 
 // ==========================================
 // YEAR SELECTION MODAL (CENTURY / DECADE MATRIX)
 // ==========================================
 .custom-datepicker-year-modal {
-    position: fixed;
-    background: linear-gradient(165deg, rgba(14, 24, 50, 0.98) 0%, rgba(6, 11, 24, 0.995) 100%);
-    backdrop-filter: blur(32px) saturate(180%);
-    -webkit-backdrop-filter: blur(32px) saturate(180%);
-    border: 1px solid rgba(56, 189, 248, 0.42);
-    border-radius: 16px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.92),
-                0 0 28px rgba(56, 189, 248, 0.2),
-                inset 0 1px 0 rgba(255, 255, 255, 0.14);
-    z-index: 3000;
-    width: 268px;
-    max-width: calc(100vw - 24px);
-    padding: 13px;
-    box-sizing: border-box;
-    animation: datepickerEntrance 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-    user-select: none;
+  position: fixed;
+  background: linear-gradient(165deg, rgba(14, 24, 50, 0.98) 0%, rgba(6, 11, 24, 0.995) 100%);
+  backdrop-filter: blur(32px) saturate(180%);
+  -webkit-backdrop-filter: blur(32px) saturate(180%);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-radius: 16px;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.92),
+    0 0 28px rgba(56, 189, 248, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  z-index: 3000;
+  width: 268px;
+  max-width: calc(100vw - 24px);
+  padding: 13px;
+  box-sizing: border-box;
+  animation: datepickerEntrance 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
 }
 
 .datepicker-modal-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 4px;
-    margin-bottom: 10px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-    color: $color-text;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  color: $color-text;
 }
 
 .datepicker-modal-title-group {
-    flex: 1;
-    min-width: 0;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    padding: 2px 6px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1px;
-    cursor: pointer;
-    transition: all 0.16s ease;
-    outline: none;
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 2px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  outline: none;
 
-    &:not(:disabled):hover,
-    &:not(:disabled):focus-visible {
-        background: rgba(56, 189, 248, 0.12);
-        border-color: rgba(56, 189, 248, 0.3);
-    }
+  &:not(:disabled):hover,
+  &:not(:disabled):focus-visible {
+    background: rgba(56, 189, 248, 0.12);
+    border-color: rgba(56, 189, 248, 0.3);
+  }
 
-    &:disabled {
-        cursor: default;
-    }
+  &:disabled {
+    cursor: default;
+  }
 }
 
 .datepicker-modal-level {
-    font-family: $font-display;
-    font-size: 8.5px;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    color: #7dd3fc;
+  font-family: $font-display;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #7dd3fc;
 }
 
 .datepicker-modal-title {
-    font-family: $font-mono;
-    font-variant-numeric: tabular-nums;
-    font-size: 11.5px;
-    font-weight: 700;
-    color: #f8fafc;
-    letter-spacing: 0.03em;
-    white-space: nowrap;
+  font-family: $font-mono;
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
 }
 
 .datepicker-modal-right-controls {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .datepicker-modal-close {
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border-radius: 6px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: $color-text-muted;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: all 0.16s ease;
-    outline: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: $color-text-muted;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  outline: none;
 
-    svg {
-        width: 12px;
-        height: 12px;
-    }
+  svg {
+    width: 12px;
+    height: 12px;
+  }
 
-    &:hover, &:focus-visible {
-        background: rgba(239, 68, 68, 0.22);
-        border-color: rgba(239, 68, 68, 0.5);
-        color: #ffffff;
-    }
+  &:hover,
+  &:focus-visible {
+    background: rgba(239, 68, 68, 0.22);
+    border-color: rgba(239, 68, 68, 0.5);
+    color: #ffffff;
+  }
 }
 
 .datepicker-modal-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 5px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
 }
 
 .datepicker-modal-cell {
-    text-align: center;
-    padding: 8px 4px;
-    cursor: pointer;
-    font-size: 11px;
-    font-family: $font-mono;
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    color: #e2e8f0;
-    transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
-    user-select: none;
-    outline: none;
+  text-align: center;
+  padding: 8px 4px;
+  cursor: pointer;
+  font-size: 11px;
+  font-family: $font-mono;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+  outline: none;
 
-    &:hover, &:focus-visible {
-        background: rgba(56, 189, 248, 0.22);
-        border-color: rgba(56, 189, 248, 0.55);
-        color: #ffffff;
-        box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
-        transform: translateY(-1px);
-    }
+  &:hover,
+  &:focus-visible {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: rgba(56, 189, 248, 0.55);
+    color: #ffffff;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
+    transform: translateY(-1px);
+  }
 
-    &:active {
-        transform: translateY(0);
-    }
+  &:active {
+    transform: translateY(0);
+  }
 
-    &.out-of-range {
-        background: rgba(0, 0, 0, 0.25);
-        color: rgba(148, 163, 184, 0.4);
-        border-color: transparent;
-        opacity: 0.7;
-    }
+  &.out-of-range {
+    background: rgba(0, 0, 0, 0.25);
+    color: rgba(148, 163, 184, 0.4);
+    border-color: transparent;
+    opacity: 0.7;
+  }
 
-    &.active {
-        background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%) !important;
-        border-color: #7dd3fc !important;
-        color: #020617 !important;
-        font-weight: 800;
-        box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
-    }
+  &.active {
+    background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%) !important;
+    border-color: #7dd3fc !important;
+    color: #020617 !important;
+    font-weight: 800;
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
+  }
 }
 
 .datepicker-ephemeris-tooltip {
-    width: 330px !important;
-    padding: 12px 14px !important;
+  width: 330px !important;
+  padding: 12px 14px !important;
 
-    .ephemeris-detail-list {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        margin-top: 9px;
-        padding-top: 9px;
-        border-top: 1px solid rgba(56, 189, 248, 0.2);
+  .ephemeris-detail-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 9px;
+    padding-top: 9px;
+    border-top: 1px solid rgba(56, 189, 248, 0.2);
+  }
+
+  .ephemeris-detail-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(56, 189, 248, 0.16);
+  }
+
+  .ephemeris-detail-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ephemeris-detail-badge {
+    font-family: $font-mono;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    border-radius: 4px;
+    padding: 1px 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .ephemeris-detail-title {
+    font-family: $font-sans;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #f8fafc;
+    line-height: 1.25;
+  }
+
+  .ephemeris-detail-desc {
+    font-family: $font-sans;
+    font-size: 11px;
+    line-height: 1.42;
+    color: #cbd5e1;
+    margin: 0;
+  }
+
+  &.perf-telemetry-tooltip {
+    width: min(440px, calc(100vw - 24px)) !important;
+
+    .telemetry-detail-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+
+      @media (max-width: 480px) {
+        grid-template-columns: 1fr;
+      }
     }
 
-    .ephemeris-detail-item {
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        padding: 7px 9px;
-        border-radius: 8px;
-        background: rgba(15, 23, 42, 0.65);
-        border: 1px solid rgba(56, 189, 248, 0.16);
-    }
-
-    .ephemeris-detail-head {
-        display: flex;
-        align-items: center;
-        gap: 6px;
+    .telemetry-detail-item {
+      &[data-metric='fps'] {
+        border-color: rgba(56, 189, 248, 0.28);
+      }
+      &[data-metric='ms'] {
+        border-color: rgba(52, 211, 153, 0.28);
+      }
+      &[data-metric='calls'] {
+        border-color: rgba(167, 139, 250, 0.28);
+      }
+      &[data-metric='tris'] {
+        border-color: rgba(45, 212, 191, 0.28);
+      }
+      &[data-metric='tex'] {
+        border-color: rgba(251, 191, 36, 0.28);
+      }
+      &[data-metric='mem'] {
+        border-color: rgba(244, 114, 182, 0.28);
+      }
     }
 
     .ephemeris-detail-badge {
-        font-family: $font-mono;
-        font-size: 9.5px;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        color: #7dd3fc;
+      &[data-metric='fps'] {
+        color: #38bdf8;
         background: rgba(56, 189, 248, 0.14);
-        border: 1px solid rgba(56, 189, 248, 0.32);
-        border-radius: 4px;
-        padding: 1px 5px;
-        white-space: nowrap;
-        flex-shrink: 0;
+        border-color: rgba(56, 189, 248, 0.38);
+      }
+      &[data-metric='ms'] {
+        color: #34d399;
+        background: rgba(52, 211, 153, 0.14);
+        border-color: rgba(52, 211, 153, 0.38);
+      }
+      &[data-metric='calls'] {
+        color: #a78bfa;
+        background: rgba(167, 139, 250, 0.14);
+        border-color: rgba(167, 139, 250, 0.38);
+      }
+      &[data-metric='tris'] {
+        color: #2dd4bf;
+        background: rgba(45, 212, 191, 0.14);
+        border-color: rgba(45, 212, 191, 0.38);
+      }
+      &[data-metric='tex'] {
+        color: #fbbf24;
+        background: rgba(251, 191, 36, 0.14);
+        border-color: rgba(251, 191, 36, 0.38);
+      }
+      &[data-metric='mem'] {
+        color: #f472b6;
+        background: rgba(244, 114, 182, 0.14);
+        border-color: rgba(244, 114, 182, 0.38);
+      }
     }
-
-    .ephemeris-detail-title {
-        font-family: $font-sans;
-        font-size: 11.5px;
-        font-weight: 700;
-        color: #f8fafc;
-        line-height: 1.25;
-    }
-
-    .ephemeris-detail-desc {
-        font-family: $font-sans;
-        font-size: 11px;
-        line-height: 1.42;
-        color: #cbd5e1;
-        margin: 0;
-    }
-
-    &.perf-telemetry-tooltip {
-        width: min(440px, calc(100vw - 24px)) !important;
-
-        .telemetry-detail-list {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 8px;
-
-            @media (max-width: 480px) {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        .telemetry-detail-item {
-            &[data-metric="fps"] {
-                border-color: rgba(56, 189, 248, 0.28);
-            }
-            &[data-metric="ms"] {
-                border-color: rgba(52, 211, 153, 0.28);
-            }
-            &[data-metric="calls"] {
-                border-color: rgba(167, 139, 250, 0.28);
-            }
-            &[data-metric="tris"] {
-                border-color: rgba(45, 212, 191, 0.28);
-            }
-            &[data-metric="tex"] {
-                border-color: rgba(251, 191, 36, 0.28);
-            }
-            &[data-metric="mem"] {
-                border-color: rgba(244, 114, 182, 0.28);
-            }
-        }
-
-        .ephemeris-detail-badge {
-            &[data-metric="fps"] {
-                color: #38bdf8;
-                background: rgba(56, 189, 248, 0.14);
-                border-color: rgba(56, 189, 248, 0.38);
-            }
-            &[data-metric="ms"] {
-                color: #34d399;
-                background: rgba(52, 211, 153, 0.14);
-                border-color: rgba(52, 211, 153, 0.38);
-            }
-            &[data-metric="calls"] {
-                color: #a78bfa;
-                background: rgba(167, 139, 250, 0.14);
-                border-color: rgba(167, 139, 250, 0.38);
-            }
-            &[data-metric="tris"] {
-                color: #2dd4bf;
-                background: rgba(45, 212, 191, 0.14);
-                border-color: rgba(45, 212, 191, 0.38);
-            }
-            &[data-metric="tex"] {
-                color: #fbbf24;
-                background: rgba(251, 191, 36, 0.14);
-                border-color: rgba(251, 191, 36, 0.38);
-            }
-            &[data-metric="mem"] {
-                color: #f472b6;
-                background: rgba(244, 114, 182, 0.14);
-                border-color: rgba(244, 114, 182, 0.38);
-            }
-        }
-    }
+  }
 }

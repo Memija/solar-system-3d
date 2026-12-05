@@ -1,13 +1,13 @@
-import { NotFoundPage } from './components/NotFoundPage';
+import { NotFoundPage } from './components/NotFoundPage'
 
-const notFoundPage = new NotFoundPage();
+const notFoundPage = new NotFoundPage()
 
 window.addEventListener('beforeunload', () => {
-    notFoundPage.dispose();
-});
+  notFoundPage.dispose()
+})
 
 if (import.meta.hot) {
-    import.meta.hot.dispose(() => {
-        notFoundPage.dispose();
-    });
+  import.meta.hot.dispose(() => {
+    notFoundPage.dispose()
+  })
 }

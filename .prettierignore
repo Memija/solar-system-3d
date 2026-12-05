@@ -1,0 +1,24 @@
+# Dependencies & lockfiles
+node_modules
+package-lock.json
+
+# Build & benchmark outputs
+dist
+dist-ssr
+perf-results
+
+# Coverage & audit reports
+coverage
+coverage-ts
+.lighthouseci
+lighthouse-reports
+zap-reports
+sarif-results
+codeql-db
+cyclonedx.sbom.json
+spdx.sbom.json
+*.sarif
+
+# Verbatim SPDX license & attribution text
+LICENSE
+NOTICE

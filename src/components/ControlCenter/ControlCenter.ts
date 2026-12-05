@@ -1,0 +1,433 @@
+import { i18n } from '../../i18n'
+import type { ControlCenterTab, SvgIconName } from '../../types'
+import { svgIcon } from '../../utils/ui/svg-icons'
+import { isLazyModalOpen } from '../Modal/SecondaryModals'
+import type { SceneManager } from '../Scene/SceneManager'
+import type { UIManager } from '../UIManager'
+import type { ControlCenterSyncState } from './ControlCenterSync'
+import {
+  getControlCenterTabLabel,
+  syncControlCenterSwitches,
+  syncControlCenterTimePanel,
+  updateControlCenterTranslations,
+} from './ControlCenterSync'
+import { createCameraPanel, createOpticsPanel, createSystemPanel } from './ControlCenterSystemTabs'
+import type { ControlCenterPanelContext } from './ControlCenterTabs'
+import {
+  CONTROL_CENTER_DEFAULT_TIME_SCALE,
+  createLayersPanel,
+  createTargetPanel,
+  createTimePanel,
+} from './ControlCenterTabs'
+import { ControlCenterTooltipController } from './ControlCenterTooltip'
+
+export type { ControlCenterTab }
+
+const TAB_ORDER: ControlCenterTab[] = ['target', 'time', 'layers', 'camera', 'optics', 'system']
+
+export class ControlCenter {
+  uiManager: UIManager
+  sceneManager: SceneManager
+  uiContainer: HTMLElement
+
+  drawerElement: HTMLElement
+  backdropElement: HTMLElement
+  activeTab: ControlCenterTab = 'target'
+  isOpen: boolean = false
+  public tooltipElement: HTMLElement | null = null
+  public activeInfoModal: HTMLElement | null = null
+
+  private readonly tooltipController: ControlCenterTooltipController
+  private readonly tabButtons = new Map<ControlCenterTab, HTMLElement>()
+  private readonly tabPanels = new Map<ControlCenterTab, HTMLElement>()
+  private readonly switches = new Map<string, HTMLInputElement>()
+  private readonly presetButtons = new Map<string, HTMLElement>()
+  private readonly targetChipButtons = new Map<string, HTMLElement>()
+  private readonly camModeButtons = new Map<string, HTMLElement>()
+  private tourSpeedDisplay: HTMLElement | null = null
+  private mainTitleEl: HTMLElement | null = null
+  private subTitleEl: HTMLElement | null = null
+  private closeBtnEl: HTMLElement | null = null
+
+  private onKeyDownBound: ((e: KeyboardEvent) => void) | null = null
+  private onFullscreenChangeBound: (() => void) | null = null
+  private unregisterI18n: (() => void) | null = null
+  private lastSyncedTimeScale: number = NaN
+
+  constructor(uiManager: UIManager, sceneManager: SceneManager, uiContainer: HTMLElement) {
+    this.uiManager = uiManager
+    this.sceneManager = sceneManager
+    this.uiContainer = uiContainer
+    this.tooltipController = new ControlCenterTooltipController(uiContainer)
+
+    this.backdropElement = this.createBackdrop()
+    this.drawerElement = this.createDrawer()
+
+    this.uiContainer.appendChild(this.backdropElement)
+    this.uiContainer.appendChild(this.drawerElement)
+
+    this.syncTimePanel()
+    this.initEventListeners()
+  }
+
+  private getSyncState(): ControlCenterSyncState {
+    return {
+      uiManager: this.uiManager,
+      sceneManager: this.sceneManager,
+      drawerElement: this.drawerElement,
+      mainTitleEl: this.mainTitleEl,
+      subTitleEl: this.subTitleEl,
+      closeBtnEl: this.closeBtnEl,
+      tourSpeedDisplay: this.tourSpeedDisplay,
+      tabButtons: this.tabButtons,
+      switches: this.switches,
+      presetButtons: this.presetButtons,
+      targetChipButtons: this.targetChipButtons,
+      camModeButtons: this.camModeButtons,
+    }
+  }
+
+  private createBackdrop(): HTMLElement {
+    const backdrop = document.createElement('div')
+    backdrop.className = 'drawer-backdrop'
+    backdrop.onclick = () => this.close()
+    return backdrop
+  }
+
+  private createDrawer(): HTMLElement {
+    const drawer = document.createElement('aside')
+    drawer.id = 'unifiedControlCenter'
+    drawer.className = 'unified-control-drawer closed'
+    drawer.setAttribute('aria-label', 'Observatory Control Center')
+
+    const header = document.createElement('div')
+    header.className = 'drawer-header'
+
+    const titleGroup = document.createElement('div')
+    titleGroup.className = 'drawer-title-group'
+
+    const mainTitle = document.createElement('span')
+    mainTitle.className = 'drawer-main-title'
+    mainTitle.textContent = i18n.t('controls.drawerTitle') || 'Observatory Command'
+    titleGroup.appendChild(mainTitle)
+    this.mainTitleEl = mainTitle
+
+    const subTitle = document.createElement('span')
+    subTitle.className = 'drawer-sub-title'
+    subTitle.textContent =
+      i18n.t('controls.drawerSubtitle') || 'Unified Celestial Simulation Controls'
+    titleGroup.appendChild(subTitle)
+    this.subTitleEl = subTitle
+
+    header.appendChild(titleGroup)
+
+    const closeBtn = document.createElement('button')
+    closeBtn.className = 'drawer-close-btn'
+    closeBtn.type = 'button'
+    closeBtn.setAttribute('aria-label', i18n.t('ui.close') || 'Close Menu')
+    closeBtn.innerHTML = svgIcon('close')
+    closeBtn.onclick = () => this.close()
+    header.appendChild(closeBtn)
+    this.closeBtnEl = closeBtn
+
+    drawer.appendChild(header)
+    drawer.appendChild(this.createTabsStrip())
+
+    const body = document.createElement('div')
+    body.className = 'drawer-body'
+
+    const panelCtx: ControlCenterPanelContext = {
+      uiManager: this.uiManager,
+      sceneManager: this.sceneManager,
+      switches: this.switches,
+      presetButtons: this.presetButtons,
+      targetChipButtons: this.targetChipButtons,
+      camModeButtons: this.camModeButtons,
+      configureTabPanel: (panel, tab) => this.configureTabPanel(panel, tab),
+      createInfoButton: (optionId, label) => this.createInfoButton(optionId, label),
+      syncSwitches: () => this.syncSwitches(),
+      syncTimePanel: () => this.syncTimePanel(),
+      updateActiveTargetChips: (targetName) => this.updateActiveTargetChips(targetName),
+      closeDrawer: () => this.close(),
+      setTourSpeedDisplay: (el) => {
+        this.tourSpeedDisplay = el
+      },
+    }
+
+    body.appendChild(createTargetPanel(panelCtx))
+    body.appendChild(createTimePanel(panelCtx))
+    body.appendChild(createLayersPanel(panelCtx))
+    body.appendChild(createCameraPanel(panelCtx))
+    body.appendChild(createOpticsPanel(panelCtx))
+    body.appendChild(createSystemPanel(panelCtx))
+
+    drawer.addEventListener('scroll', () => this.hideOptionTooltip(), { passive: true })
+    body.addEventListener('scroll', () => this.hideOptionTooltip(), { passive: true })
+
+    drawer.appendChild(body)
+    return drawer
+  }
+
+  private createTabsStrip(): HTMLElement {
+    const tabsStrip = document.createElement('div')
+    tabsStrip.className = 'drawer-tabs-strip'
+    tabsStrip.setAttribute('role', 'tablist')
+
+    const tabsConfig: Array<{ id: ControlCenterTab; icon: SvgIconName }> = [
+      { id: 'target', icon: 'target' },
+      { id: 'time', icon: 'time' },
+      { id: 'layers', icon: 'layers' },
+      { id: 'camera', icon: 'camera' },
+      { id: 'optics', icon: 'optics' },
+      { id: 'system', icon: 'system' },
+    ]
+
+    tabsConfig.forEach((cfg) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      const isSelected = cfg.id === this.activeTab
+      btn.className = `drawer-tab ${isSelected ? 'active' : ''}`
+      btn.dataset.tab = cfg.id
+      btn.id = `ctrl-tab-${cfg.id}`
+      btn.setAttribute('role', 'tab')
+      btn.setAttribute('aria-selected', String(isSelected))
+      btn.setAttribute('aria-controls', `ctrl-panel-${cfg.id}`)
+      btn.tabIndex = isSelected ? 0 : -1
+
+      const iconSpan = document.createElement('span')
+      iconSpan.className = 'tab-icon'
+      iconSpan.innerHTML = svgIcon(cfg.icon)
+      btn.appendChild(iconSpan)
+
+      const labelSpan = document.createElement('span')
+      labelSpan.className = 'tab-label'
+      const label = getControlCenterTabLabel(cfg.id)
+      labelSpan.textContent = label
+      btn.appendChild(labelSpan)
+
+      btn.title = label
+      btn.setAttribute('aria-label', label)
+      btn.onclick = () => this.switchTab(cfg.id)
+      tabsStrip.appendChild(btn)
+      this.tabButtons.set(cfg.id, btn)
+    })
+
+    tabsStrip.addEventListener('keydown', (e: KeyboardEvent) => {
+      const currIdx = TAB_ORDER.indexOf(this.activeTab)
+      if (currIdx === -1) {
+        return
+      }
+      let nextIdx = -1
+      if (e.key === 'ArrowRight') {
+        nextIdx = (currIdx + 1) % TAB_ORDER.length
+      } else if (e.key === 'ArrowLeft') {
+        nextIdx = (currIdx - 1 + TAB_ORDER.length) % TAB_ORDER.length
+      } else if (e.key === 'Home') {
+        nextIdx = 0
+      } else if (e.key === 'End') {
+        nextIdx = TAB_ORDER.length - 1
+      }
+
+      if (nextIdx !== -1) {
+        e.preventDefault()
+        const nextTab = TAB_ORDER[nextIdx]
+        this.switchTab(nextTab)
+        this.tabButtons.get(nextTab)?.focus()
+      }
+    })
+
+    return tabsStrip
+  }
+
+  private configureTabPanel(panel: HTMLElement, tab: ControlCenterTab): void {
+    panel.className = `drawer-panel ${this.activeTab === tab ? 'active' : ''}`
+    panel.dataset.panel = tab
+    panel.id = `ctrl-panel-${tab}`
+    panel.setAttribute('role', 'tabpanel')
+    panel.setAttribute('aria-labelledby', `ctrl-tab-${tab}`)
+    this.tabPanels.set(tab, panel)
+  }
+
+  public createInfoButton(optionId: string, label: string): HTMLButtonElement {
+    const btn = this.tooltipController.createInfoButton(optionId, label)
+    const syncRef = () => {
+      this.tooltipElement = this.tooltipController.tooltipElement
+      this.activeInfoModal = this.tooltipController.tooltipElement
+    }
+    btn.addEventListener('mouseenter', syncRef)
+    btn.addEventListener('focus', syncRef)
+    btn.addEventListener('click', syncRef)
+    return btn
+  }
+
+  public showOptionTooltip(optionId: string, targetEl: HTMLElement): void {
+    this.tooltipController.show(optionId, targetEl)
+    this.tooltipElement = this.tooltipController.tooltipElement
+    this.activeInfoModal = this.tooltipController.tooltipElement
+  }
+
+  public hideOptionTooltip(): void {
+    this.tooltipController.hide()
+  }
+
+  public openOptionInfoModal(optionId: string): void {
+    const btn = this.drawerElement?.querySelector<HTMLElement>(
+      `.ctrl-info-btn[data-option-id="${optionId}"]`,
+    )
+    this.showOptionTooltip(optionId, btn || this.drawerElement)
+  }
+
+  public closeOptionInfoModal(): void {
+    this.tooltipController.destroy()
+    this.tooltipElement = null
+    this.activeInfoModal = null
+  }
+
+  public toggle(forceOpen?: boolean): void {
+    this.isOpen = forceOpen !== undefined ? forceOpen : !this.isOpen
+
+    if (this.isOpen) {
+      this.uiManager?.closeLangDropdown?.()
+      if (this.uiManager?.customDatePicker?.isOpen) {
+        this.uiManager.customDatePicker.closePopup()
+      }
+      if (isLazyModalOpen(this.uiManager, '_headerSlotsModal', 'headerSlotsModal')) {
+        this.uiManager.headerSlotsModal.hide()
+        this.uiManager?.syncHeaderSlotsTriggerState?.()
+      }
+      if (isLazyModalOpen(this.uiManager, '_shortcutsModal', 'shortcutsModal')) {
+        this.uiManager.shortcutsModal.hide()
+      }
+      if (isLazyModalOpen(this.uiManager, '_eventModal', 'eventModal')) {
+        this.uiManager.eventModal.hide()
+      }
+      this.drawerElement.classList.remove('closed')
+      this.backdropElement.classList.add('open')
+      this.syncTimePanel()
+      this.syncSwitches()
+    } else {
+      this.drawerElement.classList.add('closed')
+      this.backdropElement.classList.remove('open')
+    }
+
+    const controlsBtn = document.getElementById('hudControlsBtn')
+    if (controlsBtn) {
+      controlsBtn.classList.toggle('active', this.isOpen)
+      controlsBtn.setAttribute('aria-expanded', String(this.isOpen))
+    }
+  }
+
+  public open(tab?: ControlCenterTab): void {
+    if (tab) {
+      this.switchTab(tab)
+    }
+    this.toggle(true)
+  }
+
+  public close(): void {
+    this.hideOptionTooltip()
+    this.toggle(false)
+  }
+
+  public switchTab(tab: ControlCenterTab): void {
+    this.activeTab = tab
+
+    this.tabButtons.forEach((btn, id) => {
+      const isSelected = id === tab
+      btn.classList.toggle('active', isSelected)
+      btn.setAttribute('aria-selected', String(isSelected))
+      btn.tabIndex = isSelected ? 0 : -1
+    })
+
+    this.tabPanels.forEach((panel, id) => {
+      panel.classList.toggle('active', id === tab)
+    })
+  }
+
+  public updateActiveTargetChips(targetName: string): void {
+    this.targetChipButtons.forEach((btn, name) => {
+      btn.classList.toggle('active', name === targetName)
+    })
+  }
+
+  public syncTimePanel(): void {
+    const currentSpeed = this.sceneManager?.timeScale ?? CONTROL_CENTER_DEFAULT_TIME_SCALE
+    if (currentSpeed === this.lastSyncedTimeScale) {
+      return
+    }
+    this.lastSyncedTimeScale = syncControlCenterTimePanel(this.sceneManager, this.presetButtons)
+  }
+
+  public syncSwitches(): void {
+    syncControlCenterSwitches(this.getSyncState())
+  }
+
+  public updateTranslations(): void {
+    updateControlCenterTranslations(this.getSyncState())
+    this.hideOptionTooltip()
+    this.syncTimePanel()
+    this.syncSwitches()
+  }
+
+  private initEventListeners(): void {
+    this.onKeyDownBound = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') {
+        return
+      }
+      if (this.tooltipController.isVisible()) {
+        this.hideOptionTooltip()
+        e.stopImmediatePropagation()
+        return
+      }
+      const ui = this.uiManager
+      const hasHigherOverlay =
+        ui?.customDatePicker?.isYearModalActive?.() ||
+        ui?.customDatePicker?.isOpen ||
+        (typeof document !== 'undefined' &&
+          Boolean(document.querySelector('.lang-switcher-container.open'))) ||
+        isLazyModalOpen(ui, '_shortcutsModal', 'shortcutsModal') ||
+        isLazyModalOpen(ui, '_headerSlotsModal', 'headerSlotsModal') ||
+        isLazyModalOpen(ui, '_eventModal', 'eventModal') ||
+        isLazyModalOpen(ui, '_modal', 'modal')
+
+      if (hasHigherOverlay) {
+        return
+      }
+      if (this.isOpen) {
+        this.close()
+      }
+    }
+    window.addEventListener('keydown', this.onKeyDownBound)
+
+    if (typeof document !== 'undefined') {
+      this.onFullscreenChangeBound = () => this.syncSwitches()
+      document.addEventListener('fullscreenchange', this.onFullscreenChangeBound)
+    }
+
+    this.unregisterI18n = i18n.onLanguageChange(() => {
+      this.updateTranslations()
+    })
+  }
+
+  public dispose(): void {
+    this.closeOptionInfoModal()
+    if (this.unregisterI18n) {
+      this.unregisterI18n()
+      this.unregisterI18n = null
+    }
+    if (this.onKeyDownBound) {
+      window.removeEventListener('keydown', this.onKeyDownBound)
+      this.onKeyDownBound = null
+    }
+    if (this.onFullscreenChangeBound && typeof document !== 'undefined') {
+      document.removeEventListener('fullscreenchange', this.onFullscreenChangeBound)
+      this.onFullscreenChangeBound = null
+    }
+    if (this.drawerElement.parentElement) {
+      this.drawerElement.parentElement.removeChild(this.drawerElement)
+    }
+    if (this.backdropElement.parentElement) {
+      this.backdropElement.parentElement.removeChild(this.backdropElement)
+    }
+  }
+}
