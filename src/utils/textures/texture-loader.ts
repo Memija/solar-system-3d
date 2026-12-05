@@ -246,12 +246,34 @@ export async function loadPrebakedTextureAsync(
   }
 }
 
+function applyDeferredTextureToEntry(
+  item: {
+    material: THREE.MeshStandardMaterial
+    placeholderMap: THREE.CanvasTexture
+    placeholderBump: THREE.CanvasTexture | null
+  },
+  fullMap: THREE.CanvasTexture,
+  fullBump: THREE.CanvasTexture | null,
+): void {
+  item.material.map = fullMap
+  item.material.color.setHex(0xffffff)
+  if (fullBump) {
+    item.material.bumpMap = fullBump
+  }
+  if (!item.placeholderMap.userData?.shared) {
+    item.placeholderMap.dispose()
+  }
+  if (item.placeholderBump && !item.placeholderBump.userData?.shared) {
+    item.placeholderBump.dispose()
+  }
+}
+
 export function ensureDeferredLoaded(
   name: string,
   resolver: ProceduralTextureResolver,
   onLoaded?: (name: string) => void,
 ): void {
-  if (textureCache.has(name) || loadingDeferred.has(name)) {
+  if (loadingDeferred.has(name)) {
     return
   }
   const matching = deferredQueue.filter((it) => it.name === name)
@@ -259,6 +281,21 @@ export function ensureDeferredLoaded(
     return
   }
   setDeferredQueue(deferredQueue.filter((it) => it.name !== name))
+
+  const cachedMap = textureCache.get(name)
+  if (cachedMap) {
+    const cachedBump =
+      name === 'Moon'
+        ? cachedMap
+        : (textureCache.get(`${name}_Bump`) ??
+          (BUMP_WORLDS.has(name) ? resolver.getPlanetBumpMap(name) : null))
+    for (const item of matching) {
+      applyDeferredTextureToEntry(item, cachedMap, cachedBump)
+    }
+    onLoaded?.(name)
+    return
+  }
+
   loadingDeferred.add(name)
 
   const isMobile = isSmallViewport()
@@ -273,17 +310,7 @@ export function ensureDeferredLoaded(
         ? fullMap
         : (prebakedBump ?? (BUMP_WORLDS.has(name) ? resolver.getPlanetBumpMap(name) : null))
     for (const item of matching) {
-      item.material.map = fullMap
-      item.material.color.setHex(0xffffff)
-      if (fullBump) {
-        item.material.bumpMap = fullBump
-      }
-      if (!item.placeholderMap.userData?.shared) {
-        item.placeholderMap.dispose()
-      }
-      if (item.placeholderBump && !item.placeholderBump.userData?.shared) {
-        item.placeholderBump.dispose()
-      }
+      applyDeferredTextureToEntry(item, fullMap, fullBump)
     }
     loadingDeferred.delete(name)
     onLoaded?.(name)
@@ -352,17 +379,7 @@ export async function loadDeferredTexturesAsync(
         : (prebakedBump ??
           (BUMP_WORLDS.has(item.name) ? resolver.getPlanetBumpMap(item.name) : null))
 
-    item.material.map = fullMap
-    item.material.color.setHex(0xffffff)
-    if (fullBump) {
-      item.material.bumpMap = fullBump
-    }
-    if (!item.placeholderMap.userData?.shared) {
-      item.placeholderMap.dispose()
-    }
-    if (item.placeholderBump && !item.placeholderBump.userData?.shared) {
-      item.placeholderBump.dispose()
-    }
+    applyDeferredTextureToEntry(item, fullMap, fullBump)
     onEachLoaded?.(item.name)
 
     // Yield between background texture swaps so steady-state frame pacing stays smooth
@@ -420,6 +437,9 @@ export async function prewarmTexturesAsync(
       if (!prebakedBump) {
         resolver.getPlanetBumpMap(name)
       }
+    }
+    if (deferredQueue.some((it) => it.name === name)) {
+      ensureDeferredLoaded(name, resolver)
     }
     onProgress?.(i + 1, total, name)
     // Yield to browser paint loop only when the frame budget (~10ms) is exceeded

@@ -51,16 +51,21 @@ describe('Mobile Responsiveness & Touch Support', () => {
     it('should report 100px size for short mobile landscape screens (<= 500px height)', () => {
       const origW = window.innerWidth
       const origH = window.innerHeight
+      const origDpr = window.devicePixelRatio
       try {
         window.innerWidth = 844
         window.innerHeight = 390
+        Object.defineProperty(window, 'devicePixelRatio', { value: 3, configurable: true })
         const minimap = new Minimap(mockSceneManager, container)
         expect(minimap.getEffectiveSize()).toBe(100)
         expect(minimap.size).toBe(100)
+        expect(minimap.canvas.width).toBe(200)
+        minimap.update()
         minimap.dispose()
       } finally {
         window.innerWidth = origW
         window.innerHeight = origH
+        Object.defineProperty(window, 'devicePixelRatio', { value: origDpr, configurable: true })
       }
     })
 

@@ -47,9 +47,13 @@ export class Minimap {
     return this.sceneManager.realisticDistances ? 5850 : this.maxDistance
   }
 
+  private getCanvasDpr(): number {
+    return typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1
+  }
+
   resize(newSize: number): void {
     this.size = newSize
-    const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1
+    const dpr = this.getCanvasDpr()
     this.canvas.width = this.size * dpr
     this.canvas.height = this.size * dpr
     this.canvas.style.width = `${this.size}px`
@@ -67,7 +71,7 @@ export class Minimap {
       this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     }
 
-    const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1
+    const dpr = this.getCanvasDpr()
     this.canvas = document.createElement('canvas')
     this.canvas.width = this.size * dpr
     this.canvas.height = this.size * dpr
@@ -210,7 +214,8 @@ export class Minimap {
     targetCtx.restore()
 
     const unitAU = i18n.t('measurement.unitAU') || 'AU'
-    const showRingText = this.size >= 160
+    const showDesktopRings = this.size >= 160
+    const showCompactMidRing = this.size >= 115 && this.size < 160
     targetCtx.fillStyle = 'rgba(186, 230, 253, 0.78)'
     targetCtx.font = `600 ${8.5 * dpr}px "JetBrains Mono", "Orbitron", monospace`
     targetCtx.textAlign = 'center'
@@ -222,7 +227,7 @@ export class Minimap {
       targetCtx.lineWidth = 1 * dpr
       targetCtx.stroke()
 
-      if (showRingText || i % 2 === 0) {
+      if ((showDesktopRings && i <= 3) || (showCompactMidRing && i === 2)) {
         targetCtx.fillText(`${i * 10} ${unitAU}`, cx, cy - r + 10 * dpr)
       }
     }
@@ -316,7 +321,7 @@ export class Minimap {
     this.lastDrawTime = now
 
     const ctx = this.context
-    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1
+    const dpr = this.getCanvasDpr()
     const width = this.size * dpr
     const height = this.size * dpr
     const cx = width / 2

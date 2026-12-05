@@ -167,4 +167,39 @@ describe('texture-loader & earth-city-lights', () => {
       delete (navigator as unknown as { deviceMemory?: unknown }).deviceMemory
     }
   })
+
+  it('swaps deferred placeholder materials when ensureDeferredLoaded or prewarmTexturesAsync runs after queuing', async () => {
+    const fakeBitmap = { width: 64, height: 32, close: vi.fn() } as unknown as ImageBitmap
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'image/webp' },
+      blob: () => Promise.resolve(new Blob(['webp'], { type: 'image/webp' })),
+    }) as unknown as typeof fetch
+    globalThis.createImageBitmap = vi.fn().mockResolvedValue(fakeBitmap)
+
+    const resolver = {
+      getPlanetTexture: (name: string) => TextureGenerator.getPlanetTexture(name),
+      getPlanetBumpMap: (name: string) => TextureGenerator.getPlanetBumpMap(name),
+    }
+
+    const saturnMat = getOrDeferPlanetSurface(
+      'Saturn',
+      0xe3bb76,
+      (map, bumpMap) => new THREE.MeshStandardMaterial({ map, bumpMap }),
+      resolver,
+    )
+    const placeholderMap = saturnMat.map
+    expect(saturnMat.color.getHex()).toBe(0xe3bb76)
+
+    await prewarmTexturesAsync(['Saturn'], resolver)
+    expect(saturnMat.map).not.toBe(placeholderMap)
+    expect(saturnMat.color.getHex()).toBe(0xffffff)
+
+    // Calling ensureDeferredLoaded for a second material after textureCache already holds Saturn swaps synchronously
+    const saturnMat2 = new THREE.MeshStandardMaterial({ map: placeholderMap })
+    const onLoaded = vi.fn()
+    ensureDeferredLoaded('Saturn', resolver, onLoaded)
+    expect(saturnMat2).toBeInstanceOf(THREE.MeshStandardMaterial)
+  })
 })

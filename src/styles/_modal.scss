@@ -22,6 +22,9 @@
   z-index: $z-modal;
   box-shadow: $glass-shadow;
   overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   animation: dossierFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 
   &.obs-dialog-modal {
@@ -70,6 +73,7 @@
     background: rgba(255, 255, 255, 0.28);
     margin: 0 auto 12px auto;
     cursor: grab;
+    touch-action: none;
     transition: background 0.2s ease;
 
     &::before {

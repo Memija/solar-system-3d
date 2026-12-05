@@ -317,6 +317,7 @@ export function disposeSceneManager(host: SceneLifecycleHost, rt: SceneRuntimeSt
     window.removeEventListener('orientationchange', rt.onOrientationChangeBound)
     window.removeEventListener('pointermove', rt.surfaceLookBindings.onPointerMove)
     window.removeEventListener('pointerup', rt.surfaceLookBindings.onPointerUp)
+    window.removeEventListener('pointercancel', rt.surfaceLookBindings.onPointerUp)
   }
   host.renderer?.domElement?.removeEventListener?.(
     'pointerdown',

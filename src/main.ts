@@ -222,7 +222,12 @@ function bootObservatory(): void {
     // textured worlds without pulling ~2.4 MB of unseen moon/dwarf bump maps.
     let mobileWarmupAttached = false
     let onFirstMobileInteraction: (() => void) | null = null
+    let mobileWarmupTimer: number | null = null
     const detachMobileWarmup = (): void => {
+      if (mobileWarmupTimer !== null) {
+        window.clearTimeout(mobileWarmupTimer)
+        mobileWarmupTimer = null
+      }
       if (!mobileWarmupAttached || !onFirstMobileInteraction) {
         return
       }
@@ -237,22 +242,26 @@ function bootObservatory(): void {
       void loadingScreen.complete().then(() => {
         document.getElementById('critical-loading-css')?.remove()
         if (!shouldPrewarmAllWorlds && !isDataSaver) {
-          onFirstMobileInteraction = () => {
+          const warmMajorPlanets = (): void => {
             detachMobileWarmup()
-            void TextureGenerator.prewarmTexturesAsync([...PREWARM_WORLD_TEXTURES]).then(() => {
-              sceneManager.markRenderDirty()
-            })
+            for (const worldName of PREWARM_WORLD_TEXTURES) {
+              TextureGenerator.ensureDeferredLoaded(worldName, () => {
+                sceneManager.markRenderDirty()
+              })
+            }
           }
+          onFirstMobileInteraction = warmMajorPlanets
           mobileWarmupAttached = true
-          window.addEventListener('pointerdown', onFirstMobileInteraction, {
+          window.addEventListener('pointerdown', warmMajorPlanets, {
             once: true,
             passive: true,
           })
-          window.addEventListener('wheel', onFirstMobileInteraction, {
+          window.addEventListener('wheel', warmMajorPlanets, {
             once: true,
             passive: true,
           })
-          window.addEventListener('keydown', onFirstMobileInteraction, { once: true })
+          window.addEventListener('keydown', warmMajorPlanets, { once: true })
+          mobileWarmupTimer = window.setTimeout(warmMajorPlanets, 4500)
         }
       })
     })

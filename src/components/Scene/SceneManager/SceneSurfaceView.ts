@@ -72,17 +72,24 @@ export function attachSurfaceLookControls(params: {
     }
   }
 
+  let activePointerId: number | null = null
+
   const onPointerDown = (e: PointerEvent) => {
-    if (!hasSurfaceView()) {
+    if (!hasSurfaceView() || e.isPrimary === false) {
       return
     }
+    activePointerId = e.pointerId
     lookState.isSurfaceDragging = true
     lookState.surfaceLastX = e.clientX
     lookState.surfaceLastY = e.clientY
   }
 
   const onPointerMove = (e: PointerEvent) => {
-    if (!hasSurfaceView() || !lookState.isSurfaceDragging) {
+    if (
+      !hasSurfaceView() ||
+      !lookState.isSurfaceDragging ||
+      (activePointerId !== null && e.pointerId !== activePointerId)
+    ) {
       return
     }
     const dx = e.clientX - lookState.surfaceLastX
@@ -95,12 +102,14 @@ export function attachSurfaceLookControls(params: {
   }
 
   const onPointerUp = () => {
+    activePointerId = null
     lookState.isSurfaceDragging = false
   }
 
   domElement.addEventListener('pointerdown', onPointerDown)
   window.addEventListener('pointermove', onPointerMove)
   window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerUp)
 
   return { onPointerDown, onPointerMove, onPointerUp }
 }

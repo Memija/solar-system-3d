@@ -248,6 +248,7 @@ export function buildNavigationHeader(callbacks: DatePickerBuilderCallbacks): {
 
   const yearInput = document.createElement('input')
   yearInput.type = 'text'
+  yearInput.inputMode = 'numeric'
   yearInput.className = 'custom-datepicker-input'
   yearInput.setAttribute('aria-label', 'Observation Year')
   yearInput.title = 'Click to browse centuries, or type year & press Enter'
