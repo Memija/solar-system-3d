@@ -1,6 +1,10 @@
 import { getSettingOptionInfo } from '../../data/setting-options-data'
 import { i18n } from '../../i18n'
 import type { ControlCenterTab } from '../../types'
+import {
+  isKeyboardShortcutsUiSupported,
+  isMobileViewport,
+} from '../../utils/ui/device-capabilities'
 import { stripLeadingEmoji } from '../../utils/ui/svg-icons'
 import { stripShortcutFromLabel } from '../Header/HeaderSlotsManager'
 import type { SceneManager } from '../Scene/SceneManager'
@@ -143,6 +147,16 @@ export function syncControlCenterSwitches(state: ControlCenterSyncState): void {
     const active = key === 'surface' ? isSurface : key === 'detach' ? isFree : isOrbit
     btn.classList.toggle('active', active)
     btn.parentElement?.classList.toggle('active', active)
+  })
+
+  const shortcutsBtn = state.drawerElement.querySelector<HTMLButtonElement>('.shortcuts-action-btn')
+  if (shortcutsBtn) {
+    shortcutsBtn.hidden = !isKeyboardShortcutsUiSupported()
+  }
+
+  const hideDesktopOnly = isMobileViewport()
+  state.drawerElement.querySelectorAll<HTMLElement>('.desktop-only-control').forEach((row) => {
+    row.hidden = hideDesktopOnly
   })
 
   updateHeaderSlots(state.uiManager)

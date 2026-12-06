@@ -365,6 +365,51 @@ describe('ControlCenter Component', () => {
     expect(mockUIManager.toggleShortcutsModal).toHaveBeenCalledTimes(1)
   })
 
+  it('hides the keyboard shortcuts button on touch-only mobile devices and restores it when returning to desktop', () => {
+    const originalMatchMedia = window.matchMedia
+    let isMobileEmulation = true
+    window.matchMedia = vi.fn((query: string) => ({
+      matches:
+        isMobileEmulation &&
+        (query === '(hover: none) and (pointer: coarse)' || query === '(max-width: 768px)'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+
+    try {
+      controlCenter.dispose()
+      controlCenter = new ControlCenter(
+        mockUIManager as unknown as UIManager,
+        mockSceneManager as unknown as SceneManager,
+        container,
+      )
+      const systemPanel = controlCenter.drawerElement.querySelector(
+        '.drawer-panel[data-panel="system"]',
+      )
+      const shortcutsBtn = systemPanel?.querySelector<HTMLButtonElement>('.shortcuts-action-btn')
+      const desktopOnlyRows = Array.from(
+        systemPanel?.querySelectorAll<HTMLElement>('.desktop-only-control') ?? [],
+      )
+      expect(systemPanel?.querySelector('.snap-action-btn')).not.toBeNull()
+      expect(shortcutsBtn?.hidden).toBe(true)
+      expect(desktopOnlyRows.length).toBe(2)
+      expect(desktopOnlyRows.every((row) => row.hidden)).toBe(true)
+
+      // Switching back to desktop/laptop view restores shortcuts button and minimap/telemetry rows on sync without reload
+      isMobileEmulation = false
+      controlCenter.syncSwitches()
+      expect(shortcutsBtn?.hidden).toBe(false)
+      expect(desktopOnlyRows.every((row) => !row.hidden)).toBe(true)
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
+  })
+
   it('renders a fullscreen switch when the Fullscreen API is available', () => {
     const root = document.documentElement as HTMLElement & {
       requestFullscreen?: () => Promise<void>

@@ -142,4 +142,38 @@ describe('PerformanceMonitor', () => {
 
     i18n.setLanguage('en')
   })
+
+  it('skips DOM metric updates while on a mobile viewport', () => {
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query === '(max-width: 768px)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+
+    try {
+      monitor.dispose()
+      const mobileContainer = document.createElement('div')
+      document.body.appendChild(mobileContainer)
+      const mobileMonitor = new PerformanceMonitor(renderer, mobileContainer)
+      const callsEl = mobileContainer.querySelector('#perfCalls') as HTMLElement
+
+      // Initial value remains '0' because mobile viewport skips renderMetrics()
+      expect(callsEl.textContent).toBe('0')
+      mobileMonitor.update(1000)
+      mobileMonitor.update(1016.6)
+      mobileMonitor.update(1300)
+      expect(callsEl.textContent).toBe('0')
+
+      mobileMonitor.dispose()
+      mobileContainer.remove()
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
+  })
 })

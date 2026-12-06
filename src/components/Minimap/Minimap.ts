@@ -2,6 +2,7 @@ import * as THREE from 'three'
 
 import { i18n } from '../../i18n'
 import { PreferencesManager } from '../../store/preferences-manager'
+import { isMobileViewport } from '../../utils/ui/device-capabilities'
 import type { SceneManager } from '../Scene/SceneManager'
 
 export class Minimap {
@@ -125,7 +126,7 @@ export class Minimap {
   }
 
   onPointerDown(event: PointerEvent): void {
-    if (!this.isVisible) {
+    if (!this.isVisible || isMobileViewport()) {
       return
     }
     event.stopPropagation()
@@ -310,7 +311,7 @@ export class Minimap {
   }
 
   update(): void {
-    if (!this.isVisible) {
+    if (!this.isVisible || isMobileViewport()) {
       return
     }
 

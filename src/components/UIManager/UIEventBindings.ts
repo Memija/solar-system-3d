@@ -1,11 +1,20 @@
 import { EventBus } from '../../store'
-import type { CelestialModalData, SelectCelestialBodyPayload } from '../../types'
+import type {
+  CelestialModalData,
+  HeaderSlotUIContext,
+  SelectCelestialBodyPayload,
+} from '../../types'
+import {
+  isKeyboardShortcutsUiSupported,
+  subscribeViewportCapabilities,
+} from '../../utils/ui/device-capabilities'
 import type { HistoricalSpaceEvent } from '../DatePicker'
 import {
   getLocalizedEventImpact,
   getLocalizedEventName,
   HISTORICAL_SPACE_EVENTS,
 } from '../DatePicker'
+import { HeaderSlotsManager } from '../Header'
 import type { Modal } from '../Modal'
 import { isLazyModalOpen } from '../Modal'
 import { SceneManager } from '../Scene/SceneManager'
@@ -13,6 +22,11 @@ import { findCelestialDataByName, getFocusedBodyName, showEventImpactModal } fro
 
 export interface UIEventBindingsHost {
   sceneManager: SceneManager
+  uiContainer?: HTMLElement | null
+  headerSlotsContainer?: HTMLElement | null
+  controlCenter?: { syncSwitches: () => void } | null
+  minimap?: { invalidate?: () => void } | null
+  performanceMonitor?: { hideTelemetryTooltip?: () => void } | null
   cameraTarget: string
   previousTimeSpeed: number | null
   activeHistoricalEventId: HistoricalSpaceEvent['id'] | null
@@ -175,6 +189,29 @@ export function bindUIEvents(host: UIEventBindingsHost): { dispose: () => void }
     }
   }
 
+  const syncTouchOnlyState = (shortcutsSupported: boolean): void => {
+    host.uiContainer?.classList.toggle('obs-touch-only', !shortcutsSupported)
+  }
+
+  syncTouchOnlyState(isKeyboardShortcutsUiSupported())
+  const unsubscribeCapabilities = subscribeViewportCapabilities(
+    ({ shortcutsUiSupported, isMobileView }) => {
+      syncTouchOnlyState(shortcutsUiSupported)
+      if (isMobileView) {
+        host.performanceMonitor?.hideTelemetryTooltip?.()
+      } else {
+        host.minimap?.invalidate?.()
+      }
+      host.controlCenter?.syncSwitches()
+      if (host.headerSlotsContainer) {
+        HeaderSlotsManager.renderSlots(
+          host.headerSlotsContainer,
+          host as unknown as HeaderSlotUIContext,
+        )
+      }
+    },
+  )
+
   window.addEventListener('tour-focus', onTourFocus)
   window.addEventListener('jump-to-date', onJumpToDate)
   window.addEventListener('select-celestial-body', onSelectCelestialBody)
@@ -183,6 +220,7 @@ export function bindUIEvents(host: UIEventBindingsHost): { dispose: () => void }
     dispose: (): void => {
       unsubscribeMeasureMode()
       unsubscribeMeasureTargets()
+      unsubscribeCapabilities()
       if (typeof window !== 'undefined') {
         window.removeEventListener('tour-focus', onTourFocus)
         window.removeEventListener('jump-to-date', onJumpToDate)

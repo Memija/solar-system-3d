@@ -372,4 +372,87 @@ describe('HeaderSlotsManager', () => {
 
     i18n.setLanguage('en')
   })
+
+  it('hides the shortcuts slot and keycap tooltips on touch-only tablets without consuming slot capacity', () => {
+    const originalMatchMedia = window.matchMedia
+    const originalUA = Object.getOwnPropertyDescriptor(navigator, 'userAgent')
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
+    })
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query === '(hover: none) and (pointer: coarse)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+
+    try {
+      expect(HeaderSlotsManager.getAvailableSlots().some((s) => s.id === 'shortcuts')).toBe(false)
+      const activeIds = HeaderSlotsManager.getActiveSlotIds()
+      expect(activeIds).not.toContain('shortcuts')
+      expect(activeIds.length).toBe(DEFAULT_HEADER_SLOTS.length - 1)
+
+      const container = document.createElement('div')
+      const mockUi: HeaderSlotUIContext = {
+        minimap: { isVisible: true },
+        audioManager: { getAudioEnabled: () => false },
+        performanceMonitor: { getVisible: () => false },
+        shortcutsModal: { isOpen: false },
+      }
+      HeaderSlotsManager.renderSlots(container, mockUi)
+      expect(container.querySelector('#hudHelpBtn')).toBeNull()
+
+      const radarBtn = container.querySelector<HTMLButtonElement>('#hudRadarBtn')
+      expect(radarBtn).not.toBeNull()
+      expect(radarBtn!.title).not.toContain('(M)')
+      expect(radarBtn!.getAttribute('aria-label')).not.toContain('(M)')
+    } finally {
+      window.matchMedia = originalMatchMedia
+      if (originalUA) {
+        Object.defineProperty(navigator, 'userAgent', originalUA)
+      }
+    }
+  })
+
+  it('hides minimap and telemetry slots on mobile viewports', () => {
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query === '(max-width: 768px)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+
+    try {
+      const availableIds = HeaderSlotsManager.getAvailableSlots().map((s) => s.id)
+      expect(availableIds).not.toContain('minimap')
+      expect(availableIds).not.toContain('telemetry')
+
+      const activeIds = HeaderSlotsManager.getActiveSlotIds()
+      expect(activeIds).not.toContain('minimap')
+      expect(activeIds).not.toContain('telemetry')
+
+      const container = document.createElement('div')
+      const mockUi: HeaderSlotUIContext = {
+        minimap: { isVisible: true },
+        audioManager: { getAudioEnabled: () => false },
+        performanceMonitor: { getVisible: () => true },
+        shortcutsModal: { isOpen: false },
+      }
+      HeaderSlotsManager.renderSlots(container, mockUi)
+      expect(container.querySelector('#hudRadarBtn')).toBeNull()
+      expect(container.querySelector('#hudPerfBtn')).toBeNull()
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
+  })
 })

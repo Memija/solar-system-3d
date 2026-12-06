@@ -222,41 +222,41 @@
       animation: liveDotPulse 1.4s infinite cubic-bezier(0.4, 0, 0.6, 1);
     }
   }
+}
 
-  .sim-telemetry-ticker {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 10px;
-    border-radius: 6px;
-    background: rgba(14, 165, 233, 0.08);
-    border: 1px solid rgba(56, 189, 248, 0.2);
-    color: $color-text-muted;
-    font-family: $font-mono;
-    font-variant-numeric: tabular-nums;
-    font-size: 12px;
-    font-weight: 500;
-    letter-spacing: 0.3px;
-    user-select: none;
+.sim-telemetry-ticker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  color: $color-text-muted;
+  font-family: $font-mono;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  user-select: none;
 
-    .ticker-body {
-      color: #38bdf8;
-      font-weight: 600;
-    }
+  .ticker-body {
+    color: #38bdf8;
+    font-weight: 600;
+  }
 
-    .ticker-speed {
-      color: #f1f5f9;
-      font-weight: 700;
-    }
+  .ticker-speed {
+    color: #f1f5f9;
+    font-weight: 700;
+  }
 
-    .ticker-dist {
-      color: #34d399;
-      font-weight: 600;
-    }
+  .ticker-dist {
+    color: #34d399;
+    font-weight: 600;
+  }
 
-    .ticker-divider {
-      color: rgba(148, 163, 184, 0.4);
-    }
+  .ticker-divider {
+    color: rgba(148, 163, 184, 0.4);
   }
 }
 

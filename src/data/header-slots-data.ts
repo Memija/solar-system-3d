@@ -1,6 +1,11 @@
 import { i18n } from '../i18n'
 import { PreferencesManager } from '../store/preferences-manager'
 import type { HeaderSlotCategory, HeaderSlotDefinition } from '../types'
+import {
+  isFullscreenSupported,
+  isKeyboardShortcutsUiSupported,
+  isMobileViewport,
+} from '../utils/ui/device-capabilities'
 import { svgIcon } from '../utils/ui/svg-icons'
 
 export type { HeaderSlotCategory, HeaderSlotDefinition }
@@ -381,6 +386,7 @@ export const AVAILABLE_HEADER_SLOTS: HeaderSlotDefinition[] = [
     icon: svgIcon('minimap'),
     shortcut: 'M',
     domId: 'hudRadarBtn',
+    isSupported: () => !isMobileViewport(),
     getState: (ui) => ui.minimap?.isVisible ?? false,
     action: (ui) => {
       ui.toggleMinimap?.()
@@ -419,6 +425,7 @@ export const AVAILABLE_HEADER_SLOTS: HeaderSlotDefinition[] = [
     icon: svgIcon('telemetry'),
     shortcut: 'P',
     domId: 'hudPerfBtn',
+    isSupported: () => !isMobileViewport(),
     getState: (ui) => ui.performanceMonitor?.getVisible?.() ?? false,
     action: (ui) => {
       ui.performanceMonitor?.toggle?.()
@@ -431,6 +438,7 @@ export const AVAILABLE_HEADER_SLOTS: HeaderSlotDefinition[] = [
     icon: svgIcon('shortcuts'),
     shortcut: '?',
     domId: 'hudHelpBtn',
+    isSupported: isKeyboardShortcutsUiSupported,
     getState: (ui) =>
       ('_shortcutsModal' in ui ? ui._shortcutsModal?.isOpen : ui.shortcutsModal?.isOpen) ?? false,
     action: (ui) => {
@@ -463,15 +471,7 @@ export const AVAILABLE_HEADER_SLOTS: HeaderSlotDefinition[] = [
     icon: svgIcon('fullscreen'),
     shortcut: 'F',
     domId: 'hudSlot_fullscreen',
-    isSupported: () => {
-      if (typeof document === 'undefined') {
-        return false
-      }
-      return (
-        document.fullscreenEnabled !== false &&
-        typeof document.documentElement?.requestFullscreen === 'function'
-      )
-    },
+    isSupported: isFullscreenSupported,
     getState: () => (typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false),
     action: () => {
       if (typeof document === 'undefined') {

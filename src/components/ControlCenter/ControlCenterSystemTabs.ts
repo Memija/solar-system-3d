@@ -1,10 +1,16 @@
 import { i18n } from '../../i18n'
 import { EventBus } from '../../store/event-bus'
 import type { SvgIconName } from '../../types'
+import {
+  isFullscreenSupported,
+  isKeyboardShortcutsUiSupported,
+} from '../../utils/ui/device-capabilities'
 import { stripLeadingEmoji, svgIcon } from '../../utils/ui/svg-icons'
 import { focusCurrentCameraTarget } from '../UIManager/UIActionHandlers'
 import type { ControlCenterPanelContext, ToggleRowConfig } from './ControlCenterTabs'
 import { appendToggleRow, cleanControlLabel, updateHeaderSlots } from './ControlCenterTabs'
+
+export { isFullscreenSupported }
 
 interface AudioControllerLike {
   setEnabled?: (enabled: boolean) => boolean
@@ -18,14 +24,6 @@ export function formatTourSpeedText(intervalSec: number): string {
     return translated
   }
   return `${intervalSec}s / body`
-}
-
-export function isFullscreenSupported(): boolean {
-  if (typeof document === 'undefined') {
-    return false
-  }
-  const el: HTMLElement | null = document.documentElement
-  return document.fullscreenEnabled !== false && typeof el?.requestFullscreen === 'function'
 }
 
 export function setFullscreen(enable: boolean): void {
@@ -340,13 +338,14 @@ export function createSystemPanel(ctx: ControlCenterPanelContext): HTMLElement {
   toolsTitle.innerHTML = `<span data-i18n-key="controls.sections.observatoryInstruments">${i18n.t('controls.sections.observatoryInstruments') || 'Observatory Instruments'}</span>`
   toolsGroup.appendChild(toolsTitle)
 
-  // Radar Toggle
+  // Radar Toggle (hidden on mobile view)
   appendToggleRow(toolsGroup, ctx, {
     prop: 'minimap',
     labelKey: 'controls.showMinimap',
     fallback: 'Tactical Radar Minimap',
     iconHtml: svgIcon('minimap'),
     kbd: 'M',
+    desktopOnly: true,
     initial: ctx.uiManager?.minimap?.isVisible || false,
     onChange: (checked) => {
       ctx.uiManager.minimap.setVisible(checked)
@@ -359,13 +358,14 @@ export function createSystemPanel(ctx: ControlCenterPanelContext): HTMLElement {
     },
   })
 
-  // Performance Telemetry Toggle
+  // Performance Telemetry Toggle (hidden on mobile view)
   appendToggleRow(toolsGroup, ctx, {
     prop: 'telemetry',
     labelKey: 'ui.telemetry',
     fallback: 'Engine Performance Telemetry',
     iconHtml: svgIcon('telemetry'),
     kbd: 'P',
+    desktopOnly: true,
     initial: ctx.uiManager?.performanceMonitor?.getVisible() ?? true,
     onChange: (checked) => {
       ctx.uiManager.performanceMonitor.setVisible(checked)
@@ -470,6 +470,7 @@ export function createSystemPanel(ctx: ControlCenterPanelContext): HTMLElement {
     '?',
   )
   shortcutsBtn.classList.add('shortcuts-action-btn')
+  shortcutsBtn.hidden = !isKeyboardShortcutsUiSupported()
   shortcutsBtn.onclick = () => {
     ctx.closeDrawer()
     ctx.uiManager?.toggleShortcutsModal?.()

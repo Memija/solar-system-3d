@@ -94,15 +94,6 @@ export function showEventImpactModal(
   eventModal.show({
     name,
     description: `<div class="event-impact-callout">${escapeHtml(impact)}</div>`,
-    onAfterShow: (modal) => {
-      const box = modal.contentElement.querySelector<HTMLElement>('.event-impact-callout')
-      if (box) {
-        box.style.padding = '10px'
-        box.style.backgroundColor = 'rgba(255, 215, 0, 0.2)'
-        box.style.marginBottom = '10px'
-        box.style.color = 'white'
-      }
-    },
   })
 }
 
@@ -118,29 +109,18 @@ export function createPrimaryModal(
 
 export function createEventModal(uiContainer: HTMLElement): Modal {
   const modal = new Modal(uiContainer, { contentId: 'event-modal-content' })
-  modal.modalElement.classList.add('obs-dialog-modal')
-  modal.modalElement.style.top = '50%'
-  modal.modalElement.style.left = '50%'
-  modal.modalElement.style.right = 'auto'
-  modal.modalElement.style.transform = 'translate(-50%, -50%)'
-  modal.modalElement.style.borderTop = '4px solid gold'
+  modal.modalElement.classList.add('obs-dialog-modal', 'obs-event-modal')
   return modal
 }
 
 export function createShortcutsModal(uiContainer: HTMLElement, onHide: () => void): Modal {
   const modal = new Modal(uiContainer, {
+    enableAudioGuide: false,
     autoReRenderOnLanguageChange: false,
     contentId: 'shortcuts-modal-content',
     onHide,
   })
-  modal.modalElement.classList.add('obs-dialog-modal')
-  modal.modalElement.style.top = '50%'
-  modal.modalElement.style.left = '50%'
-  modal.modalElement.style.right = 'auto'
-  modal.modalElement.style.transform = 'translate(-50%, -50%)'
-  modal.modalElement.style.maxWidth = '580px'
-  modal.modalElement.style.width = '92vw'
-  modal.modalElement.style.borderTop = '3px solid #38bdf8'
+  modal.modalElement.classList.add('obs-dialog-modal', 'obs-shortcuts-modal')
   return modal
 }
 
@@ -151,17 +131,6 @@ export function createHeaderSlotsModal(uiContainer: HTMLElement, onHide: () => v
     contentId: 'header-slots-modal-content',
     onHide,
   })
-  modal.modalElement.classList.add('obs-dialog-modal')
-  modal.modalElement.style.top = '50%'
-  modal.modalElement.style.left = '50%'
-  modal.modalElement.style.right = 'auto'
-  modal.modalElement.style.transform = 'translate(-50%, -50%)'
-  modal.modalElement.style.maxWidth = '760px'
-  modal.modalElement.style.width = '94vw'
-  modal.modalElement.style.maxHeight = '85vh'
-  modal.modalElement.style.overflowY = 'auto'
-  modal.modalElement.style.borderTop = '3px solid #38bdf8'
-  modal.modalElement.style.boxShadow =
-    '0 20px 50px rgba(0, 0, 0, 0.7), 0 0 30px rgba(56, 189, 248, 0.2)'
+  modal.modalElement.classList.add('obs-dialog-modal', 'obs-header-slots-modal')
   return modal
 }

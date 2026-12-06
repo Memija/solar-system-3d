@@ -1,6 +1,7 @@
 import { i18n } from '../../i18n'
 import { EventBus } from '../../store/event-bus'
 import type { ControlCenterTab, HeaderSlotUIContext, SvgIconName } from '../../types'
+import { isMobileViewport } from '../../utils/ui/device-capabilities'
 import { stripLeadingEmoji, svgIcon } from '../../utils/ui/svg-icons'
 import { HeaderSlotsManager, stripShortcutFromLabel } from '../Header/HeaderSlotsManager'
 import type { SceneManager } from '../Scene/SceneManager'
@@ -46,6 +47,7 @@ export interface ToggleRowConfig {
   initial: boolean
   stripShortcut?: boolean
   inputAriaLabel?: boolean
+  desktopOnly?: boolean
   onChange: (checked: boolean) => void
 }
 
@@ -82,6 +84,10 @@ export function appendToggleRow(
 ): HTMLInputElement {
   const row = document.createElement('div')
   row.className = 'ctrl-row-toggle'
+  if (cfg.desktopOnly) {
+    row.classList.add('desktop-only-control')
+    row.hidden = isMobileViewport()
+  }
 
   const inputId = `ctrl-switch-${cfg.prop}`
   const labelWrap = document.createElement('label')

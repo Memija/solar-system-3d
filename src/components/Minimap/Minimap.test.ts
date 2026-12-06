@@ -189,4 +189,34 @@ describe('Minimap', () => {
     minimap = null
     i18n.setLanguage('en')
   })
+
+  it('skips canvas redraws and pointer interactions on mobile viewports', () => {
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query === '(max-width: 768px)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+
+    try {
+      minimap = new Minimap(sceneManager, container)
+      const clearSpy = vi.spyOn(minimap.context, 'clearRect')
+      minimap.update()
+      expect(clearSpy).not.toHaveBeenCalled()
+
+      minimap.onPointerDown({
+        clientX: 105,
+        clientY: 105,
+        stopPropagation: vi.fn(),
+      } as unknown as PointerEvent)
+      expect(sceneManager.detachCamera).not.toHaveBeenCalled()
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
+  })
 })

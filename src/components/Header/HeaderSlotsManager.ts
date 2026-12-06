@@ -3,6 +3,7 @@ import { AVAILABLE_HEADER_SLOTS, stripShortcutFromLabel } from '../../data/heade
 import { i18n } from '../../i18n'
 import { PreferencesManager } from '../../store/preferences-manager'
 import type { HeaderSlotCategory, HeaderSlotDefinition, HeaderSlotUIContext } from '../../types'
+import { isKeyboardShortcutsUiSupported } from '../../utils/ui/device-capabilities'
 import { stripLeadingEmoji } from '../../utils/ui/svg-icons'
 
 export { AVAILABLE_HEADER_SLOTS, MAX_HEADER_SLOTS, stripShortcutFromLabel }
@@ -43,6 +44,11 @@ export class HeaderSlotsManagerClass {
       Array.isArray(slots) && slots.length > 0
         ? Array.from(new Set(slots))
         : [...DEFAULT_HEADER_SLOTS]
+
+    active = active.filter((id) => {
+      const def = this.slotMap.get(id)
+      return def ? this.isSupportedSlot(def) : false
+    })
 
     const lockedSlots = AVAILABLE_HEADER_SLOTS.filter((s) => s.locked).map((s) => s.id)
     for (const lockedId of lockedSlots) {
@@ -171,7 +177,8 @@ export class HeaderSlotsManagerClass {
       btn.id = def.domId || `hudSlot_${def.id}`
 
       const cleanLabel = this.getSlotDisplayLabel(def)
-      const titleWithShortcut = def.shortcut ? `${cleanLabel} (${def.shortcut})` : cleanLabel
+      const showShortcut = Boolean(def.shortcut) && isKeyboardShortcutsUiSupported()
+      const titleWithShortcut = showShortcut ? `${cleanLabel} (${def.shortcut})` : cleanLabel
       btn.title = titleWithShortcut
       btn.setAttribute('aria-label', titleWithShortcut)
       btn.dataset.slotId = def.id
@@ -230,7 +237,8 @@ export class HeaderSlotsManagerClass {
       }
 
       const cleanLabel = this.getSlotDisplayLabel(def)
-      const titleWithShortcut = def.shortcut ? `${cleanLabel} (${def.shortcut})` : cleanLabel
+      const showShortcut = Boolean(def.shortcut) && isKeyboardShortcutsUiSupported()
+      const titleWithShortcut = showShortcut ? `${cleanLabel} (${def.shortcut})` : cleanLabel
       btn.title = titleWithShortcut
       btn.setAttribute('aria-label', titleWithShortcut)
       labeledButtons.push({ btn, label: cleanLabel, id: def.id })

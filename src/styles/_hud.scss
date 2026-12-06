@@ -95,7 +95,7 @@
     padding: 0 8px !important;
     gap: 6px;
     font-family: $font-mono;
-    font-size: 11px !important;
+    font-size: 12px !important;
     font-weight: 700;
     letter-spacing: 0.5px;
     display: inline-flex;
@@ -431,7 +431,7 @@ canvas.minimap-radar {
 
     .shortcuts-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
       gap: 8px 16px;
 
       .shortcut-item {
@@ -830,12 +830,12 @@ canvas.minimap-radar {
     border-radius: 18px;
     padding: 10px 12px;
     gap: 8px;
-    bottom: calc(152px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     width: calc(100vw - 20px);
     box-sizing: border-box;
 
     &.has-measure-hud {
-      bottom: calc(218px + env(safe-area-inset-bottom, 0px));
+      bottom: calc(80px + env(safe-area-inset-bottom, 0px));
     }
 
     .journey-hud-scrubber {

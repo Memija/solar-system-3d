@@ -8,6 +8,7 @@ import type * as THREE from 'three'
 import { buildTelemetryDetailListHtml, getSettingOptionInfo } from '../../data/setting-options-data'
 import { i18n } from '../../i18n'
 import { PreferencesManager } from '../../store/preferences-manager'
+import { isMobileViewport } from './device-capabilities'
 
 export class PerformanceMonitor {
   private readonly renderer: THREE.WebGLRenderer
@@ -116,7 +117,7 @@ export class PerformanceMonitor {
 
     this.container.appendChild(this.domElement)
 
-    if (this.isVisible) {
+    if (this.isVisible && !isMobileViewport()) {
       this.renderMetrics()
     }
   }
@@ -220,7 +221,7 @@ export class PerformanceMonitor {
 
     this.frameCount++
 
-    if (this.isVisible && timestamp - this.lastDomUpdate > 250) {
+    if (this.isVisible && !isMobileViewport() && timestamp - this.lastDomUpdate > 250) {
       this.lastDomUpdate = timestamp
       this.renderMetrics()
     }

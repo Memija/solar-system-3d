@@ -74,7 +74,12 @@
     animation: bottomSheetSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
 
     &.obs-dialog-modal {
+      transform: translateY(0);
       z-index: $z-dialog !important;
+
+      &.obs-event-modal {
+        border-top: 4px solid gold !important;
+      }
     }
 
     .sheet-drag-handle {
@@ -153,44 +158,17 @@
     }
   }
 
-  // Performance Monitor docked cleanly at bottom-left beside the compact minimap
-  .perf-monitor-hud {
-    top: auto !important;
-    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
-    left: 10px !important;
-    max-width: calc(100vw - 156px) !important;
-    padding: 6px 10px !important;
-    font-size: 12px !important;
-    gap: 4px !important;
-
-    .perf-row.main {
-      font-size: 12px !important;
-      gap: 8px !important;
-      flex-wrap: wrap;
-
-      .fps-metric .perf-val {
-        font-size: 14px !important;
-      }
-    }
-
-    .perf-row.sub {
-      font-size: 12px !important;
-      gap: 2px 8px !important;
-      flex-wrap: wrap;
-    }
+  // Hide desktop-only performance telemetry, radar minimap, and their drawer toggles on mobile view
+  .perf-monitor-hud,
+  .perf-telemetry-tooltip,
+  canvas.minimap-radar,
+  .desktop-only-control {
+    display: none !important;
   }
 
-  // Compact Radar Minimap at bottom-right (130px matches Minimap.getEffectiveSize)
-  canvas.minimap-radar {
-    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
-    right: 12px !important;
-    width: 130px !important;
-    height: 130px !important;
-  }
-
-  // Active Measure Mode HUD positioned cleanly above minimap on mobile
+  // Active Measure Mode HUD sits cleanly at the bottom edge on mobile now that minimap & telemetry are hidden
   .measure-hud-bar {
-    bottom: calc(152px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
     left: 10px !important;
     right: 10px !important;
     transform: none !important;
@@ -213,7 +191,7 @@
     padding: 6px 10px !important;
     gap: 8px !important;
     border-radius: 10px !important;
-    max-width: calc(100vw - 160px) !important;
+    max-width: calc(100vw - 24px) !important;
 
     label {
       font-size: 10px !important;
@@ -260,10 +238,6 @@
     }
 
     .date-panel-hud {
-      .sim-telemetry-ticker {
-        display: none !important;
-      }
-
       .custom-datepicker-popup {
         position: fixed !important;
         top: calc(54px + env(safe-area-inset-top, 0px)) !important;
@@ -280,6 +254,10 @@
         }
       }
     }
+  }
+
+  .sim-telemetry-ticker {
+    display: none !important;
   }
 
   .unified-control-drawer {
@@ -326,6 +304,10 @@
 
     &.obs-dialog-modal {
       z-index: $z-dialog !important;
+
+      &.obs-event-modal {
+        border-left: 3px solid gold !important;
+      }
     }
 
     .sheet-drag-handle {
@@ -376,5 +358,20 @@
       opacity: 1;
       transform: translateX(0) !important;
     }
+  }
+}
+
+// Hide desktop-only HUD widgets on mobile landscape phones (excluding wide desktop windows with docked DevTools)
+@media (max-height: 500px) and (max-width: 960px) and (orientation: landscape) {
+  .perf-monitor-hud,
+  .perf-telemetry-tooltip,
+  canvas.minimap-radar,
+  .desktop-only-control {
+    display: none !important;
+  }
+
+  .measure-hud-bar,
+  .journey-hud-bar {
+    right: 8px !important;
   }
 }

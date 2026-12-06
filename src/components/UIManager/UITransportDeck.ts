@@ -189,8 +189,8 @@ export class UITransportDeck {
     this.liveTextEl = liveTextEl
 
     panel.appendChild(mainRow)
-    panel.appendChild(this.telemetryTicker.element)
     host.uiContainer.appendChild(panel)
+    host.uiContainer.appendChild(this.telemetryTicker.element)
 
     this.syncTransportState()
   }
@@ -420,6 +420,9 @@ export class UITransportDeck {
     if (this.customDatePicker) {
       this.customDatePicker.dispose()
       this.customDatePicker = null
+    }
+    if (this.telemetryTicker.element.parentElement) {
+      this.telemetryTicker.element.parentElement.removeChild(this.telemetryTicker.element)
     }
     if (this.panel.parentElement) {
       this.panel.parentElement.removeChild(this.panel)

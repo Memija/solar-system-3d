@@ -171,7 +171,7 @@
 
   .obs-target-sep {
     color: rgba(148, 163, 184, 0.45);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
     user-select: none;
     flex-shrink: 0;
@@ -390,7 +390,7 @@
 
   .sim-time-badge {
     padding: 3px 8px !important;
-    font-size: 11.5px !important;
+    font-size: 12px !important;
     font-family: $font-mono !important;
     height: 28px !important;
     box-sizing: border-box !important;
@@ -408,7 +408,7 @@
 
     .time-tz {
       color: $color-text-muted;
-      font-size: 10px;
+      font-size: 12px;
     }
   }
 
@@ -490,20 +490,22 @@
       pointer-events: none;
     }
   }
+}
 
-  .sim-telemetry-ticker {
-    position: absolute !important;
-    top: calc(100% + 8px) !important;
-    left: 50% !important;
-    transform: translateX(-50%) !important;
-    white-space: nowrap !important;
-    background: rgba(8, 14, 28, 0.96) !important;
-    border: 1px solid rgba(56, 189, 248, 0.35) !important;
-    border-radius: 20px !important;
-    padding: 4px 14px !important;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6) !important;
-    z-index: 1550 !important;
-  }
+// Floating orbital velocity & distance telemetry pill (layered cleanly below drawer & modals)
+.sim-telemetry-ticker {
+  position: fixed;
+  top: calc(76px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: rgba(8, 14, 28, 0.96);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 20px;
+  padding: 4px 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  z-index: 1400;
+  pointer-events: none;
 }
 
 // Quick Action Buttons Cluster
@@ -1468,12 +1470,25 @@
         display: none;
       }
       .sim-transport-deck {
+        height: 28px !important;
         padding: 0 !important;
         background: transparent !important;
         border: none !important;
         box-shadow: none !important;
 
         .sim-transport-btn {
+          display: none !important;
+        }
+      }
+      .sim-speed-badge {
+        min-width: 28px !important;
+        width: 28px !important;
+        height: 28px !important;
+        padding: 0 !important;
+        justify-content: center !important;
+        border-radius: 7px !important;
+
+        .speed-text {
           display: none !important;
         }
       }
@@ -1551,11 +1566,6 @@
         padding: 2px 7px !important;
         height: 28px !important;
       }
-      .sim-speed-badge {
-        font-size: 12px !important;
-        padding: 2px 6px !important;
-        height: 28px !important;
-      }
       .custom-datepicker-popup {
         position: fixed !important;
         top: calc(62px + env(safe-area-inset-top, 0px)) !important;
@@ -1571,14 +1581,6 @@
         &::after {
           display: none !important;
         }
-      }
-      .sim-telemetry-ticker {
-        max-width: calc(100vw - 20px) !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
-        font-size: 12px !important;
-        padding: 3px 10px !important;
-        gap: 5px !important;
       }
     }
 
@@ -1619,6 +1621,16 @@
     width: 22px;
     height: 22px;
     font-size: 11px;
+  }
+
+  .sim-telemetry-ticker {
+    top: calc(64px + env(safe-area-inset-top, 0px));
+    max-width: calc(100vw - 20px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    padding: 3px 10px;
+    gap: 5px;
   }
 
   .unified-control-drawer {
@@ -1677,7 +1689,7 @@
         }
 
         .obs-target-sep {
-          font-size: 9.5px;
+          font-size: 12px;
         }
 
         .obs-header-select-wrap {
@@ -1688,7 +1700,7 @@
         .obs-header-select {
           width: 100%;
           max-width: none;
-          font-size: 10.5px;
+          font-size: 12px;
           height: 24px;
           padding: 0 15px 0 6px;
 
@@ -1793,11 +1805,22 @@
       gap: 14px;
     }
 
-    .ctrl-row-toggle .ctrl-kbd-badge,
-    .camera-modes-segmented .ctrl-kbd-badge {
-      display: none;
+    .ctrl-kbd-badge {
+      display: none !important;
     }
   }
+}
+
+.obs-touch-only {
+  .ctrl-kbd-badge,
+  .shortcuts-action-btn {
+    display: none !important;
+  }
+}
+
+.shortcuts-action-btn[hidden],
+.desktop-only-control[hidden] {
+  display: none !important;
 }
 
 @media (max-width: 390px) {
@@ -1818,27 +1841,8 @@
 }
 
 @media (max-width: 640px) {
-  .observatory-header-bar .date-panel-hud {
-    .sim-time-badge {
-      display: none !important;
-    }
-
-    .sim-transport-deck {
-      height: 28px !important;
-    }
-
-    .sim-speed-badge {
-      min-width: 28px !important;
-      width: 28px !important;
-      height: 28px !important;
-      padding: 0 !important;
-      justify-content: center !important;
-      border-radius: 7px !important;
-
-      .speed-text {
-        display: none !important;
-      }
-    }
+  .observatory-header-bar .date-panel-hud .sim-time-badge {
+    display: none !important;
   }
 }
 

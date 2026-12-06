@@ -1355,13 +1355,22 @@ describe('UIManager', () => {
     expect(zModal).toBeLessThan(zDialog)
     expect(zDialog).toBeLessThan(zDropdown)
 
-    // Language switcher container must elevate above header telemetry ticker (1550) when open
+    // Language switcher container must elevate above header siblings when open
     expect(hudScss).toMatch(
       /\.lang-switcher-container\s*\{[\s\S]*?&\.open\s*\{\s*z-index:\s*\$z-dropdown/,
     )
     expect(controlCenterScss).toMatch(
       /&\.has-lang-open\s*\{\s*z-index:\s*\$z-dropdown\s*!important;[\s\S]*?\.obs-header-actions/,
     )
+
+    // Orbital speed telemetry ticker lives outside the header bar and strictly below the Control Center drawer
+    const telemetryTicker = uiContainer.querySelector<HTMLElement>('.sim-telemetry-ticker')
+    expect(telemetryTicker?.parentElement).toBe(uiContainer)
+    const tickerZMatch = controlCenterScss.match(
+      /\.sim-telemetry-ticker\s*\{[\s\S]*?z-index:\s*(\d+)/,
+    )
+    expect(tickerZMatch).not.toBeNull()
+    expect(parseInt(tickerZMatch![1], 10)).toBeLessThan(zDrawer)
 
     expect(modalScss).toContain('&.obs-dialog-modal')
     expect(modalScss).toContain('z-index: $z-dialog')
@@ -1791,5 +1800,93 @@ describe('UIManager', () => {
     brand?.click()
     expect(sceneManager.tourMode).toBe(false)
     expect(sceneManager.detachCamera).toHaveBeenCalledTimes(1)
+  })
+
+  it('positions dialog modals via SCSS classes with no inline transform overriding mobile bottom-sheet layout', () => {
+    const dialogs = [
+      { modal: uiManager.eventModal, modifier: 'obs-event-modal' },
+      { modal: uiManager.shortcutsModal, modifier: 'obs-shortcuts-modal' },
+      { modal: uiManager.headerSlotsModal, modifier: 'obs-header-slots-modal' },
+    ]
+
+    for (const { modal, modifier } of dialogs) {
+      expect(modal.modalElement.classList.contains('obs-dialog-modal')).toBe(true)
+      expect(modal.modalElement.classList.contains(modifier)).toBe(true)
+      // Inline transform/top/left must remain unset so mobile bottom-sheet CSS & swipe gestures work
+      expect(modal.modalElement.style.transform).toBe('')
+      expect(modal.modalElement.style.top).toBe('')
+      expect(modal.modalElement.style.left).toBe('')
+    }
+
+    // Shortcuts dialog disables the TTS audio guide button
+    expect(uiManager.shortcutsModal.modalElement.querySelector('.modal-audio-guide-btn')).toBeNull()
+  })
+
+  it('reactively toggles touch-only class, shortcuts button, and header slot when switching between mobile emulation and desktop', () => {
+    const originalMatchMedia = window.matchMedia
+    let isMobile = true
+    const listeners = new Set<() => void>()
+
+    window.matchMedia = vi.fn((query: string) => ({
+      get matches() {
+        return (
+          isMobile &&
+          (query === '(hover: none) and (pointer: coarse)' || query === '(max-width: 768px)')
+        )
+      },
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn((event: string, cb: () => void) => {
+        if (event === 'change') {
+          listeners.add(cb)
+        }
+      }),
+      removeEventListener: vi.fn((event: string, cb: () => void) => {
+        if (event === 'change') {
+          listeners.delete(cb)
+        }
+      }),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+
+    uiManager.dispose()
+    uiContainer.innerHTML = ''
+    try {
+      uiManager = new UIManager(sceneManager as unknown as SceneManager)
+      expect(uiContainer.classList.contains('obs-touch-only')).toBe(true)
+      expect(uiContainer.querySelector('#hudHelpBtn')).toBeNull()
+      expect(uiContainer.querySelector('#hudRadarBtn')).toBeNull()
+      expect(uiContainer.querySelector('#hudPerfBtn')).toBeNull()
+      expect(
+        uiManager.controlCenter?.drawerElement.querySelector<HTMLButtonElement>(
+          '.shortcuts-action-btn',
+        )?.hidden,
+      ).toBe(true)
+      const desktopOnlyRows = Array.from(
+        uiManager.controlCenter?.drawerElement.querySelectorAll<HTMLElement>(
+          '.desktop-only-control',
+        ) ?? [],
+      )
+      expect(desktopOnlyRows.length).toBe(2)
+      expect(desktopOnlyRows.every((row) => row.hidden)).toBe(true)
+
+      // Switching back to laptop/desktop updates all shortcuts, minimap, and telemetry controls live without reload
+      isMobile = false
+      listeners.forEach((cb) => cb())
+      expect(uiContainer.classList.contains('obs-touch-only')).toBe(false)
+      expect(uiContainer.querySelector('#hudHelpBtn')).not.toBeNull()
+      expect(uiContainer.querySelector('#hudRadarBtn')).not.toBeNull()
+      expect(uiContainer.querySelector('#hudPerfBtn')).not.toBeNull()
+      expect(
+        uiManager.controlCenter?.drawerElement.querySelector<HTMLButtonElement>(
+          '.shortcuts-action-btn',
+        )?.hidden,
+      ).toBe(false)
+      expect(desktopOnlyRows.every((row) => !row.hidden)).toBe(true)
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
   })
 })
