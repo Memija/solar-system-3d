@@ -7,7 +7,7 @@ import { AudioManager } from '../../utils/audio'
 import type { ScenePickerUIContext } from '../../utils/rendering/scene-picker'
 import { ScenePicker } from '../../utils/rendering/scene-picker'
 import type { ShortcutControllerUIContext } from '../../utils/ui'
-import { PerformanceMonitor, ShortcutController } from '../../utils/ui'
+import { isMobileViewport, PerformanceMonitor, ShortcutController } from '../../utils/ui'
 import { ControlCenter } from '../ControlCenter'
 import type { CustomDatePicker, HistoricalSpaceEvent } from '../DatePicker'
 import { HeaderSlotsManager } from '../Header'
@@ -152,6 +152,16 @@ export class UIManager {
       sceneManager: this.sceneManager,
       uiContainer: this.uiContainer,
       isMeasureHudVisible: () => this.measureHud.isVisible(),
+      onJourneyPlay: () => {
+        if (
+          isMobileViewport() &&
+          isLazyModalOpen(this, '_modal', 'modal') &&
+          this._modal?.currentData &&
+          'launchDate' in this._modal.currentData
+        ) {
+          this._modal.hide()
+        }
+      },
     })
     this.journeyHud.init()
 

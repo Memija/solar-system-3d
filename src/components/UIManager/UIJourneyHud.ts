@@ -10,6 +10,7 @@ export interface UIJourneyHudHost {
   sceneManager: SceneManager
   uiContainer: HTMLElement
   isMeasureHudVisible: () => boolean
+  onJourneyPlay?: () => void
 }
 
 const JOURNEY_PHASE_MAP: Record<SpacecraftJourneyPhase, readonly [string, string]> = {
@@ -129,8 +130,13 @@ export class UIJourneyHud {
       }
       if (state.isComplete) {
         this.host.sceneManager.replaySpacecraftJourney?.()
+        this.host.onJourneyPlay?.()
       } else {
-        this.host.sceneManager.setSpacecraftJourneyPaused?.(!state.isPaused)
+        const nextPaused = !state.isPaused
+        this.host.sceneManager.setSpacecraftJourneyPaused?.(nextPaused)
+        if (!nextPaused) {
+          this.host.onJourneyPlay?.()
+        }
       }
       this.update()
     }
@@ -146,6 +152,7 @@ export class UIJourneyHud {
     replayBtn.onclick = (event: MouseEvent) => {
       event.stopPropagation()
       this.host.sceneManager.replaySpacecraftJourney?.()
+      this.host.onJourneyPlay?.()
       this.update()
     }
     actions.appendChild(replayBtn)

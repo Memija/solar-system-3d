@@ -6,6 +6,7 @@ import type {
 } from '../../types'
 import {
   isKeyboardShortcutsUiSupported,
+  isMobileViewport,
   subscribeViewportCapabilities,
 } from '../../utils/ui/device-capabilities'
 import type { HistoricalSpaceEvent } from '../DatePicker'
@@ -130,9 +131,12 @@ export function bindUIEvents(host: UIEventBindingsHost): { dispose: () => void }
 
     if (isJumpingToTargetLaunch && targetName && typeof sm.startSpacecraftJourney === 'function') {
       const destDate = prevDate.getTime() > newDate.getTime() + 60_000 ? prevDate : new Date()
-      sm.startSpacecraftJourney(targetName, newDate, destDate, prevSpeed)
+      const started = sm.startSpacecraftJourney(targetName, newDate, destDate, prevSpeed)
       host.updateJourneyHud()
       host.syncSwitchesAndSlots()
+      if (started !== false && isMobileViewport() && isLazyModalOpen(host, '_modal', 'modal')) {
+        host._modal?.hide()
+      }
     }
 
     const matchedEvent = HISTORICAL_SPACE_EVENTS.find(

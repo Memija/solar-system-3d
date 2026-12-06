@@ -2034,4 +2034,120 @@ describe('UIManager', () => {
       Object.defineProperty(window, 'innerHeight', { value: origH, configurable: true })
     }
   })
+
+  it('closes the spacecraft card on mobile only once the user starts or resumes playing its mission, while keeping it open on desktop', () => {
+    vi.mocked(Modal.prototype.show).mockRestore()
+    vi.mocked(Modal.prototype.hide).mockRestore()
+
+    const origMatchMedia = window.matchMedia
+    let isMobile = true
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: isMobile && query === '(max-width: 768px)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+
+    const cassiniData = {
+      name: 'Cassini',
+      targetBody: 'Saturn',
+      launchDate: '1997-10-15T08:43:00Z',
+      endDate: '2017-09-15T11:55:46Z',
+      distance: 10,
+      period: 0.2,
+      color: 0xeab308,
+      description: 'Saturn orbiter',
+    }
+    sceneManager.spacecrafts = [{ data: cassiniData, mesh: {} }]
+    sceneManager.simDate = new Date('2026-11-30T12:00:00Z')
+    sceneManager.setSimDate = vi.fn((d: Date) => {
+      sceneManager.simDate = new Date(d.getTime())
+    })
+
+    let mockJourney: {
+      spacecraftName: string
+      startMs: number
+      endMs: number
+      progress: number
+      isPaused: boolean
+      isComplete: boolean
+      phase: string
+    } | null = null
+    sceneManager.startSpacecraftJourney = vi.fn((name: string, start: Date, end: Date) => {
+      mockJourney = {
+        spacecraftName: name,
+        startMs: start.getTime(),
+        endMs: end.getTime(),
+        progress: 0,
+        isPaused: false,
+        isComplete: false,
+        phase: 'launch',
+      }
+      return true
+    })
+    sceneManager.getSpacecraftJourneyState = vi.fn(() => mockJourney)
+    sceneManager.setSpacecraftJourneyPaused = vi.fn((paused: boolean) => {
+      if (mockJourney) {
+        mockJourney.isPaused = paused
+      }
+    })
+    sceneManager.replaySpacecraftJourney = vi.fn(() => {
+      if (mockJourney) {
+        mockJourney.progress = 0
+        mockJourney.isPaused = false
+        mockJourney.isComplete = false
+      }
+    })
+
+    const setOffsetSpy = vi.fn()
+    ;(
+      sceneManager as unknown as { setViewportFramingOffset?: typeof setOffsetSpy }
+    ).setViewportFramingOffset = setOffsetSpy
+
+    try {
+      // 1. Selecting Cassini on mobile keeps its card open until the user starts the mission
+      uiManager.showModal(cassiniData)
+      expect(uiManager.modal.isOpen).toBe(true)
+
+      const jumpBtn =
+        uiManager.modal.contentElement.querySelector<HTMLButtonElement>('.jump-to-date-btn')
+      expect(jumpBtn).not.toBeNull()
+      jumpBtn!.click()
+
+      expect(sceneManager.startSpacecraftJourney).toHaveBeenCalledTimes(1)
+      expect(uiManager.modal.isOpen).toBe(false)
+      expect(setOffsetSpy).toHaveBeenLastCalledWith(0, 0)
+      expect(uiManager.eventModal.isOpen).toBe(true)
+      const hud = uiContainer.querySelector<HTMLElement>('#journeyHudBar')!
+      expect(hud.style.display).toBe('flex')
+
+      // 2. Re-opening the card while paused, then pressing Play or Replay closes it on mobile
+      mockJourney!.isPaused = true
+      uiManager.updateJourneyHud()
+      uiManager.showModal(cassiniData)
+      expect(uiManager.modal.isOpen).toBe(true)
+      hud.querySelector<HTMLButtonElement>('.play-pause-btn')!.click()
+      expect(uiManager.modal.isOpen).toBe(false)
+
+      uiManager.showModal(cassiniData)
+      expect(uiManager.modal.isOpen).toBe(true)
+      hud.querySelector<HTMLButtonElement>('.replay-btn')!.click()
+      expect(uiManager.modal.isOpen).toBe(false)
+
+      // 3. On desktop, starting or replaying a mission keeps the spacecraft card open
+      isMobile = false
+      sceneManager.simDate = new Date('2026-11-30T12:00:00Z')
+      uiManager.showModal(cassiniData)
+      const desktopJumpBtn =
+        uiManager.modal.contentElement.querySelector<HTMLButtonElement>('.jump-to-date-btn')
+      desktopJumpBtn!.click()
+      expect(uiManager.modal.isOpen).toBe(true)
+    } finally {
+      window.matchMedia = origMatchMedia
+    }
+  })
 })
