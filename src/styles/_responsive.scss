@@ -60,7 +60,8 @@
     transform: translateY(0);
     width: 100% !important;
     max-width: 100% !important;
-    max-height: 68dvh !important;
+    max-height: 46dvh !important;
+    transition: max-height 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     border-radius: 20px 20px 0 0 !important;
     border-bottom: none !important;
     border-left: none !important;
@@ -73,7 +74,12 @@
       0 0 25px rgba(56, 189, 248, 0.15) !important;
     animation: bottomSheetSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
 
+    &.sheet-expanded {
+      max-height: 74dvh !important;
+    }
+
     &.obs-dialog-modal {
+      max-height: 68dvh !important;
       transform: translateY(0);
       z-index: $z-dialog !important;
 
@@ -126,8 +132,8 @@
     }
 
     .gallery-container {
-      height: 150px !important;
-      margin: 10px 0 !important;
+      height: 120px !important;
+      margin: 8px 0 !important;
     }
 
     .telemetry-grid {

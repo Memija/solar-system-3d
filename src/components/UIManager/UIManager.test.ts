@@ -1889,4 +1889,149 @@ describe('UIManager', () => {
       window.matchMedia = originalMatchMedia
     }
   })
+
+  it('frames the selected object clear of the mobile dossier card in portrait and landscape, and resets on close or desktop', () => {
+    vi.mocked(Modal.prototype.show).mockRestore()
+    vi.mocked(Modal.prototype.hide).mockRestore()
+
+    const origMatchMedia = window.matchMedia
+    const origW = window.innerWidth
+    const origH = window.innerHeight
+    let activeMobileQuery = '(max-width: 768px)'
+
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query === activeMobileQuery,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+
+    const setOffsetSpy = vi.fn()
+    ;(
+      sceneManager as unknown as { setViewportFramingOffset?: typeof setOffsetSpy }
+    ).setViewportFramingOffset = setOffsetSpy
+
+    try {
+      // 1. Mobile portrait (390x844): card height 388px, header bottom 92px -> offset (0, 148)
+      Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+      Object.defineProperty(window, 'innerHeight', { value: 844, configurable: true })
+
+      const headerBar = uiContainer.querySelector<HTMLElement>('.observatory-header-bar')
+      const ticker = uiContainer.querySelector<HTMLElement>('.sim-telemetry-ticker')
+      if (headerBar) {
+        vi.spyOn(headerBar, 'getBoundingClientRect').mockReturnValue({
+          top: 8,
+          bottom: 58,
+          left: 8,
+          right: 382,
+          width: 374,
+          height: 50,
+          x: 8,
+          y: 8,
+          toJSON: () => ({}),
+        })
+      }
+      if (ticker) {
+        ticker.style.display = 'inline-flex'
+        vi.spyOn(ticker, 'getBoundingClientRect').mockReturnValue({
+          top: 64,
+          bottom: 92,
+          left: 60,
+          right: 330,
+          width: 270,
+          height: 28,
+          x: 60,
+          y: 64,
+          toJSON: () => ({}),
+        })
+      }
+
+      const modalEl = uiManager.modal.modalElement
+      const cardRectSpy = vi.spyOn(modalEl, 'getBoundingClientRect').mockReturnValue({
+        top: 456,
+        bottom: 844,
+        left: 0,
+        right: 390,
+        width: 390,
+        height: 388,
+        x: 0,
+        y: 456,
+        toJSON: () => ({}),
+      })
+
+      uiManager.showModal({ name: 'Earth', description: 'Blue marble', radius: 1, distance: 10 })
+      expect(setOffsetSpy).toHaveBeenLastCalledWith(0, 148)
+
+      // 2. Mobile landscape (844x390): side-docked right card 320px wide, header bottom 48px -> offset (160, -24)
+      activeMobileQuery = '(max-height: 500px) and (max-width: 960px) and (orientation: landscape)'
+      Object.defineProperty(window, 'innerWidth', { value: 844, configurable: true })
+      Object.defineProperty(window, 'innerHeight', { value: 390, configurable: true })
+      if (headerBar) {
+        vi.spyOn(headerBar, 'getBoundingClientRect').mockReturnValue({
+          top: 6,
+          bottom: 48,
+          left: 8,
+          right: 836,
+          width: 828,
+          height: 42,
+          x: 8,
+          y: 6,
+          toJSON: () => ({}),
+        })
+      }
+      if (ticker) {
+        ticker.style.display = 'none'
+      }
+      cardRectSpy.mockReturnValue({
+        top: 0,
+        bottom: 390,
+        left: 524,
+        right: 844,
+        width: 320,
+        height: 390,
+        x: 524,
+        y: 0,
+        toJSON: () => ({}),
+      })
+
+      window.dispatchEvent(new Event('resize'))
+      expect(setOffsetSpy).toHaveBeenLastCalledWith(160, -24)
+
+      // 3. Desktop viewport clears offset back to (0, 0)
+      activeMobileQuery = ''
+      Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+      Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true })
+      window.dispatchEvent(new Event('resize'))
+      expect(setOffsetSpy).toHaveBeenLastCalledWith(0, 0)
+
+      // 4. Closing the card on mobile resets offset to (0, 0)
+      activeMobileQuery = '(max-width: 768px)'
+      Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+      Object.defineProperty(window, 'innerHeight', { value: 844, configurable: true })
+      cardRectSpy.mockReturnValue({
+        top: 456,
+        bottom: 844,
+        left: 0,
+        right: 390,
+        width: 390,
+        height: 388,
+        x: 0,
+        y: 456,
+        toJSON: () => ({}),
+      })
+      window.dispatchEvent(new Event('resize'))
+      expect(setOffsetSpy).toHaveBeenLastCalledWith(0, 170)
+
+      uiManager.modal.hide()
+      expect(setOffsetSpy).toHaveBeenLastCalledWith(0, 0)
+    } finally {
+      window.matchMedia = origMatchMedia
+      Object.defineProperty(window, 'innerWidth', { value: origW, configurable: true })
+      Object.defineProperty(window, 'innerHeight', { value: origH, configurable: true })
+    }
+  })
 })

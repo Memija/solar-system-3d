@@ -42,6 +42,47 @@ describe('ModalInteractions', () => {
     expect(onDismiss).toHaveBeenCalledTimes(1)
   })
 
+  it('expands dossier sheet on upward swipe and collapses or dismisses on downward swipe', () => {
+    const handle = document.createElement('div')
+    const modal = document.createElement('div')
+    modal.className = 'dossier-modal'
+    const onDismiss = vi.fn()
+    const onSheetStateChange = vi.fn()
+
+    attachSheetDragHandlers(handle, modal, onDismiss, onSheetStateChange)
+
+    const swipe = (fromY: number, toY: number) => {
+      const start = new Event('touchstart') as TouchEvent
+      Object.defineProperty(start, 'touches', { value: [{ clientY: fromY }] })
+      handle.dispatchEvent(start)
+
+      const move = new Event('touchmove') as TouchEvent
+      Object.defineProperty(move, 'touches', { value: [{ clientY: toY }] })
+      handle.dispatchEvent(move)
+
+      handle.dispatchEvent(new Event('touchend'))
+    }
+
+    // Swipe up > 45px expands the bottom sheet
+    swipe(400, 320)
+    expect(modal.classList.contains('sheet-expanded')).toBe(true)
+    expect(onSheetStateChange).toHaveBeenCalledTimes(1)
+    expect(onDismiss).not.toHaveBeenCalled()
+
+    // Moderate downward swipe from expanded collapses back to compact sheet without dismissing
+    swipe(200, 290)
+    expect(modal.classList.contains('sheet-expanded')).toBe(false)
+    expect(onSheetStateChange).toHaveBeenCalledTimes(2)
+    expect(onDismiss).not.toHaveBeenCalled()
+
+    // Deep downward swipe from expanded (> 160px) dismisses immediately
+    swipe(400, 320)
+    expect(modal.classList.contains('sheet-expanded')).toBe(true)
+    swipe(200, 400)
+    expect(modal.classList.contains('sheet-expanded')).toBe(false)
+    expect(onDismiss).toHaveBeenCalledTimes(1)
+  })
+
   it('cycles multi-image galleries forward and backward', () => {
     const content = document.createElement('div')
     content.innerHTML = `

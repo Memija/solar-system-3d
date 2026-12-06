@@ -4,6 +4,7 @@ export function attachSheetDragHandlers(
   dragHandle: HTMLElement,
   modal: HTMLElement,
   onDismiss: () => void,
+  onSheetStateChange?: () => void,
 ): void {
   let startY = 0
   let currentY = 0
@@ -31,6 +32,8 @@ export function attachSheetDragHandlers(
       const delta = currentY - startY
       if (delta > 0) {
         modal.style.transform = `translateY(${delta}px)`
+      } else if (delta < 0 && !modal.classList.contains('obs-dialog-modal')) {
+        modal.style.transform = `translateY(${Math.max(delta * 0.25, -24)}px)`
       }
     },
     { passive: true },
@@ -42,7 +45,19 @@ export function attachSheetDragHandlers(
     }
     isDragging = false
     const delta = currentY - startY
-    if (delta > 70) {
+    const isExpandable = !modal.classList.contains('obs-dialog-modal')
+    const isExpanded = modal.classList.contains('sheet-expanded')
+
+    if (isExpandable && delta < -45 && !isExpanded) {
+      modal.classList.add('sheet-expanded')
+      onSheetStateChange?.()
+    } else if (isExpanded && delta > 160) {
+      modal.classList.remove('sheet-expanded')
+      onDismiss()
+    } else if (isExpanded && delta > 50) {
+      modal.classList.remove('sheet-expanded')
+      onSheetStateChange?.()
+    } else if (!isExpanded && delta > 70) {
       onDismiss()
     }
     modal.style.transform = ''

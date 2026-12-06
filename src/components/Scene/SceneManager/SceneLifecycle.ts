@@ -25,6 +25,7 @@ import {
   type CameraControllerHost,
   capturePreJumpPositions,
   createSceneOrbitControls,
+  type ViewportFramingState,
 } from './SceneCameraController'
 import {
   type BeltRotationState,
@@ -73,6 +74,7 @@ export interface SceneRuntimeState {
   idleAccumulatedTime: number
   lastRenderedCamPos: THREE.Vector3
   lastRenderedCamQuat: THREE.Quaternion
+  viewportFraming: ViewportFramingState
 }
 
 export interface SceneLifecycleHost extends CameraControllerHost, LayerControllerHost {

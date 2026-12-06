@@ -160,6 +160,7 @@ export class SceneManager {
       idleAccumulatedTime: 0,
       lastRenderedCamPos: new THREE.Vector3(Infinity, Infinity, Infinity),
       lastRenderedCamQuat: new THREE.Quaternion(Infinity, Infinity, Infinity, Infinity),
+      viewportFraming: CameraCtrl.createViewportFramingState(),
     }
     this.init()
   }
@@ -342,6 +343,30 @@ export class SceneManager {
       this.composer,
       this.bloomPass,
     )
+    CameraCtrl.applyCameraViewportFraming(
+      this.camera,
+      this.rt.viewportFraming,
+      0,
+      Boolean(this.surfaceViewBody),
+    )
+    this.renderDirty = true
+  }
+
+  public setViewportFramingOffset(
+    offsetX: number,
+    offsetY: number,
+    immediate: boolean = false,
+  ): void {
+    const nextX = Number.isFinite(offsetX) ? offsetX : 0
+    const nextY = Number.isFinite(offsetY) ? offsetY : 0
+    const framing = this.rt.viewportFraming
+    framing.targetX = nextX
+    framing.targetY = nextY
+    if (immediate) {
+      framing.currentX = nextX
+      framing.currentY = nextY
+      CameraCtrl.applyCameraViewportFraming(this.camera, framing, 0, Boolean(this.surfaceViewBody))
+    }
     this.renderDirty = true
   }
 

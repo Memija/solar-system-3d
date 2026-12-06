@@ -102,7 +102,9 @@ export interface CustomModalData<TModal = unknown> {
 export interface ModalOptions {
   enableAudioGuide?: boolean
   autoReRenderOnLanguageChange?: boolean
+  onShow?: () => void
   onHide?: () => void
+  onSheetStateChange?: () => void
   contentId?: string
   getSimDate?: () => Date | null | undefined
 }

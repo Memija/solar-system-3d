@@ -39,6 +39,7 @@ import { buildObservatoryHeader, getTargetIcon } from './UIHeaderBuilder'
 import { UIJourneyHud } from './UIJourneyHud'
 import { UIMeasureHud } from './UIMeasureHud'
 import {
+  computeMobileCardCameraOffset,
   createEventModal,
   createHeaderSlotsModal,
   createPrimaryModal,
@@ -397,7 +398,11 @@ export class UIManager {
 
   public get modal(): Modal {
     if (!this._modal) {
-      this._modal = createPrimaryModal(this.uiContainer, () => this.sceneManager?.simDate)
+      this._modal = createPrimaryModal(this.uiContainer, () => this.sceneManager?.simDate, {
+        onShow: () => this.syncMobileCardCameraFraming(),
+        onHide: () => this.syncMobileCardCameraFraming(),
+        onSheetStateChange: () => this.syncMobileCardCameraFraming(),
+      })
     }
     return this._modal
   }
@@ -450,8 +455,17 @@ export class UIManager {
       this._eventModal.hide()
     }
     this.modal.show(data)
+    this.syncMobileCardCameraFraming()
     this.infoPanel.style.display = 'none'
     syncModalTimeScale(this, data)
+  }
+
+  syncMobileCardCameraFraming(): void {
+    const isCardOpen = Boolean(this._modal?.isOpen)
+    const offset = isCardOpen
+      ? computeMobileCardCameraOffset(this.uiContainer, this._modal?.modalElement ?? null)
+      : { x: 0, y: 0 }
+    this.sceneManager?.setViewportFramingOffset?.(offset.x, offset.y)
   }
 
   hideInfo(): void {
@@ -510,6 +524,7 @@ export class UIManager {
     this.performanceMonitor?.dispose()
     this._modal?.dispose()
     this._eventModal?.dispose()
+    this.sceneManager?.setViewportFramingOffset?.(0, 0, true)
 
     this.transportDeckController?.dispose()
     this.transportDeckController = null

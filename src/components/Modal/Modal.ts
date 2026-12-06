@@ -43,7 +43,9 @@ export class Modal {
   private closeBtn: HTMLButtonElement | null = null
   private readonly enableAudioGuide: boolean = true
   private readonly autoReRenderOnLanguageChange: boolean = true
+  private readonly onShowCallback: (() => void) | null = null
   private readonly onHideCallback: (() => void) | null = null
+  private readonly onSheetStateChangeCallback: (() => void) | null = null
   private readonly customContentId?: string
   private readonly getSimDate?: () => Date | null | undefined
   public isOpen: boolean = false
@@ -67,7 +69,9 @@ export class Modal {
     this.container = container
     this.enableAudioGuide = options?.enableAudioGuide ?? true
     this.autoReRenderOnLanguageChange = options?.autoReRenderOnLanguageChange ?? true
+    this.onShowCallback = options?.onShow ?? null
     this.onHideCallback = options?.onHide ?? null
+    this.onSheetStateChangeCallback = options?.onSheetStateChange ?? null
     this.customContentId = options?.contentId
     this.getSimDate = options?.getSimDate
     this.modalElement = this.createModal()
@@ -122,7 +126,17 @@ export class Modal {
     dragHandle.className = 'sheet-drag-handle modal-drag-handle'
     dragHandle.setAttribute('aria-hidden', 'true')
     modal.appendChild(dragHandle)
-    attachSheetDragHandlers(dragHandle, modal, () => this.hide())
+    attachSheetDragHandlers(
+      dragHandle,
+      modal,
+      () => this.hide(),
+      () => this.onSheetStateChangeCallback?.(),
+    )
+    modal.addEventListener('transitionend', (e: TransitionEvent) => {
+      if (e.target === modal && e.propertyName === 'max-height' && this.isOpen) {
+        this.onSheetStateChangeCallback?.()
+      }
+    })
 
     const header = document.createElement('div')
     header.className = 'modal-header'
@@ -287,7 +301,11 @@ export class Modal {
     }
 
     this.isOpen = true
+    const prevData = this.currentData
     this.currentData = data
+    if (prevData !== data) {
+      this.modalElement.classList.remove('sheet-expanded')
+    }
 
     const custom = data as CustomModalData
     const { displayName, displayDesc } = resolveModalDisplayText(data)
@@ -335,12 +353,14 @@ export class Modal {
 
     this.modalElement.style.display = 'block'
     custom.onAfterShow?.(this)
+    this.onShowCallback?.()
   }
 
   public hide(): void {
     const wasOpen = this.isOpen
     this.isOpen = false
     this.currentData = null
+    this.modalElement.classList.remove('sheet-expanded')
     if (this.titleElement) {
       this.titleElement.textContent = ''
     }

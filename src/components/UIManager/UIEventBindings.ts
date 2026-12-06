@@ -40,6 +40,7 @@ export interface UIEventBindingsHost {
   updateMeasureHud: () => void
   updateJourneyHud: () => void
   syncSwitchesAndSlots: () => void
+  syncMobileCardCameraFraming?: () => void
 }
 
 function isSameUtcDay(a: Date, b: Date): boolean {
@@ -209,12 +210,18 @@ export function bindUIEvents(host: UIEventBindingsHost): { dispose: () => void }
           host as unknown as HeaderSlotUIContext,
         )
       }
+      host.syncMobileCardCameraFraming?.()
     },
   )
+
+  const onWindowResize = (): void => {
+    host.syncMobileCardCameraFraming?.()
+  }
 
   window.addEventListener('tour-focus', onTourFocus)
   window.addEventListener('jump-to-date', onJumpToDate)
   window.addEventListener('select-celestial-body', onSelectCelestialBody)
+  window.addEventListener('resize', onWindowResize)
 
   return {
     dispose: (): void => {
@@ -225,6 +232,7 @@ export function bindUIEvents(host: UIEventBindingsHost): { dispose: () => void }
         window.removeEventListener('tour-focus', onTourFocus)
         window.removeEventListener('jump-to-date', onJumpToDate)
         window.removeEventListener('select-celestial-body', onSelectCelestialBody)
+        window.removeEventListener('resize', onWindowResize)
       }
     },
   }

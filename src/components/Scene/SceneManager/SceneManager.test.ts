@@ -519,5 +519,58 @@ describe('SceneManager', () => {
       expect(portraitDist).toBeGreaterThan(desktopDist * 1.5)
       manager.dispose()
     })
+
+    it('shifts focused body projection above portrait card and left of landscape card via setViewportFramingOffset', () => {
+      const origW = window.innerWidth
+      const origH = window.innerHeight
+      const manager = new SceneManager(container)
+      try {
+        const earth = manager.planets[1]
+        earth.data = { name: 'Earth', radius: 2, distance: 130 } as CelestialBodyData
+        earth.mesh!.position.set(130, 0, 0)
+        const earthPos = new THREE.Vector3()
+        earth.mesh!.updateWorldMatrix(true, false)
+        earth.mesh!.getWorldPosition(earthPos)
+
+        // Portrait mobile viewport (390x844): positive offsetY shifts planet UPWARD (+NDC y)
+        Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+        Object.defineProperty(window, 'innerHeight', { value: 844, configurable: true })
+        manager.camera.aspect = 390 / 844
+        manager.camera.updateProjectionMatrix()
+        manager.focusOnBody('Earth', false)
+        manager.camera.lookAt(earthPos)
+        manager.camera.updateMatrixWorld(true)
+
+        const centered = earthPos.clone().project(manager.camera)
+        expect(Math.abs(centered.y)).toBeLessThan(0.01)
+
+        manager.setViewportFramingOffset(0, 148, true)
+        const portraitShifted = earthPos.clone().project(manager.camera)
+        // Screen Y moves from 422px to 422 - 148 = 274px -> NDC y ≈ +2 * 148 / 844 ≈ +0.351
+        expect(portraitShifted.y).toBeCloseTo((2 * 148) / 844, 2)
+        expect(Math.abs(portraitShifted.x)).toBeLessThan(0.01)
+
+        // Landscape mobile viewport (844x390): positive offsetX shifts planet LEFTWARD (-NDC x)
+        Object.defineProperty(window, 'innerWidth', { value: 844, configurable: true })
+        Object.defineProperty(window, 'innerHeight', { value: 390, configurable: true })
+        manager.camera.aspect = 844 / 390
+        manager.camera.updateProjectionMatrix()
+        manager.setViewportFramingOffset(160, -24, true)
+        const landscapeShifted = earthPos.clone().project(manager.camera)
+        expect(landscapeShifted.x).toBeCloseTo((-2 * 160) / 844, 2)
+        expect(landscapeShifted.y).toBeCloseTo((-2 * 24) / 390, 2)
+
+        // Clearing offset restores centered frustum and disables camera.view
+        manager.setViewportFramingOffset(0, 0, true)
+        expect(manager.camera.view?.enabled).toBeFalsy()
+        const restored = earthPos.clone().project(manager.camera)
+        expect(Math.abs(restored.x)).toBeLessThan(0.01)
+        expect(Math.abs(restored.y)).toBeLessThan(0.01)
+      } finally {
+        manager.dispose()
+        Object.defineProperty(window, 'innerWidth', { value: origW, configurable: true })
+        Object.defineProperty(window, 'innerHeight', { value: origH, configurable: true })
+      }
+    })
   })
 })

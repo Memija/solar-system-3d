@@ -2,7 +2,7 @@ import * as THREE from 'three'
 
 import { EventBus } from '../../../store'
 import { CelestialBody } from '../CelestialBody'
-import { stepSceneCamera } from './SceneCameraController'
+import { applyCameraViewportFraming, stepSceneCamera } from './SceneCameraController'
 import { updatePointLightShadowSchedule } from './SceneEphemeris'
 import { finalizeJourneyStepInUpdate, type JourneyControllerHost } from './SceneJourneyController'
 import {
@@ -132,6 +132,13 @@ export function runSceneUpdateFrame(host: SceneUpdateHost, rt: SceneRuntimeState
     journeyPlaying,
   })
 
+  const framingChanged = applyCameraViewportFraming(
+    host.camera,
+    rt.viewportFraming,
+    rawDelta,
+    Boolean(host.surfaceViewBody),
+  )
+
   const cameraMoved =
     host.camera.position.distanceToSquared(rt.lastRenderedCamPos) > 1e-12 ||
     1 - Math.abs(host.camera.quaternion.dot(rt.lastRenderedCamQuat)) > 1e-12
@@ -142,6 +149,7 @@ export function runSceneUpdateFrame(host: SceneUpdateHost, rt: SceneRuntimeState
     host.tourMode ||
     shouldUpdateEphemeris ||
     cameraMoved ||
+    framingChanged ||
     host.isRenderDirty()
 
   if (!isActiveOrDirty) {
