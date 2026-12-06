@@ -4,8 +4,8 @@ title = "Solar System 3D Gitleaks Config"
 [extend]
 useDefault = true
 
-[allowlist]
-description = "Global allowlist for build artifacts, lockfiles, and secret-scanner unit test fixtures"
+[[allowlists]]
+description = "Global allowlist for build artifacts, lockfiles, and placeholder tokens"
 paths = [
   '''dist/.*''',
   '''coverage/.*''',
@@ -15,7 +15,6 @@ paths = [
   '''zap-reports/.*''',
   '''package-lock\.json''',
   '''node_modules/.*''',
-  '''scripts/check-secrets\.spec\.js''',
 ]
 regexes = [
   '''YOUR_API_KEY''',
@@ -23,3 +22,9 @@ regexes = [
   '''YOUR_APP_ID''',
   '''YOUR_RECAPTCHA_V3_SITE_KEY''',
 ]
+
+[[allowlists]]
+description = "Historical commit containing pre-split synthetic fixtures in scripts/check-secrets.spec.js"
+condition = "AND"
+commits = ["d1a5d5a597320d203a0fdd464edb08e9fa304d07"]
+paths = ['''^scripts/check-secrets\.spec\.js$''']

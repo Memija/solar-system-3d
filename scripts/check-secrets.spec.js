@@ -50,15 +50,83 @@ diff --git a/src/bad.ts b/src/bad.ts
   })
 
   it('should detect various Private Key blocks (RSA, Encrypted, PGP)', () => {
+    const pemHeader = (label) => ['-----BEGIN ', label, '-----'].join('')
     const diff = `
 +++ b/secrets/key.pem
-+-----BEGIN RSA PRIVATE KEY-----
-+-----BEGIN ENCRYPTED PRIVATE KEY-----
-+-----BEGIN PGP PRIVATE KEY BLOCK-----
++${pemHeader('RSA PRIVATE KEY')}
++${pemHeader('ENCRYPTED PRIVATE KEY')}
++${pemHeader('PGP PRIVATE KEY BLOCK')}
 `
     const violations = scanDiff(diff)
     expect(violations).toHaveLength(3)
     expect(violations.every((v) => v.patternName === 'Private Key Block')).toBe(true)
+  })
+
+  it('should detect Firebase Service Account JSON', () => {
+    const accountType = ['service', 'account'].join('_')
+    const diff = `
++++ b/config/credentials.json
++{
++  "type": "${accountType}",
++  "project_id": "demo-project"
++}
+`
+    const violations = scanDiff(diff)
+    expect(violations).toHaveLength(1)
+    expect(violations[0].patternName).toBe('Firebase Service Account JSON')
+  })
+
+  it('should detect Slack Webhook URLs', () => {
+    const slackUrl = [
+      'https://hooks.slack.com',
+      'services',
+      'T00000000',
+      'B00000000',
+      'XXXXXXXXXXXXXXXXXXXXXXXX',
+    ].join('/')
+    const diff = `
++++ b/src/notify.ts
++const webhook = '${slackUrl}';
+`
+    const violations = scanDiff(diff)
+    expect(violations).toHaveLength(1)
+    expect(violations[0].patternName).toBe('Slack Webhook URL')
+  })
+
+  it('should detect Discord Webhook URLs (discord.com and discordapp.com)', () => {
+    const discordUrl = [
+      'https://discord.com',
+      'api/webhooks',
+      '123456789012345678',
+      'fake_webhook_token_1234567890',
+    ].join('/')
+    const legacyDiscordUrl = [
+      'https://discordapp.com',
+      'api/webhooks',
+      '123456789012345678',
+      'fake_webhook_token_1234567890',
+    ].join('/')
+    const diff = `
++++ b/src/notify.ts
++const webhookA = '${discordUrl}';
++const webhookB = '${legacyDiscordUrl}';
+`
+    const violations = scanDiff(diff)
+    expect(violations).toHaveLength(2)
+    expect(violations.every((v) => v.patternName === 'Discord Webhook URL')).toBe(true)
+  })
+
+  it('should detect AWS Access Key IDs', () => {
+    const longTermKey = ['AKIA', 'IOSFODNN7EXAMPLE'].join('')
+    const sessionKey = ['ASIA', '1234567890ABCDEF'].join('')
+    const diff = `
++++ b/src/aws.ts
++const accessKeyId = '${longTermKey}';
++const tempKeyId = '${sessionKey}';
+`
+    const violations = scanDiff(diff)
+    expect(violations).toHaveLength(2)
+    expect(violations.every((v) => v.patternName === 'AWS Access Key ID')).toBe(true)
   })
 
   it('should detect Google OAuth Access Tokens', () => {
@@ -109,13 +177,29 @@ diff --git a/src/bad.ts b/src/bad.ts
     expect(violations).toHaveLength(0)
   })
 
-  it('should skip allowlisted files', () => {
-    const diff = `
+  it('should skip exact allowlisted files only', () => {
+    const key = ['AIza', 'SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q'].join('')
+    const allowlistedDiff = `
 +++ b/scripts/check-secrets.js
-+apiKey: 'AIzaSyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q',
++apiKey: '${key}',
 `
-    const violations = scanDiff(diff)
-    expect(violations).toHaveLength(0)
+    expect(scanDiff(allowlistedDiff)).toHaveLength(0)
+
+    const nestedLookalikeDiff = `
++++ b/src/scripts/check-secrets.js
++apiKey: '${key}',
++++ b/nested/.gitleaks.toml
++apiKey: '${key}',
++++ b/scripts/check-secrets.spec.js
++apiKey: '${key}',
+`
+    const violations = scanDiff(nestedLookalikeDiff)
+    expect(violations).toHaveLength(3)
+    expect(violations.map((v) => v.file)).toEqual([
+      'src/scripts/check-secrets.js',
+      'nested/.gitleaks.toml',
+      'scripts/check-secrets.spec.js',
+    ])
   })
 
   it('should skip allowlisted values like placeholder keys', () => {

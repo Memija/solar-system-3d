@@ -51,11 +51,7 @@ const SECRET_PATTERNS = [
   },
 ]
 
-const ALLOWLIST_FILES = [
-  '.gitleaks.toml',
-  'scripts/check-secrets.js',
-  'scripts/check-secrets.spec.js',
-]
+const ALLOWLIST_FILES = ['.gitleaks.toml', 'scripts/check-secrets.js']
 
 const ALLOWLIST_VALUES = [
   'YOUR_API_KEY',
@@ -84,7 +80,8 @@ export function scanDiff(diffText) {
       continue
     }
 
-    if (ALLOWLIST_FILES.some((f) => currentFile.endsWith(f) || currentFile === f)) {
+    const normalizedFile = currentFile.replace(/\\/g, '/').replace(/^\.\//, '')
+    if (ALLOWLIST_FILES.includes(normalizedFile)) {
       continue
     }
 
