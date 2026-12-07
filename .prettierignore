@@ -6,12 +6,15 @@ package-lock.json
 dist
 dist-ssr
 perf-results
+*.tsbuildinfo
 
 # Coverage & audit reports
 coverage
 coverage-ts
 .lighthouseci
 lighthouse-reports
+.scannerwork
+sonar-issues.json
 zap-reports
 sarif-results
 codeql-db

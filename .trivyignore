@@ -1,4 +1,5 @@
 # Trivy Ignore Configuration
-# https://trivy.dev/docs/latest/configuration/filtering/#trivyignore
+# https://trivy.dev/docs/latest/guide/configuration/filtering/#trivyignore
 #
 # Keep this file empty unless a documented, mitigated CVE with an expiration date is required.
+# Format: <ID> exp:YYYY-MM-DD  (e.g., CVE-2026-00000 exp:2027-04-30)

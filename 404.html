@@ -7,7 +7,7 @@
     <title>404 — Uncharted Coordinates | Solar System</title>
     <meta
       name="description"
-      content="The requested coordinates were not found in the Solar System 3D Deep Space Observatory."
+      content="The requested coordinates were not found in the Solar System Deep Space Observatory."
     />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#02050d" />
@@ -19,19 +19,14 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap"
-      rel="stylesheet"
-      media="print"
-      onload="this.media = 'all'"
-    />
-    <noscript
-      ><link
-        href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap"
-        rel="stylesheet"
-    /></noscript>
+    <noscript>
+      <style>
+        .nf-lang-switcher,
+        [data-nf-back] {
+          display: none !important;
+        }
+      </style>
+    </noscript>
     <style>
       html,
       body {
@@ -69,11 +64,14 @@
         <div class="nf-lang-switcher">
           <button
             type="button"
+            id="nf-lang-btn"
             class="nf-lang-btn"
             data-nf-lang-btn
             aria-haspopup="listbox"
             aria-expanded="false"
-            aria-label="Change Language"
+            aria-controls="nf-lang-menu"
+            aria-label="EN — Change Language"
+            title="Change Language"
           >
             <span class="nf-lang-flag-current" aria-hidden="true"></span>
             <span class="nf-lang-code">en</span>
@@ -92,7 +90,14 @@
               <path d="M6 9l6 6 6-6"></path>
             </svg>
           </button>
-          <div class="nf-lang-menu" data-nf-lang-menu role="listbox" hidden></div>
+          <div
+            id="nf-lang-menu"
+            class="nf-lang-menu"
+            data-nf-lang-menu
+            role="listbox"
+            aria-labelledby="nf-lang-btn"
+            hidden
+          ></div>
         </div>
       </header>
 
@@ -203,168 +208,6 @@
         </section>
       </main>
     </div>
-    <script>
-      ;(function () {
-        var reqPath =
-          (window.location.pathname || '/') + window.location.search + window.location.hash
-        var pathEl = document.querySelector('[data-nf-path]')
-        if (pathEl) {
-          pathEl.textContent = reqPath
-          pathEl.title = reqPath
-        }
-
-        var lang = 'en'
-        var hasExplicit = false
-        try {
-          var appPrefs = localStorage.getItem('solar-system-3d')
-          if (appPrefs) {
-            var parsed = JSON.parse(appPrefs)
-            if (parsed && typeof parsed.language === 'string' && parsed.language) {
-              lang = parsed.language
-              hasExplicit = true
-            }
-          }
-          if (!hasExplicit) {
-            var legacy = localStorage.getItem('solar_system_language')
-            if (legacy) {
-              lang = legacy
-              hasExplicit = true
-            }
-          }
-          if (!hasExplicit && navigator.language) {
-            var bl = navigator.language.toLowerCase()
-            if (bl.startsWith('id')) lang = 'id'
-            else if (
-              bl.startsWith('bs') ||
-              bl.startsWith('hr') ||
-              bl.startsWith('sh') ||
-              bl.startsWith('cnr')
-            )
-              lang = 'bs'
-            else if (bl.startsWith('de')) lang = 'de'
-            else if (bl.startsWith('pl')) lang = 'pl'
-            else if (bl.startsWith('sr')) lang = 'sr'
-          }
-        } catch (e) {}
-
-        var flags = {
-          en: 'gb.png',
-          id: 'id.png',
-          bs: 'ba.png',
-          de: 'de.png',
-          pl: 'pl.png',
-          sr: 'rs.png',
-        }
-        if (!flags[lang]) lang = 'en'
-        document.documentElement.lang = lang
-
-        var codeEl = document.querySelector('.nf-lang-code')
-        if (codeEl) codeEl.textContent = lang
-        var flagWrap = document.querySelector('.nf-lang-flag-current')
-        if (flagWrap) {
-          var img = document.createElement('img')
-          img.className = 'nf-lang-btn-flag'
-          img.src = '%BASE_URL%flags/' + flags[lang]
-          img.alt = ''
-          img.width = 18
-          img.height = 12
-          flagWrap.appendChild(img)
-        }
-
-        var dict = {
-          bs: {
-            title: '404 — Neucrtane koordinate | Solar System',
-            observatorySubtitle: 'Astronomski opservatorij dubokog svemira',
-            badge: 'Greška 404 • Signal izgubljen',
-            eyebrow: 'Greška telemetrije dubokog svemira',
-            heading: 'Neucrtane koordinate',
-            description:
-              'Putanja koju ste zatražili nalazi se izvan naših ucrtanih efemerida. Vratite se u astronomski opservatorij Sunčevog sistema za nastavak orbitalne navigacije.',
-            sectorLabel: 'Zatraženi sektor',
-            statusLabel: 'Status efemerida',
-            statusValue: '404 • Van mape',
-            beaconLabel: 'Najbliži svjetionik',
-            beaconValue: 'Sunčev sistem • Zemlja (1,00 AJ)',
-            returnHome: 'Povratak u opservatorij',
-            goBack: 'Prethodni kurs',
-          },
-          de: {
-            title: '404 — Unkartierte Koordinaten | Solar System',
-            observatorySubtitle: 'Astronomisches Tiefenraum-Observatorium',
-            badge: 'Fehler 404 • Signal verloren',
-            eyebrow: 'Tiefenraum-Telemetriefehler',
-            heading: 'Unkartierte Koordinaten',
-            description:
-              'Die angeforderte Flugbahn liegt außerhalb unserer kartierten Ephemeriden. Kehre zum Sonnensystem-Observatorium zurück, um die orbitale Navigation fortzusetzen.',
-            sectorLabel: 'Angeforderter Sektor',
-            statusLabel: 'Ephemeriden-Status',
-            statusValue: '404 • Unkartiert',
-            beaconLabel: 'Nächstes Signal',
-            beaconValue: 'Sonnensystem • Erde (1,00 AE)',
-            returnHome: 'Zurück zum Observatorium',
-            goBack: 'Vorheriger Kurs',
-          },
-          id: {
-            title: '404 — Koordinat Tak Terpetakan | Solar System',
-            observatorySubtitle: 'Observatorium Astronomi Luar Angkasa',
-            badge: 'Galat 404 • Sinyal Hilang',
-            eyebrow: 'Gangguan Telemetri Luar Angkasa',
-            heading: 'Koordinat Tak Terpetakan',
-            description:
-              'Lintasan yang Anda minta berada di luar efemeris yang terpetakan. Kembali ke Observatorium Tata Surya untuk melanjutkan navigasi orbit.',
-            sectorLabel: 'Sektor Diminta',
-            statusLabel: 'Status Efemeris',
-            statusValue: '404 • Di Luar Peta',
-            beaconLabel: 'Suar Terdekat',
-            beaconValue: 'Tata Surya • Bumi (1,00 SA)',
-            returnHome: 'Kembali ke Observatorium',
-            goBack: 'Arah Sebelumnya',
-          },
-          pl: {
-            title: '404 — Nieznane współrzędne | Solar System',
-            observatorySubtitle: 'Astronomiczne obserwatorium głębokiego kosmosu',
-            badge: 'Błąd 404 • Utracono sygnał',
-            eyebrow: 'Błąd telemetrii głębokiego kosmosu',
-            heading: 'Nieznane współrzędne',
-            description:
-              'Żądana trajektoria wykracza poza nasze skatalogowane efemerydy. Wróć do Obserwatorium Układu Słonecznego, aby wznowić nawigację orbitalną.',
-            sectorLabel: 'Żądany sektor',
-            statusLabel: 'Status efemeryd',
-            statusValue: '404 • Poza mapą',
-            beaconLabel: 'Najbliższa boja',
-            beaconValue: 'Układ Słoneczny • Ziemia (1,00 j.a.)',
-            returnHome: 'Powrót do obserwatorium',
-            goBack: 'Poprzedni kurs',
-          },
-          sr: {
-            title: '404 — Неуцртане координате | Solar System',
-            observatorySubtitle: 'Астрономска опсерваторија дубоког свемира',
-            badge: 'Грешка 404 • Сигнал изгубљен',
-            eyebrow: 'Грешка телеметрије дубоког свемира',
-            heading: 'Неуцртане координате',
-            description:
-              'Путања коју сте затражили налази се изван наших уцртаних ефемерида. Вратите се у астрономску опсерваторију Сунчевог система да наставите орбиталну навигацију.',
-            sectorLabel: 'Затражени сектор',
-            statusLabel: 'Статус ефемерида',
-            statusValue: '404 • Ван мапе',
-            beaconLabel: 'Најближи светионик',
-            beaconValue: 'Сунчев систем • Земља (1,00 АЈ)',
-            returnHome: 'Повратак у опсерваторију',
-            goBack: 'Претходни курс',
-          },
-        }
-
-        var t = dict[lang]
-        if (t) {
-          document.title = t.title
-          for (var key in t) {
-            if (key === 'title') continue
-            var el = document.querySelector('[data-nf-i18n="' + key + '"]')
-            if (el) el.textContent = t[key]
-          }
-        }
-      })()
-    </script>
     <script type="module" src="/src/notFound.ts"></script>
   </body>
 </html>

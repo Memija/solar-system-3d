@@ -6,6 +6,20 @@
 
 $z-loading: 99999;
 
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: $color-bg;
+}
+
+.loading-screen,
+.loading-screen *,
+.loading-screen *::before,
+.loading-screen *::after {
+  box-sizing: border-box;
+}
+
 .loading-screen {
   position: fixed;
   top: 0;
@@ -41,6 +55,11 @@ $z-loading: 99999;
     opacity: 0;
     transform: scale(1.04);
     pointer-events: none;
+  }
+
+  &.is-complete::before,
+  &.is-complete * {
+    animation-play-state: paused !important;
   }
 
   &.is-hidden {
@@ -453,6 +472,7 @@ $z-loading: 99999;
   .loading-orbit-ring,
   .loading-sun,
   .loading-sun-corona,
+  .status-live-dot,
   .loading-screen::before,
   .loading-progress-bar::after {
     animation: none !important;

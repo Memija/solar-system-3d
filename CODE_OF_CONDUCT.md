@@ -40,7 +40,7 @@ Project maintainers are responsible for clarifying and enforcing our standards o
 
 Project maintainers have the right and responsibility to remove, edit, or reject comments, commits, code, wiki edits, issues, and other contributions that are not aligned with this Code of Conduct, and will communicate reasons for moderation decisions when appropriate. Severe or repeated violations may result in a temporary or permanent ban from project spaces.
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the **Repository Owner** via [GitHub Issues](https://github.com/Memija/solar-system-3d/issues) or through the Owner's GitHub profile (<https://github.com/Memija>). All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the **Repository Owner** through the Owner's GitHub profile (<https://github.com/Memija>) for private inquiries, or via [GitHub Issues](https://github.com/Memija/solar-system-3d/issues) (note that GitHub Issues are public). All complaints will be reviewed and investigated promptly and fairly, and project maintainers are obligated to respect the privacy and security of the reporter of any incident.
 
 ---
 

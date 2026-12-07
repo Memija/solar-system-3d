@@ -1,10 +1,17 @@
 {
   "extends": ["development"],
+  "browserslist": [
+    "chrome >= 111",
+    "edge >= 111",
+    "firefox >= 114",
+    "safari >= 16.4",
+    "ios_saf >= 16.4"
+  ],
   "hints": {
     "compat-api/css": [
       "default",
       {
-        "ignore": ["text-size-adjust"]
+        "ignore": ["scrollbar-width"]
       }
     ],
     "compat-api/html": [
@@ -12,6 +19,7 @@
       {
         "ignore": ["meta[name=theme-color]"]
       }
-    ]
+    ],
+    "typescript-config/is-valid": "off"
   }
 }

@@ -1,26 +1,28 @@
 # Gitleaks Configuration
+# https://github.com/gitleaks/gitleaks#configuration
 title = "Solar System 3D Gitleaks Config"
 
 [extend]
 useDefault = true
 
 [[allowlists]]
-description = "Global allowlist for build artifacts, lockfiles, and placeholder tokens"
+description = "Generated build artifacts, reports, dependencies, and lockfiles"
 paths = [
-  '''dist/.*''',
-  '''coverage/.*''',
-  '''\.lighthouseci/.*''',
-  '''lighthouse-reports/.*''',
-  '''perf-results/.*''',
-  '''zap-reports/.*''',
-  '''package-lock\.json''',
-  '''node_modules/.*''',
-]
-regexes = [
-  '''YOUR_API_KEY''',
-  '''YOUR_PROJECT_ID''',
-  '''YOUR_APP_ID''',
-  '''YOUR_RECAPTCHA_V3_SITE_KEY''',
+  '''^node_modules/''',
+  '''^dist/''',
+  '''^dist-ssr/''',
+  '''^coverage/''',
+  '''^coverage-ts/''',
+  '''^\.lighthouseci/''',
+  '''^lighthouse-reports/''',
+  '''^perf-results/''',
+  '''^\.scannerwork/''',
+  '''^zap-reports/''',
+  '''^sarif-results/''',
+  '''^codeql-db/''',
+  '''^package-lock\.json$''',
+  '''^(?:cyclonedx|spdx)\.sbom\.json$''',
+  '''\.sarif$''',
 ]
 
 [[allowlists]]

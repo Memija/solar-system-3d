@@ -3,8 +3,8 @@
 // ==========================================
 
 @use './styles/tokens' as *;
+@use './styles/fonts';
 @use './styles/base';
-@use './styles/loading';
 @use './styles/hud';
 @use './styles/gui';
 @use './styles/modal';

@@ -1,5 +1,6 @@
 # Solar System 3D 🪐
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9.svg?logo=githubpages&logoColor=white)](https://memija.github.io/solar-system-3d/)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=Memija_solar-system-3d&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=Memija_solar-system-3d)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=Memija_solar-system-3d&metric=coverage)](https://sonarcloud.io/summary/new_code?id=Memija_solar-system-3d)
 [![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=Memija_solar-system-3d&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=Memija_solar-system-3d)
@@ -12,6 +13,8 @@
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-blue.svg)](./LICENSE)
 
 An interactive, astronomically accurate, 100% client-side 3D Solar System simulation and deep space observatory built with **Three.js**, **Vite 8 (Rolldown)**, **TypeScript 6**, and **Sass**. Featuring JPL J2000/SBDB Keplerian ephemerides, physically based planetary surfaces and custom shaders, historic spacecraft missions with replayable trajectories, spatial Web Audio + multilingual narration, offline PWA caching, and a defense-in-depth security and quality verification pipeline.
+
+> **Live Observatory:** [memija.github.io/solar-system-3d](https://memija.github.io/solar-system-3d/)
 
 ---
 
@@ -46,15 +49,15 @@ An interactive, astronomically accurate, 100% client-side 3D Solar System simula
 The application follows clean-code principles, strict modularity, and modern WebGL2 engineering practices:
 
 1. **TypeScript 6 Strict Mode & Project References**:
-   - Strict TypeScript configuration (`strict`, `noImplicitReturns`, `noImplicitOverride`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, zero `any`) shared across DRY `tsconfig.json`, `tsconfig.app.json`, and `tsconfig.node.json` project references with `@/*` path aliasing.
+   - Strict TypeScript configuration (`strict`, `incremental`, `noImplicitReturns`, `noImplicitOverride`, `allowUnreachableCode: false`, `allowUnusedLabels: false`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, zero `any`) shared across DRY `tsconfig.json`, `tsconfig.app.json` (`ES2022` browser target), and `tsconfig.node.json` (`ES2024` Node 22 lib) project references with `@/*` path aliasing.
 2. **Vite 8 (Rolldown) & Multi-Entry Code Splitting**:
-   - Dedicated vendor chunk groups (`three-core`, `three-addons`), lazy-loaded `UIManager`, lazy-loaded locale bundles, dual entry points (`index.html` and `404.html`), and hardened dev/preview HTTP security headers.
+   - Multi-page configuration (`appType: 'mpa'`) with dedicated vendor chunk groups (`three-core`, `three-addons`), ES module Web Worker output, lazy-loaded `UIManager` and locale bundles, dual entry points (`index.html` and `404.html`), and hardened dev/preview HTTP security headers across static, redirect, and 404 responses.
 3. **Modular Feature & Domain Architecture**:
    - Clean separation across `components/`, `config/`, `data/`, `i18n/`, `store/`, `styles/`, `types/`, and `utils/`, with strict ESLint file-size ceilings (`<= 500` lines for components, `<= 400` lines for utilities/store/config/scripts).
 4. **GPU-Conscious WebGL2 Pipeline**:
    - Single-context WebGL2 boot handoff, parallel shader precompilation, `LineBatcher` draw-call reduction, `IndexedDB` + Web Worker texture caching, and visibility-aware render loop suspension.
-5. **Comprehensive Vitest Suite**:
-   - Co-located unit, UI, accessibility, and astronomical ephemeris accuracy test suites running via **Vitest 4** and **jsdom** with V8 code coverage thresholds (`>= 80%` lines/statements/functions, `>= 70%` branches) and SonarCloud execution reporting.
+5. **Comprehensive Vitest 4 Suite**:
+   - Co-located unit, UI, accessibility, CLI script, and astronomical ephemeris accuracy test suites running via **Vitest 4** (`threads` pool with separate `jsdom` app and `node` script projects) with V8 code coverage thresholds (`>= 80%` lines/statements/functions, `>= 70%` branches) and SonarCloud execution reporting.
 
 ---
 
@@ -94,6 +97,7 @@ solar-system-3d/
 │   ├── main.ts                 # Observatory entry point
 │   ├── notFound.ts             # Standalone 404 entry point
 │   └── style.scss              # Root SCSS entrypoint
+├── 404.html                    # Standalone localized 404 uncharted-coordinates page
 ├── CLAUDE.md / GEMINI.md       # Coding principles & engineering rulebook
 ├── CODE_OF_CONDUCT.md          # Community code of conduct
 ├── COMMERCIAL.md               # Commercial licensing terms (separate contract required)
@@ -102,6 +106,7 @@ solar-system-3d/
 ├── NOTICE                      # PolyForm required attribution notice
 ├── commitlint.config.js        # Conventional Commits lint configuration
 ├── eslint.config.js            # ESLint 9 flat config with TS, security & complexity rules
+├── index.html                  # Primary observatory HTML entry point with pre-paint boot loader
 ├── lighthouserc.json           # Lighthouse CI performance, accessibility & SEO budgets
 ├── package.json                # Dependencies, engine constraints, and operational scripts
 ├── sonar-project.properties    # SonarCloud static analysis and coverage configuration
@@ -161,40 +166,40 @@ solar-system-3d/
 
 ## 🛠️ Available Scripts
 
-| Category         | Script                           | Description                                                                                 |
-| :--------------- | :------------------------------- | :------------------------------------------------------------------------------------------ |
-| **Development**  | `npm run dev`                    | Launches local Vite development server on port `5173`                                       |
-|                  | `npm run watch`                  | Rebuilds production bundle continuously on file changes                                     |
-|                  | `npm run build`                  | Typechecks (`tsc -b`) and builds production bundle (`vite build`)                           |
-|                  | `npm run preview`                | Serves production build locally on port `4173` for verification                             |
-|                  | `npm run generate:textures`      | Pre-bakes procedural planetary surface & cloud maps into `public/textures/planets/`         |
-| **Code Quality** | `npm run typecheck`              | Validates TypeScript types across project references without emitting files                 |
-|                  | `npm run lint`                   | Lints codebase via ESLint (`--max-warnings 0`, including `eslint-plugin-security`)          |
-|                  | `npm run lint:fix`               | Auto-fixes ESLint issues with zero-warning enforcement                                      |
-|                  | `npm run format`                 | Auto-formats files with Prettier                                                            |
-|                  | `npm run format:check`           | Verifies code formatting without modifying files                                            |
-|                  | `npm run sonar:scan`             | Executes `sonar-scanner-npm` against local codebase and coverage telemetry                  |
-| **Testing**      | `npm test`                       | Starts Vitest in interactive watch mode                                                     |
-|                  | `npm run test:run`               | Executes all unit tests once and exits                                                      |
-|                  | `npm run test:coverage`          | Runs test suite with V8 code coverage and Sonar XML test execution report                   |
-| **Performance**  | `npm run perf`                   | Runs cold + warm GPU startup and steady-state WebGL FPS benchmark                           |
-|                  | `npm run lighthouse`             | Runs Lighthouse CI (`lhci autorun`) for both mobile and desktop presets                     |
-|                  | `npm run lighthouse:flows`       | Runs Lighthouse user flows (supports `-- --quick`, `--desktop`, `--mobile`)                 |
-|                  | `npm run lighthouse:flows:quick` | Runs quick desktop user-flow verification                                                   |
-| **Security**     | `npm run security:all`           | Executes full local security scan suite (Trivy, OSV, Gitleaks, Zizmor, SBOM, etc.)          |
-|                  | `npm run security:audit`         | Audits dependencies for critical vulnerabilities (`npm audit`)                              |
-|                  | `npm run security:codeql`        | Runs local CodeQL database creation and static security analysis                            |
-|                  | `npm run security:dast`          | Runs local OWASP ZAP baseline DAST scan via Docker                                          |
-|                  | `npm run security:gitleaks`      | Scans git history and workspace for secrets with Gitleaks                                   |
-|                  | `npm run security:licenses`      | Validates production dependency licenses against approved open-source list                  |
-|                  | `npm run security:osv`           | Identifies open-source vulnerabilities via Google OSV-Scanner                               |
-|                  | `npm run security:sbom`          | Generates a CycloneDX Software Bill of Materials (`cyclonedx.sbom.json`)                    |
-|                  | `npm run security:secrets`       | Scans git staged changes for accidentally committed credentials & keys                      |
-|                  | `npm run security:socket`        | Scans dependencies for supply-chain risks via Socket.dev CLI                                |
-|                  | `npm run security:trivy`         | Scans repository filesystem and dependencies for known CVEs via Aqua Trivy                  |
-|                  | `npm run security:zizmor`        | Audits GitHub Actions workflows with Zizmor                                                 |
-| **Pre-Flight**   | `npm run validate`               | Runs formatting, linting, typecheck, secret/license audits, build, coverage & Lighthouse CI |
-| **Deployment**   | `npm run deploy`                 | Builds (`predeploy`) and deploys static bundle to GitHub Pages                              |
+| Category         | Script                           | Description                                                                                            |
+| :--------------- | :------------------------------- | :----------------------------------------------------------------------------------------------------- |
+| **Development**  | `npm run dev`                    | Launches local Vite development server on port `5173`                                                  |
+|                  | `npm run watch`                  | Rebuilds production bundle continuously on file changes                                                |
+|                  | `npm run build`                  | Typechecks (`tsc -b`) and builds production bundle (`vite build`)                                      |
+|                  | `npm run preview`                | Serves production build locally on port `4173` for verification                                        |
+|                  | `npm run generate:textures`      | Pre-bakes procedural planetary surface & cloud maps into `public/textures/planets/`                    |
+| **Code Quality** | `npm run typecheck`              | Validates TypeScript types across project references without emitting files                            |
+|                  | `npm run lint`                   | Lints codebase via ESLint (`--max-warnings 0`, including `eslint-plugin-security`)                     |
+|                  | `npm run lint:fix`               | Auto-fixes ESLint issues with zero-warning enforcement                                                 |
+|                  | `npm run format`                 | Auto-formats files with Prettier                                                                       |
+|                  | `npm run format:check`           | Verifies code formatting without modifying files                                                       |
+|                  | `npm run sonar:scan`             | Executes `sonar-scanner-npm` against local codebase and coverage telemetry                             |
+| **Testing**      | `npm test`                       | Starts Vitest in interactive watch mode                                                                |
+|                  | `npm run test:run`               | Executes all unit tests once and exits                                                                 |
+|                  | `npm run test:coverage`          | Runs test suite with V8 code coverage and Sonar XML test execution report                              |
+| **Performance**  | `npm run perf`                   | Runs cold + warm GPU startup and steady-state WebGL FPS benchmark                                      |
+|                  | `npm run lighthouse`             | Runs Lighthouse CI (`lhci autorun`) for mobile & desktop (`lighthouse:mobile`, `lighthouse:desktop`)   |
+|                  | `npm run lighthouse:flows`       | Runs Lighthouse user flows (supports `-- --quick`, `--desktop`, `--mobile`)                            |
+|                  | `npm run lighthouse:flows:quick` | Runs quick desktop user-flow verification                                                              |
+| **Security**     | `npm run security:all`           | Executes full local security scan suite (Trivy, OSV, Gitleaks, Zizmor, SBOM, etc.)                     |
+|                  | `npm run security:audit`         | Audits dependencies for critical vulnerabilities (`npm audit`)                                         |
+|                  | `npm run security:codeql`        | Runs local CodeQL database creation and static security analysis                                       |
+|                  | `npm run security:dast`          | Runs local OWASP ZAP baseline DAST scan via Docker                                                     |
+|                  | `npm run security:gitleaks`      | Scans git history and workspace for secrets with Gitleaks                                              |
+|                  | `npm run security:licenses`      | Validates production dependency licenses against approved open-source list                             |
+|                  | `npm run security:osv`           | Identifies open-source vulnerabilities via Google OSV-Scanner                                          |
+|                  | `npm run security:sbom`          | Generates a CycloneDX Software Bill of Materials (`cyclonedx.sbom.json`)                               |
+|                  | `npm run security:secrets`       | Scans git staged changes for accidentally committed credentials & keys                                 |
+|                  | `npm run security:socket`        | Scans dependencies for supply-chain risks via Socket.dev CLI                                           |
+|                  | `npm run security:trivy`         | Scans repository filesystem and dependencies for known CVEs via Aqua Trivy                             |
+|                  | `npm run security:zizmor`        | Audits GitHub Actions workflows with Zizmor                                                            |
+| **Pre-Flight**   | `npm run validate`               | Runs formatting, linting, typecheck, secret/dependency/license audits, build, coverage & Lighthouse CI |
+| **Deployment**   | `npm run deploy`                 | Builds (`predeploy`) and deploys static bundle to GitHub Pages                                         |
 
 ---
 
@@ -243,7 +248,7 @@ This project employs a defense-in-depth security and performance pipeline enforc
 - **Socket.dev**: Detects malicious supply-chain package behavior and typosquatting.
 - **Zizmor**: Static security audit and misconfiguration analyzer for GitHub Actions workflows.
 - **CycloneDX & SPDX SBOM**: Automated generation of Software Bills of Materials for dependency transparency.
-- **Husky, Lint-Staged & Commitlint**: Enforces pre-commit secret checks, zero-warning linting, Prettier formatting, and Conventional Commits.
+- **Husky, Lint-Staged & Commitlint**: Enforces pre-commit secret checks, zero-warning linting, Prettier formatting, Conventional Commits (`commit-msg`), and pre-push typechecking and dependency audits.
 
 ---
 
