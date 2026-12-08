@@ -1,8 +1,9 @@
 // ==========================================
 // SOLAR SYSTEM — SCI-FI DESIGN SYSTEM
 // ==========================================
+// `_loading.scss` is compiled and inlined pre-paint into `index.html` by `vite.config.ts`;
+// `_not-found.scss` is loaded exclusively by `404.html` / `NotFoundPage`.
 
-@use './styles/tokens' as *;
 @use './styles/fonts';
 @use './styles/base';
 @use './styles/hud';
@@ -10,5 +11,5 @@
 @use './styles/modal';
 @use './styles/radar';
 @use './styles/datepicker';
-@use './styles/responsive';
 @use './styles/control-center';
+@use './styles/responsive';

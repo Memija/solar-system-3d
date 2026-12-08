@@ -2,12 +2,20 @@ import { NotFoundPage } from './components/NotFoundPage'
 
 const notFoundPage = new NotFoundPage()
 
-window.addEventListener('beforeunload', () => {
+function cleanup(): void {
+  window.removeEventListener('pagehide', onPageHide)
   notFoundPage.dispose()
-})
+}
+
+function onPageHide(event: PageTransitionEvent): void {
+  if (event.persisted) {
+    return
+  }
+  cleanup()
+}
+
+window.addEventListener('pagehide', onPageHide)
 
 if (import.meta.hot) {
-  import.meta.hot.dispose(() => {
-    notFoundPage.dispose()
-  })
+  import.meta.hot.dispose(cleanup)
 }
