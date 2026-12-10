@@ -100,8 +100,12 @@ const ICON_PATHS: Record<SvgIconName, string> = {
 }
 
 export function svgIcon(name: SvgIconName, className: string = 'obs-svg-icon'): string {
-  const inner = ICON_PATHS[name] || ICON_PATHS.planet
-  return `<svg class="${className}" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" data-icon="${name}">${inner}</svg>`
+  const safeName: SvgIconName = Object.prototype.hasOwnProperty.call(ICON_PATHS, name)
+    ? name
+    : 'planet'
+  const safeClass = className.replace(/"/g, '&quot;')
+  const inner = ICON_PATHS[safeName]
+  return `<svg class="${safeClass}" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" data-icon="${safeName}">${inner}</svg>`
 }
 
 /**
@@ -109,5 +113,8 @@ export function svgIcon(name: SvgIconName, className: string = 'obs-svg-icon'): 
  * cleanly with monochrome vector icons without duplicate symbols.
  */
 export function stripLeadingEmoji(label: string): string {
-  return label.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D]+\s*/u, '').trim()
+  return label
+    .trimStart()
+    .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D]+\s*/u, '')
+    .trim()
 }

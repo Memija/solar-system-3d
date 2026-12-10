@@ -78,4 +78,59 @@ describe('exportObservatoryScreenshot', () => {
     expect(toBlobSpy).toHaveBeenCalledTimes(2)
     expect(warnSpy).toHaveBeenCalled()
   })
+
+  it('returns early on zero-sized canvas or missing 2d context, and formats BC dates with rect fallback', () => {
+    const emptyCanvas = document.createElement('canvas')
+    emptyCanvas.width = 0
+    emptyCanvas.height = 0
+    const emptyRenderer = { domElement: emptyCanvas } as unknown as THREE.WebGLRenderer
+    const composer = { render: vi.fn() } as unknown as EffectComposer
+
+    exportObservatoryScreenshot(emptyRenderer, composer, 'Earth', new Date('2026-01-01T00:00:00Z'))
+    expect(composer.render).not.toHaveBeenCalled()
+
+    const srcCanvas = document.createElement('canvas')
+    srcCanvas.width = 640
+    srcCanvas.height = 480
+    const renderer = { domElement: srcCanvas } as unknown as THREE.WebGLRenderer
+
+    const getCtxSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValueOnce(null)
+    exportObservatoryScreenshot(renderer, composer, 'Earth', new Date('2026-01-01T00:00:00Z'))
+    expect(composer.render).toHaveBeenCalledTimes(1)
+
+    const rectMock = vi.fn()
+    getCtxSpy.mockReturnValueOnce({
+      drawImage: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      beginPath: vi.fn(),
+      rect: rectMock,
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      fillText: vi.fn(),
+    } as never)
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const toBlobSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+      .mockImplementationOnce((cb) => cb(new Blob(['png'], { type: 'image/png' })))
+
+    exportObservatoryScreenshot(renderer, composer, 'Jupiter', new Date(Date.UTC(-44, 2, 15)))
+    expect(rectMock).toHaveBeenCalledTimes(1)
+    expect(toBlobSpy).toHaveBeenCalledTimes(1)
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+
+    // Catches composer.render() failures gracefully
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failingComposer = {
+      render: vi.fn(() => {
+        throw new Error('WebGL context lost')
+      }),
+    } as unknown as EffectComposer
+    exportObservatoryScreenshot(renderer, failingComposer, 'Mars', new Date('2026-01-01T00:00:00Z'))
+    expect(warnSpy).toHaveBeenCalled()
+
+    getCtxSpy.mockRestore()
+    clickSpy.mockRestore()
+    warnSpy.mockRestore()
+  })
 })

@@ -157,6 +157,34 @@ describe('device-capabilities', () => {
       expect(isKeyboardShortcutsUiSupported()).toBe(false)
     })
 
+    it('returns false when navigator.userAgentData.mobile is true on coarse-only devices', () => {
+      restoreNavigator = mockNavigatorProps({
+        userAgent: 'Mozilla/5.0 (Linux) Chrome/130.0.0.0',
+        userAgentData: { mobile: true },
+      })
+      restoreMatchMedia = mockMatchMedia({
+        '(hover: none) and (pointer: coarse)': true,
+        '(any-pointer: fine)': false,
+        '(max-width: 768px)': false,
+      }).restore
+      expect(isKeyboardShortcutsUiSupported()).toBe(false)
+    })
+
+    it('returns false in DevTools Responsive landscape phone emulation (coarse pointer + landscape phone viewport)', () => {
+      restoreNavigator = mockNavigatorProps({
+        userAgent:
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36',
+        userAgentData: { mobile: false },
+      })
+      restoreMatchMedia = mockMatchMedia({
+        '(hover: none) and (pointer: coarse)': true,
+        '(any-pointer: fine)': false,
+        '(max-width: 768px)': false,
+        '(max-height: 500px) and (max-width: 960px) and (orientation: landscape)': true,
+      }).restore
+      expect(isKeyboardShortcutsUiSupported()).toBe(false)
+    })
+
     it('returns true on touch devices that also have a fine pointer (e.g. tablet with trackpad/mouse)', () => {
       restoreNavigator = mockNavigatorProps({
         userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
@@ -259,6 +287,17 @@ describe('device-capabilities', () => {
         isMobileView: false,
       })
       unsubscribe()
+    })
+
+    it('returns a safe no-op unsubscribe when matchMedia is unavailable', () => {
+      const original = window.matchMedia
+      ;(window as unknown as { matchMedia?: typeof window.matchMedia }).matchMedia = undefined
+      try {
+        const unsubscribe = subscribeViewportCapabilities(vi.fn())
+        expect(() => unsubscribe()).not.toThrow()
+      } finally {
+        window.matchMedia = original
+      }
     })
   })
 

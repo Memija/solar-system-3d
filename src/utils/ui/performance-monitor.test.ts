@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '../../i18n'
 import { PreferencesManager } from '../../store/preferences-manager'
@@ -174,6 +174,93 @@ describe('PerformanceMonitor', () => {
       mobileContainer.remove()
     } finally {
       window.matchMedia = originalMatchMedia
+    }
+  })
+
+  it('toggles tooltip via click, focus/blur, and outside document click with top/bottom positioning', () => {
+    const dom = container.querySelector('.perf-monitor-hud') as HTMLElement
+    vi.spyOn(dom, 'getBoundingClientRect').mockReturnValue({
+      left: 24,
+      top: 700,
+      bottom: 750,
+      right: 220,
+      width: 196,
+      height: 50,
+      x: 24,
+      y: 700,
+      toJSON: () => ({}),
+    })
+
+    dom.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(monitor.isTooltipVisible()).toBe(true)
+    expect(monitor.tooltipElement?.style.top).toBe('auto')
+
+    // Second click hides tooltip
+    dom.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(monitor.isTooltipVisible()).toBe(false)
+
+    // Focus shows, outside click dismisses, blur hides
+    dom.dispatchEvent(new FocusEvent('focus'))
+    expect(monitor.isTooltipVisible()).toBe(true)
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(monitor.isTooltipVisible()).toBe(false)
+
+    dom.dispatchEvent(new FocusEvent('focus'))
+    dom.dispatchEvent(new FocusEvent('blur'))
+    expect(monitor.isTooltipVisible()).toBe(false)
+  })
+
+  it('ignores multi-second tab-pause gaps and applies warn/critical colors including memory', () => {
+    const originalMemory = performance.memory
+    Object.defineProperty(performance, 'memory', {
+      configurable: true,
+      value: { usedJSHeapSize: 700 * 1024 * 1024 },
+    })
+
+    try {
+      // Simulate stable 60fps followed by a 10-second background tab pause
+      monitor.update(1000)
+      monitor.update(1016.6)
+      monitor.update(11016.6)
+
+      const msEl = container.querySelector('#perfMs') as HTMLElement
+      expect(Number(msEl.textContent)).toBeLessThan(100)
+
+      // Drive renderer counters into warning and critical ranges
+      renderer.info.render.calls = 700
+      renderer.info.render.triangles = 700000
+      renderer.info.memory.textures = 200
+      monitor.update(11400) // ~383ms delta (low FPS) + >250ms DOM flush
+
+      const callsEl = container.querySelector('#perfCalls') as HTMLElement
+      const trisEl = container.querySelector('#perfTris') as HTMLElement
+      const texEl = container.querySelector('#perfTex') as HTMLElement
+      const memEl = container.querySelector('#perfMem') as HTMLElement
+      expect(callsEl.textContent).toBe('700')
+      expect(trisEl.textContent).toBe('700.0k')
+      expect(texEl.textContent).toBe('200')
+      expect(memEl.textContent).toBe('700MB')
+      expect(callsEl.style.color).toBe('rgb(248, 113, 113)')
+      expect(memEl.style.color).toBe('rgb(248, 113, 113)')
+
+      // Warning tier coverage
+      renderer.info.render.calls = 450
+      renderer.info.render.triangles = 450000
+      renderer.info.memory.textures = 110
+      Object.defineProperty(performance, 'memory', {
+        configurable: true,
+        value: { usedJSHeapSize: 450 * 1024 * 1024 },
+      })
+      for (let t = 11430; t <= 12000; t += 28) {
+        monitor.update(t)
+      }
+      expect(callsEl.style.color).toBe('rgb(250, 204, 21)')
+      expect(texEl.style.color).toBe('rgb(251, 146, 60)')
+    } finally {
+      Object.defineProperty(performance, 'memory', {
+        configurable: true,
+        value: originalMemory,
+      })
     }
   })
 })

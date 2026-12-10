@@ -5,13 +5,15 @@
 const MOBILE_OR_TABLET_UA_RE =
   /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i
 
+const COARSE_POINTER_QUERY = '(hover: none) and (pointer: coarse)'
+const FINE_POINTER_QUERY = '(any-pointer: fine)'
 const MOBILE_PORTRAIT_QUERY = '(max-width: 768px)'
 const MOBILE_LANDSCAPE_QUERY =
   '(max-height: 500px) and (max-width: 960px) and (orientation: landscape)'
 
 const CAPABILITY_MEDIA_QUERIES = [
-  '(hover: none) and (pointer: coarse)',
-  '(any-pointer: fine)',
+  COARSE_POINTER_QUERY,
+  FINE_POINTER_QUERY,
   MOBILE_PORTRAIT_QUERY,
   MOBILE_LANDSCAPE_QUERY,
 ] as const
@@ -85,15 +87,15 @@ export function isKeyboardShortcutsUiSupported(): boolean {
     return true
   }
   const isCoarseOnly =
-    window.matchMedia('(hover: none) and (pointer: coarse)').matches &&
-    !window.matchMedia('(any-pointer: fine)').matches
+    window.matchMedia(COARSE_POINTER_QUERY).matches &&
+    !window.matchMedia(FINE_POINTER_QUERY).matches
   if (!isCoarseOnly) {
     return true
   }
   if (isMobileOrTabletDevice()) {
     return false
   }
-  return !window.matchMedia(MOBILE_PORTRAIT_QUERY).matches
+  return !isMobileViewport()
 }
 
 export interface ViewportCapabilitiesSnapshot {

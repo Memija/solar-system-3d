@@ -226,5 +226,33 @@ describe('boot-helpers', () => {
       dispose()
       expect(document.getElementById('not-found-page')).toBeNull()
     })
+
+    it('skips mounting NotFoundPage if disposed before the dynamic import resolves', async () => {
+      const dispose = mountClientNotFoundFallback()
+      dispose()
+
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      expect(document.getElementById('not-found-page')).toBeNull()
+    })
+
+    it('preserves NotFoundPage on persisted bfcache pagehide and disposes on non-persisted pagehide', async () => {
+      const dispose = mountClientNotFoundFallback()
+
+      await vi.waitFor(() => {
+        expect(document.getElementById('not-found-page')).not.toBeNull()
+      })
+
+      const persistedEvt = new Event('pagehide') as PageTransitionEvent
+      Object.defineProperty(persistedEvt, 'persisted', { value: true })
+      window.dispatchEvent(persistedEvt)
+      expect(document.getElementById('not-found-page')).not.toBeNull()
+
+      const unloadEvt = new Event('pagehide') as PageTransitionEvent
+      Object.defineProperty(unloadEvt, 'persisted', { value: false })
+      window.dispatchEvent(unloadEvt)
+      expect(document.getElementById('not-found-page')).toBeNull()
+
+      dispose()
+    })
   })
 })

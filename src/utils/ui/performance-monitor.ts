@@ -10,6 +10,31 @@ import { i18n } from '../../i18n'
 import { PreferencesManager } from '../../store/preferences-manager'
 import { isMobileViewport } from './device-capabilities'
 
+const DOM_UPDATE_INTERVAL_MS = 250
+const MAX_SAMPLE_DELTA_MS = 1000
+const COLOR_WARN = '#facc15'
+const COLOR_CRIT = '#f87171'
+
+function pickFpsColor(fps: number): string {
+  if (fps >= 50) {
+    return '#38bdf8'
+  }
+  return fps >= 30 ? COLOR_WARN : COLOR_CRIT
+}
+
+function pickLowerBetterColor(
+  value: number,
+  goodMax: number,
+  warnMax: number,
+  goodColor: string,
+  warnColor: string = COLOR_WARN,
+): string {
+  if (value <= goodMax) {
+    return goodColor
+  }
+  return value <= warnMax ? warnColor : COLOR_CRIT
+}
+
 export class PerformanceMonitor {
   private readonly renderer: THREE.WebGLRenderer
   private readonly container: HTMLElement
@@ -21,7 +46,6 @@ export class PerformanceMonitor {
 
   private lastTimestamp: number = 0
   private lastDomUpdate: number = 0
-  private frameCount: number = 0
   private currentFps: number = 60
   private currentFrameTime: number = 16.6
 
@@ -50,7 +74,6 @@ export class PerformanceMonitor {
     this.domElement = document.createElement('div')
     this.domElement.className = 'perf-monitor-hud'
     this.domElement.style.display = this.isVisible ? 'flex' : 'none'
-    this.domElement.style.pointerEvents = 'auto'
     this.domElement.setAttribute('role', 'status')
     this.domElement.setAttribute('aria-label', i18n.t('ui.telemetry'))
     this.domElement.tabIndex = 0
@@ -68,18 +91,10 @@ export class PerformanceMonitor {
       </div>
     `
 
-    this.domElement.addEventListener('mouseenter', () => {
-      this.showTelemetryTooltip()
-    })
-    this.domElement.addEventListener('mouseleave', () => {
-      this.hideTelemetryTooltip()
-    })
-    this.domElement.addEventListener('focus', () => {
-      this.showTelemetryTooltip()
-    })
-    this.domElement.addEventListener('blur', () => {
-      this.hideTelemetryTooltip()
-    })
+    this.domElement.addEventListener('mouseenter', () => this.showTelemetryTooltip())
+    this.domElement.addEventListener('mouseleave', () => this.hideTelemetryTooltip())
+    this.domElement.addEventListener('focus', () => this.showTelemetryTooltip())
+    this.domElement.addEventListener('blur', () => this.hideTelemetryTooltip())
     this.domElement.addEventListener('click', (e) => {
       e.stopPropagation()
       if (this.isTooltipVisible()) {
@@ -124,18 +139,10 @@ export class PerformanceMonitor {
 
   private syncLabels(): void {
     this.domElement.setAttribute('aria-label', i18n.t('ui.telemetry'))
-    if (this.callsLabel) {
-      this.callsLabel.textContent = i18n.t('ui.perfCalls') || 'Calls'
-    }
-    if (this.trisLabel) {
-      this.trisLabel.textContent = i18n.t('ui.perfTris') || 'Tris'
-    }
-    if (this.texLabel) {
-      this.texLabel.textContent = i18n.t('ui.perfTex') || 'Tex'
-    }
-    if (this.memLabel) {
-      this.memLabel.textContent = i18n.t('ui.perfMem') || 'Mem'
-    }
+    this.callsLabel.textContent = i18n.t('ui.perfCalls') || 'Calls'
+    this.trisLabel.textContent = i18n.t('ui.perfTris') || 'Tris'
+    this.texLabel.textContent = i18n.t('ui.perfTex') || 'Tex'
+    this.memLabel.textContent = i18n.t('ui.perfMem') || 'Mem'
     if (this.tooltipElement?.classList.contains('visible')) {
       this.showTelemetryTooltip()
     }
@@ -170,24 +177,21 @@ export class PerformanceMonitor {
       ${buildTelemetryDetailListHtml()}
     `
 
-    if (this.domElement && typeof this.domElement.getBoundingClientRect === 'function') {
-      const rect = this.domElement.getBoundingClientRect()
-      const margin = 12
-      const tooltipWidth = Math.min(440, window.innerWidth - margin * 2)
-      const left = Math.max(margin, Math.min(rect.left, window.innerWidth - tooltipWidth - margin))
-      tooltip.style.left = `${Math.round(left)}px`
+    const rect = this.domElement.getBoundingClientRect()
+    const margin = 12
+    const tooltipWidth = Math.min(440, window.innerWidth - margin * 2)
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - tooltipWidth - margin))
+    tooltip.style.left = `${Math.round(left)}px`
 
-      if (rect.top > window.innerHeight * 0.45) {
-        tooltip.style.top = 'auto'
-        const rawBottom = Math.max(margin, Math.round(window.innerHeight - rect.top + 10))
-        const maxBottom = Math.max(margin, window.innerHeight - margin - 120)
-        tooltip.style.bottom = `${Math.min(rawBottom, maxBottom)}px`
-      } else {
-        tooltip.style.bottom = 'auto'
-        const rawTop = Math.max(margin, Math.round(rect.bottom + 10))
-        const maxTop = Math.max(margin, window.innerHeight - margin - 120)
-        tooltip.style.top = `${Math.min(rawTop, maxTop)}px`
-      }
+    const maxVerticalOffset = Math.max(margin, window.innerHeight - margin - 120)
+    if (rect.top > window.innerHeight * 0.45) {
+      tooltip.style.top = 'auto'
+      const rawBottom = Math.max(margin, Math.round(window.innerHeight - rect.top + 10))
+      tooltip.style.bottom = `${Math.min(rawBottom, maxVerticalOffset)}px`
+    } else {
+      tooltip.style.bottom = 'auto'
+      const rawTop = Math.max(margin, Math.round(rect.bottom + 10))
+      tooltip.style.top = `${Math.min(rawTop, maxVerticalOffset)}px`
     }
 
     tooltip.classList.add('visible')
@@ -213,72 +217,53 @@ export class PerformanceMonitor {
     const delta = timestamp - this.lastTimestamp
     this.lastTimestamp = timestamp
 
-    if (delta > 0) {
+    // Ignore multi-second gaps (e.g. tab hidden/suspended) so EMA frame time does not spike
+    if (delta > 0 && delta <= MAX_SAMPLE_DELTA_MS) {
       const instantFps = 1000 / delta
       this.currentFps = Math.round(this.currentFps * 0.85 + instantFps * 0.15)
       this.currentFrameTime = Math.round((this.currentFrameTime * 0.85 + delta * 0.15) * 10) / 10
     }
 
-    this.frameCount++
-
-    if (this.isVisible && !isMobileViewport() && timestamp - this.lastDomUpdate > 250) {
+    if (
+      this.isVisible &&
+      !isMobileViewport() &&
+      timestamp - this.lastDomUpdate > DOM_UPDATE_INTERVAL_MS
+    ) {
       this.lastDomUpdate = timestamp
       this.renderMetrics()
     }
   }
 
   private renderMetrics(): void {
-    if (!this.renderer || !this.renderer.info) {
+    if (!this.renderer?.info) {
       return
     }
 
     this.fpsBadge.textContent = String(this.currentFps)
-    if (this.currentFps >= 50) {
-      this.fpsBadge.style.color = '#38bdf8'
-    } else if (this.currentFps >= 30) {
-      this.fpsBadge.style.color = '#facc15'
-    } else {
-      this.fpsBadge.style.color = '#f87171'
-    }
+    this.fpsBadge.style.color = pickFpsColor(this.currentFps)
 
     this.msBadge.textContent = this.currentFrameTime.toFixed(1)
-    if (this.currentFrameTime <= 20.0) {
-      this.msBadge.style.color = '#34d399'
-    } else if (this.currentFrameTime <= 33.3) {
-      this.msBadge.style.color = '#facc15'
-    } else {
-      this.msBadge.style.color = '#f87171'
-    }
+    this.msBadge.style.color = pickLowerBetterColor(this.currentFrameTime, 20.0, 33.3, '#34d399')
 
-    const renderInfo = this.renderer.info.render
-    const memoryInfo = this.renderer.info.memory
+    const { calls, triangles } = this.renderer.info.render
+    const { textures } = this.renderer.info.memory
 
-    if (this.callsBadge) {
-      const calls = renderInfo.calls
-      this.callsBadge.textContent = String(calls)
-      this.callsBadge.style.color = calls <= 300 ? '#a78bfa' : calls <= 600 ? '#facc15' : '#f87171'
-    }
-    if (this.trisBadge) {
-      const tris = renderInfo.triangles
-      this.trisBadge.textContent = tris > 1000 ? `${(tris / 1000).toFixed(1)}k` : String(tris)
-      this.trisBadge.style.color =
-        tris <= 300000 ? '#2dd4bf' : tris <= 600000 ? '#facc15' : '#f87171'
-    }
-    if (this.texBadge) {
-      const textures = memoryInfo.textures
-      this.texBadge.textContent = String(textures)
-      this.texBadge.style.color =
-        textures <= 80 ? '#fbbf24' : textures <= 140 ? '#fb923c' : '#f87171'
-    }
+    this.callsBadge.textContent = String(calls)
+    this.callsBadge.style.color = pickLowerBetterColor(calls, 300, 600, '#a78bfa')
 
-    if (typeof performance !== 'undefined' && performance.memory && this.memBadge) {
-      if (this.memContainer) {
-        this.memContainer.style.display = ''
-      }
+    this.trisBadge.textContent =
+      triangles > 1000 ? `${(triangles / 1000).toFixed(1)}k` : String(triangles)
+    this.trisBadge.style.color = pickLowerBetterColor(triangles, 300000, 600000, '#2dd4bf')
+
+    this.texBadge.textContent = String(textures)
+    this.texBadge.style.color = pickLowerBetterColor(textures, 80, 140, '#fbbf24', '#fb923c')
+
+    if (typeof performance !== 'undefined' && performance.memory) {
+      this.memContainer.style.display = ''
       const usedMb = Math.round(performance.memory.usedJSHeapSize / (1024 * 1024))
       this.memBadge.textContent = `${usedMb}MB`
-      this.memBadge.style.color = usedMb <= 300 ? '#f472b6' : usedMb <= 600 ? '#facc15' : '#f87171'
-    } else if (this.memContainer) {
+      this.memBadge.style.color = pickLowerBetterColor(usedMb, 300, 600, '#f472b6')
+    } else {
       this.memContainer.style.display = 'none'
     }
   }
@@ -290,9 +275,9 @@ export class PerformanceMonitor {
   public setVisible(visible: boolean): boolean {
     this.isVisible = visible
     this.domElement.style.display = visible ? 'flex' : 'none'
-    if (visible) {
+    if (visible && !isMobileViewport()) {
       this.renderMetrics()
-    } else {
+    } else if (!visible) {
       this.hideTelemetryTooltip()
     }
     PreferencesManager.set('telemetry', visible)
@@ -308,7 +293,7 @@ export class PerformanceMonitor {
     if (typeof document !== 'undefined') {
       document.removeEventListener('click', this.onDocumentClickBound)
     }
-    if (this.tooltipElement && this.tooltipElement.parentNode) {
+    if (this.tooltipElement?.parentNode) {
       this.tooltipElement.parentNode.removeChild(this.tooltipElement)
       this.tooltipElement = null
     }
