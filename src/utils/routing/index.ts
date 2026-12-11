@@ -1,1 +1,1 @@
-export * from './route-utils'
+export { isKnownAppRoute, normalizeBaseUrl } from './route-utils'

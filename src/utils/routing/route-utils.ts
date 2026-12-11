@@ -1,6 +1,15 @@
+/**
+ * Normalizes a configured base URL into a safe root-relative path with single leading
+ * and trailing slashes (never protocol-relative `//`), defaulting empty or `.` values to `/`.
+ */
 export function normalizeBaseUrl(baseUrl?: string): string {
-  const raw = (baseUrl && baseUrl.trim()) || '/'
-  const withLeading = raw.startsWith('/') ? raw : `/${raw}`
+  const trimmed = (baseUrl ?? '').trim()
+  if (!trimmed || trimmed === '.' || trimmed === './') {
+    return '/'
+  }
+  const withoutDotPrefix = trimmed.startsWith('./') ? trimmed.slice(1) : trimmed
+  const collapsed = withoutDotPrefix.replace(/\/{2,}/g, '/')
+  const withLeading = collapsed.startsWith('/') ? collapsed : `/${collapsed}`
   return withLeading.endsWith('/') ? withLeading : `${withLeading}/`
 }
 
@@ -11,14 +20,15 @@ export function normalizeBaseUrl(baseUrl?: string): string {
 export function isKnownAppRoute(pathname: string, baseUrl: string = '/'): boolean {
   const base = normalizeBaseUrl(baseUrl)
   const baseNoSlash = base.length > 1 ? base.slice(0, -1) : '/'
-  const cleanPath = pathname || '/'
+  const trimmed = (pathname || '').trim()
+  const pathOnly = trimmed.split(/[?#]/, 1)[0] || '/'
+  const cleanPath = pathOnly.replace(/\/{2,}/g, '/')
 
   if (
     cleanPath === base ||
     cleanPath === baseNoSlash ||
     cleanPath === `${base}index.html` ||
-    cleanPath === '/' ||
-    cleanPath.endsWith('/index.html')
+    cleanPath === '/'
   ) {
     return true
   }
