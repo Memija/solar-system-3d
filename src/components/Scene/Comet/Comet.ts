@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { CometData } from '../../../types'
 import { solveKepler } from '../../../utils/astronomy/math-utils'
 import { markLineBatchable } from '../../../utils/rendering/line-batcher'
-import { isMobileTextureViewport } from '../../../utils/textures/texture-noise'
+import { isMobileTextureViewport } from '../../../utils/textures/texture-device'
 
 function disposeMaterial(material: THREE.Material | THREE.Material[] | null | undefined): void {
   if (!material) {

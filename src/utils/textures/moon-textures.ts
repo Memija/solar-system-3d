@@ -1,6 +1,12 @@
-import { createNoise, getUint32View, safeCreateImageData } from './texture-noise'
+import {
+  drawWrappedCrater,
+  fillLinearNoiseSurface,
+  getUint32View,
+  safeCreateImageData,
+} from './texture-canvas'
+import { createLcgRandom, createNoise } from './texture-noise'
 
-export function drawIo(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+export function drawMoon(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const imgData = safeCreateImageData(ctx, w, h)
   if (!imgData) {
     return
@@ -8,27 +14,59 @@ export function drawIo(ctx: CanvasRenderingContext2D, w: number, h: number): voi
   const data = imgData.data
   const total = w * h
   const u32 = getUint32View(data, total)
-  const noise = createNoise(w, h, 5, 0.5)
+  const noise = createNoise(w, h, 6, 0.55)
 
-  if (u32) {
-    for (let i = 0; i < total; i++) {
-      const n = noise[i]
-      const r = (220 + n * 35) | 0
-      const g = (190 + n * 40) | 0
-      const b = (40 + n * 30) | 0
-      u32[i] = 0xff000000 | (b << 16) | (g << 8) | r
-    }
-  } else {
-    for (let i = 0; i < total; i++) {
-      const n = noise[i]
-      const p = i * 4
-      data[p] = (220 + n * 35) | 0 // Sulfur yellow & orange
-      data[p + 1] = (190 + n * 40) | 0
-      data[p + 2] = (40 + n * 30) | 0
+  for (let idx = 0; idx < total; idx++) {
+    const n = noise[idx]
+    const base = (n < 0.45 ? 65 + n * 60 : 140 + n * 90) | 0
+    if (u32) {
+      u32[idx] = 0xff000000 | (base << 16) | (base << 8) | base
+    } else {
+      const p = idx * 4
+      data[p] = base
+      data[p + 1] = base
+      data[p + 2] = base
       data[p + 3] = 255
     }
   }
   ctx.putImageData(imgData, 0, 0)
+
+  // Impact craters and ray systems
+  ctx.fillStyle = 'rgba(30, 30, 30, 0.5)'
+  ctx.strokeStyle = 'rgba(240, 240, 240, 0.4)'
+  ctx.lineWidth = 1.5
+
+  const rand = createLcgRandom(101)
+
+  for (let i = 0; i < 400; i++) {
+    const cx = rand() * w
+    const cy = (0.05 + rand() * 0.9) * h
+    const r = 2 + rand() * 18
+
+    drawWrappedCrater(w, cx, cy, r, (x, y, rad) => {
+      ctx.beginPath()
+      ctx.arc(x, y, rad, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+    })
+  }
+}
+
+export function drawIo(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  if (
+    !fillLinearNoiseSurface(ctx, w, h, {
+      octaves: 5,
+      persistence: 0.5,
+      r0: 220,
+      rScale: 35,
+      g0: 190,
+      gScale: 40,
+      b0: 40,
+      bScale: 30,
+    })
+  ) {
+    return
+  }
 
   // Volcanic calderas (Loki Patera, Pele)
   ctx.fillStyle = 'rgba(80, 20, 10, 0.85)'
@@ -40,33 +78,20 @@ export function drawIo(ctx: CanvasRenderingContext2D, w: number, h: number): voi
 }
 
 export function drawEuropa(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const imgData = safeCreateImageData(ctx, w, h)
-  if (!imgData) {
+  if (
+    !fillLinearNoiseSurface(ctx, w, h, {
+      octaves: 4,
+      persistence: 0.4,
+      r0: 220,
+      rScale: 35,
+      g0: 220,
+      gScale: 35,
+      b0: 225,
+      bScale: 35,
+    })
+  ) {
     return
   }
-  const data = imgData.data
-  const total = w * h
-  const u32 = getUint32View(data, total)
-  const noise = createNoise(w, h, 4, 0.4)
-
-  if (u32) {
-    for (let i = 0; i < total; i++) {
-      const r = (220 + noise[i] * 35) | 0
-      const b = r + 5 > 255 ? 255 : r + 5
-      u32[i] = 0xff000000 | (b << 16) | (r << 8) | r
-    }
-  } else {
-    for (let i = 0; i < total; i++) {
-      const n = noise[i]
-      const p = i * 4
-      const b = 220 + n * 35
-      data[p] = b
-      data[p + 1] = b
-      data[p + 2] = b + 5
-      data[p + 3] = 255
-    }
-  }
-  ctx.putImageData(imgData, 0, 0)
 
   // Lineae (reddish-brown cracked ice fractures)
   ctx.strokeStyle = 'rgba(160, 75, 45, 0.65)'
@@ -87,122 +112,59 @@ export function drawEuropa(ctx: CanvasRenderingContext2D, w: number, h: number):
 }
 
 export function drawGanymede(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const imgData = safeCreateImageData(ctx, w, h)
-  if (!imgData) {
-    return
-  }
-  const data = imgData.data
-  const total = w * h
-  const u32 = getUint32View(data, total)
-  const noise = createNoise(w, h, 5, 0.5)
-
-  if (u32) {
-    for (let i = 0; i < total; i++) {
-      const b = (110 + noise[i] * 80) | 0
-      u32[i] = 0xff000000 | (b << 16) | ((b + 5) << 8) | (b + 10)
-    }
-  } else {
-    for (let i = 0; i < total; i++) {
-      const n = noise[i]
-      const p = i * 4
-      const b = 110 + n * 80
-      data[p] = b + 10
-      data[p + 1] = b + 5
-      data[p + 2] = b
-      data[p + 3] = 255
-    }
-  }
-  ctx.putImageData(imgData, 0, 0)
+  fillLinearNoiseSurface(ctx, w, h, {
+    octaves: 5,
+    persistence: 0.5,
+    r0: 120,
+    rScale: 80,
+    g0: 115,
+    gScale: 80,
+    b0: 110,
+    bScale: 80,
+  })
 }
 
 export function drawCallisto(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const imgData = safeCreateImageData(ctx, w, h)
-  if (!imgData) {
-    return
-  }
-  const data = imgData.data
-  const total = w * h
-  const u32 = getUint32View(data, total)
-  const noise = createNoise(w, h, 6, 0.55)
-
-  if (u32) {
-    for (let i = 0; i < total; i++) {
-      const b = (70 + noise[i] * 65) | 0
-      u32[i] = 0xff000000 | (b << 16) | (b << 8) | b
-    }
-  } else {
-    for (let i = 0; i < total; i++) {
-      const n = noise[i]
-      const p = i * 4
-      const b = 70 + n * 65
-      data[p] = b
-      data[p + 1] = b
-      data[p + 2] = b
-      data[p + 3] = 255
-    }
-  }
-  ctx.putImageData(imgData, 0, 0)
+  fillLinearNoiseSurface(ctx, w, h, {
+    octaves: 6,
+    persistence: 0.55,
+    r0: 70,
+    rScale: 65,
+    g0: 70,
+    gScale: 65,
+    b0: 70,
+    bScale: 65,
+  })
 }
 
 export function drawTitan(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const imgData = safeCreateImageData(ctx, w, h)
-  if (!imgData) {
-    return
-  }
-  const data = imgData.data
-  const total = w * h
-  const u32 = getUint32View(data, total)
-  const noise = createNoise(w, h, 3, 0.4)
-
-  if (u32) {
-    for (let i = 0; i < total; i++) {
-      const n = noise[i]
-      const r = (220 + n * 25) | 0
-      const g = (140 + n * 30) | 0
-      const b = (40 + n * 20) | 0
-      u32[i] = 0xff000000 | (b << 16) | (g << 8) | r
-    }
-  } else {
-    for (let i = 0; i < total; i++) {
-      const n = noise[i]
-      const p = i * 4
-      data[p] = (220 + n * 25) | 0 // Deep orange photochemical haze
-      data[p + 1] = (140 + n * 30) | 0
-      data[p + 2] = (40 + n * 20) | 0
-      data[p + 3] = 255
-    }
-  }
-  ctx.putImageData(imgData, 0, 0)
+  fillLinearNoiseSurface(ctx, w, h, {
+    octaves: 3,
+    persistence: 0.4,
+    r0: 220,
+    rScale: 25,
+    g0: 140,
+    gScale: 30,
+    b0: 40,
+    bScale: 20,
+  })
 }
 
 export function drawEnceladus(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const imgData = safeCreateImageData(ctx, w, h)
-  if (!imgData) {
+  if (
+    !fillLinearNoiseSurface(ctx, w, h, {
+      octaves: 4,
+      persistence: 0.4,
+      r0: 240,
+      rScale: 15,
+      g0: 240,
+      gScale: 15,
+      b0: 240,
+      bScale: 15,
+    })
+  ) {
     return
   }
-  const data = imgData.data
-  const total = w * h
-  const u32 = getUint32View(data, total)
-  const noise = createNoise(w, h, 4, 0.4)
-
-  if (u32) {
-    for (let i = 0; i < total; i++) {
-      const b = (240 + noise[i] * 15) | 0
-      const c = b > 255 ? 255 : b
-      u32[i] = 0xff000000 | (c << 16) | (c << 8) | c
-    }
-  } else {
-    for (let i = 0; i < total; i++) {
-      const n = noise[i]
-      const p = i * 4
-      const b = 240 + n * 15
-      data[p] = b
-      data[p + 1] = b
-      data[p + 2] = b
-      data[p + 3] = 255
-    }
-  }
-  ctx.putImageData(imgData, 0, 0)
 
   // Tiger stripes (South polar geyser rifts)
   ctx.strokeStyle = 'rgba(100, 160, 220, 0.7)'
@@ -216,32 +178,14 @@ export function drawEnceladus(ctx: CanvasRenderingContext2D, w: number, h: numbe
 }
 
 export function drawTriton(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const imgData = safeCreateImageData(ctx, w, h)
-  if (!imgData) {
-    return
-  }
-  const data = imgData.data
-  const total = w * h
-  const u32 = getUint32View(data, total)
-  const noise = createNoise(w, h, 5, 0.5)
-
-  if (u32) {
-    for (let i = 0; i < total; i++) {
-      const n = noise[i]
-      const r = (205 + n * 35) | 0
-      const g = (215 + n * 30) | 0
-      const b = (220 + n * 30) | 0
-      u32[i] = 0xff000000 | (b << 16) | (g << 8) | r
-    }
-  } else {
-    for (let i = 0; i < total; i++) {
-      const n = noise[i]
-      const p = i * 4
-      data[p] = (205 + n * 35) | 0 // Cantaloupe terrain & nitrogen frost
-      data[p + 1] = (215 + n * 30) | 0
-      data[p + 2] = (220 + n * 30) | 0
-      data[p + 3] = 255
-    }
-  }
-  ctx.putImageData(imgData, 0, 0)
+  fillLinearNoiseSurface(ctx, w, h, {
+    octaves: 5,
+    persistence: 0.5,
+    r0: 205,
+    rScale: 35,
+    g0: 215,
+    gScale: 30,
+    b0: 220,
+    bScale: 30,
+  })
 }

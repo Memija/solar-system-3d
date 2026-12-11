@@ -1,249 +1,48 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 
+import { loadPrebakedBumpAsync, loadPrebakedTextureAsync } from './prebaked-texture-loader'
 import {
   BUMP_WORLDS,
-  configurePlanetCanvasTexture,
   deferredQueue,
-  getCachedTextureBlob,
+  getCacheGeneration,
   getSharedPlaceholderBump,
   getSharedPlaceholderMap,
   getSharedTransparentPlaceholderMap,
   loadingDeferred,
-  persistCanvasToCache,
   PREBAKED_BUMP_WORLDS,
-  restoreCachedBlobTexture,
   setDeferredQueue,
-  staticBitmapPromises,
   textureCache,
 } from './texture-cache'
-import { isSmallViewport } from './texture-noise'
+import { isMobileTextureViewport } from './texture-device'
+import {
+  getCachedTextureBlob,
+  persistCanvasToCache,
+  restoreCachedBlobTexture,
+} from './texture-idb-storage'
 
-export interface StaticImageTextureOptions {
-  colorSpace?: THREE.ColorSpace
-  anisotropy?: number
-  wrapS?: THREE.Wrapping
-  wrapT?: THREE.Wrapping
-  minFilter?: THREE.MinificationTextureFilter
-  generateMipmaps?: boolean
-  onImageReady?: (img: CanvasImageSource, isFlippedY: boolean) => void
-}
+export type { StaticImageTextureOptions } from './prebaked-texture-loader'
+export {
+  loadPrebakedBumpAsync,
+  loadPrebakedTextureAsync,
+  loadStaticImageTexture,
+  preloadStaticImageBitmap,
+} from './prebaked-texture-loader'
 
 export interface ProceduralTextureResolver {
   getPlanetTexture: (name: string) => THREE.CanvasTexture
   getPlanetBumpMap: (name: string) => THREE.CanvasTexture | null
 }
 
-export function preloadStaticImageBitmap(url: string): Promise<ImageBitmap> | null {
-  if (typeof fetch !== 'function' || typeof createImageBitmap !== 'function') {
-    return null
-  }
-  let existing = staticBitmapPromises.get(url)
-  if (!existing) {
-    existing = fetch(url, { mode: 'cors', credentials: 'same-origin' })
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`)
-        }
-        return res.blob()
-      })
-      .then((blob) => createImageBitmap(blob, { imageOrientation: 'flipY' }))
-    existing.catch(() => {})
-    staticBitmapPromises.set(url, existing)
-  }
-  return existing
-}
-
-function applyTextureOptions(tex: THREE.Texture, options?: StaticImageTextureOptions): void {
-  if (!options) {
-    return
-  }
-  if (options.colorSpace !== undefined) {
-    tex.colorSpace = options.colorSpace
-  }
-  if (options.anisotropy !== undefined) {
-    tex.anisotropy = options.anisotropy
-  }
-  if (options.wrapS !== undefined) {
-    tex.wrapS = options.wrapS
-  }
-  if (options.wrapT !== undefined) {
-    tex.wrapT = options.wrapT
-  }
-  if (options.minFilter !== undefined) {
-    tex.minFilter = options.minFilter
-  }
-  if (options.generateMipmaps !== undefined) {
-    tex.generateMipmaps = options.generateMipmaps
-  }
-}
-
-export function loadStaticImageTexture(
-  url: string,
-  options?: StaticImageTextureOptions,
-): THREE.Texture {
-  if (typeof fetch === 'function' && typeof createImageBitmap === 'function') {
-    const tex = new THREE.Texture()
-    applyTextureOptions(tex, options)
-    const bitmapPromise = preloadStaticImageBitmap(url)!
-    staticBitmapPromises.delete(url)
-    void bitmapPromise
-      .then((bitmap) => {
-        tex.image = bitmap
-        tex.flipY = false
-        tex.needsUpdate = true
-        options?.onImageReady?.(bitmap, true)
-      })
-      .catch(() => {
-        new THREE.ImageLoader().load(url, (img) => {
-          tex.image = img
-          tex.flipY = true
-          tex.needsUpdate = true
-          options?.onImageReady?.(img, false)
-        })
-      })
-    return tex
-  }
-
-  const tex = new THREE.TextureLoader().load(url, (loadedTex) => {
-    if (loadedTex?.image) {
-      options?.onImageReady?.(loadedTex.image as CanvasImageSource, false)
-    }
-  })
-  applyTextureOptions(tex, options)
-  return tex
-}
-
-/**
- * Fetch a pre-baked static grayscale `.webp` bump map (`public/textures/planets/<Name>_bump.webp`)
- * and decode it off-thread into an `ImageBitmap` without any 2D `<canvas>` or `getImageData` readback.
- */
-export async function loadPrebakedBumpAsync(name: string): Promise<THREE.CanvasTexture | null> {
-  if (
-    !PREBAKED_BUMP_WORLDS.has(name) ||
-    typeof fetch !== 'function' ||
-    typeof createImageBitmap !== 'function'
-  ) {
-    return null
-  }
-  const key = `${name}_Bump`
-  if (textureCache.has(key)) {
-    return textureCache.get(key)!
-  }
-  try {
-    const baseUrl = import.meta.env?.BASE_URL || '/'
-    const url = `${baseUrl}textures/planets/${encodeURIComponent(name)}_bump.webp`
-    const res = await fetch(url)
-    if (!res.ok) {
-      return null
-    }
-    const contentType = res.headers?.get?.('content-type') || ''
-    if (contentType && !contentType.includes('image')) {
-      return null
-    }
-
-    const blob = await res.blob()
-    const bitmap = await createImageBitmap(blob, { imageOrientation: 'flipY' })
-    const bumpTex = configurePlanetCanvasTexture(
-      new THREE.CanvasTexture(bitmap as unknown as HTMLCanvasElement),
-      { flipY: false },
-    )
-    textureCache.set(key, bumpTex)
-    return bumpTex
-  } catch {
-    return null
-  }
-}
-
-/**
- * Fetch a pre-baked static `.webp` surface map from `public/textures/planets/<Name>.webp`,
- * decode it off the main thread via `createImageBitmap` (`imageOrientation: 'flipY'`), and
- * only fall back to a 2D canvas when runtime bump-map pixel derivation or downscaling is needed.
- */
-async function fetchPrebakedImageResponse(url: string): Promise<Response | null> {
-  try {
-    const res = await fetch(url)
-    if (!res.ok) {
-      return null
-    }
-    const contentType = res.headers?.get?.('content-type') || ''
-    if (contentType && !contentType.includes('image')) {
-      return null
-    }
-    return res
-  } catch {
-    return null
-  }
-}
-
-export async function loadPrebakedTextureAsync(
+function resolveBumpMap(
   name: string,
-  isMobile: boolean,
-): Promise<THREE.CanvasTexture | null> {
-  if (typeof fetch !== 'function' || typeof createImageBitmap !== 'function') {
-    return null
+  fullMap: THREE.CanvasTexture,
+  prebakedBump: THREE.CanvasTexture | null,
+  resolver: ProceduralTextureResolver,
+): THREE.CanvasTexture | null {
+  if (name === 'Moon') {
+    return fullMap
   }
-  try {
-    const baseUrl = import.meta.env?.BASE_URL || '/'
-    let usedMobileVariant = false
-    let res: Response | null = null
-
-    if (isMobile && (name === 'Moon' || name === 'EarthClouds')) {
-      const mobileUrl =
-        name === 'Moon'
-          ? `${baseUrl}textures/moon_mobile.webp`
-          : `${baseUrl}textures/planets/EarthClouds_mobile.webp`
-      res = await fetchPrebakedImageResponse(mobileUrl)
-      if (res) {
-        usedMobileVariant = true
-      }
-    }
-
-    if (!res) {
-      const url =
-        name === 'Moon'
-          ? `${baseUrl}textures/moon.webp`
-          : `${baseUrl}textures/planets/${encodeURIComponent(name)}.webp`
-      res = await fetchPrebakedImageResponse(url)
-    }
-
-    if (!res) {
-      return null
-    }
-
-    const blob = await res.blob()
-    const needsCanvasForBump = BUMP_WORLDS.has(name) && !PREBAKED_BUMP_WORLDS.has(name)
-    const needsMobileDownscale = isMobile && name === 'EarthClouds' && !usedMobileVariant
-    if (!needsCanvasForBump && !needsMobileDownscale) {
-      const bitmap = await createImageBitmap(blob, { imageOrientation: 'flipY' })
-      const tex = configurePlanetCanvasTexture(
-        new THREE.CanvasTexture(bitmap as unknown as HTMLCanvasElement),
-        { srgb: true, flipY: false },
-      )
-      textureCache.set(name, tex)
-      return tex
-    }
-
-    const bitmap = await createImageBitmap(blob)
-    const targetW = isMobile ? Math.min(1024, bitmap.width) : bitmap.width
-    const targetH = isMobile ? Math.min(512, bitmap.height) : bitmap.height
-
-    const canvas = document.createElement('canvas')
-    canvas.width = targetW
-    canvas.height = targetH
-    const ctx = canvas.getContext('2d')
-    if (!ctx) {
-      bitmap.close?.()
-      return null
-    }
-    ctx.drawImage(bitmap, 0, 0, targetW, targetH)
-    bitmap.close?.()
-
-    const tex = configurePlanetCanvasTexture(new THREE.CanvasTexture(canvas), { srgb: true })
-    textureCache.set(name, tex)
-    return tex
-  } catch {
-    return null
-  }
+  return prebakedBump ?? (BUMP_WORLDS.has(name) ? resolver.getPlanetBumpMap(name) : null)
 }
 
 function applyDeferredTextureToEntry(
@@ -284,11 +83,12 @@ export function ensureDeferredLoaded(
 
   const cachedMap = textureCache.get(name)
   if (cachedMap) {
-    const cachedBump =
-      name === 'Moon'
-        ? cachedMap
-        : (textureCache.get(`${name}_Bump`) ??
-          (BUMP_WORLDS.has(name) ? resolver.getPlanetBumpMap(name) : null))
+    const cachedBump = resolveBumpMap(
+      name,
+      cachedMap,
+      textureCache.get(`${name}_Bump`) ?? null,
+      resolver,
+    )
     for (const item of matching) {
       applyDeferredTextureToEntry(item, cachedMap, cachedBump)
     }
@@ -297,24 +97,32 @@ export function ensureDeferredLoaded(
   }
 
   loadingDeferred.add(name)
-
-  const isMobile = isSmallViewport()
+  const generation = getCacheGeneration()
+  const isMobile = isMobileTextureViewport()
 
   void Promise.all([
     loadPrebakedTextureAsync(name, isMobile),
     PREBAKED_BUMP_WORLDS.has(name) ? loadPrebakedBumpAsync(name) : Promise.resolve(null),
-  ]).then(([prebaked, prebakedBump]) => {
-    const fullMap = prebaked ?? resolver.getPlanetTexture(name)
-    const fullBump =
-      name === 'Moon'
-        ? fullMap
-        : (prebakedBump ?? (BUMP_WORLDS.has(name) ? resolver.getPlanetBumpMap(name) : null))
-    for (const item of matching) {
-      applyDeferredTextureToEntry(item, fullMap, fullBump)
-    }
-    loadingDeferred.delete(name)
-    onLoaded?.(name)
-  })
+  ])
+    .then(([prebaked, prebakedBump]) => {
+      if (generation !== getCacheGeneration()) {
+        return
+      }
+      const fullMap = prebaked ?? resolver.getPlanetTexture(name)
+      const fullBump = resolveBumpMap(name, fullMap, prebakedBump, resolver)
+      for (const item of matching) {
+        applyDeferredTextureToEntry(item, fullMap, fullBump)
+      }
+      onLoaded?.(name)
+    })
+    .catch((err: unknown) => {
+      console.warn(`[TextureLoader] Deferred load failed for ${name}:`, err)
+    })
+    .finally(() => {
+      if (generation === getCacheGeneration()) {
+        loadingDeferred.delete(name)
+      }
+    })
 }
 
 export function getOrDeferPlanetSurface(
@@ -350,10 +158,11 @@ export async function loadDeferredTexturesAsync(
   if (deferredQueue.length === 0) {
     return
   }
+  const generation = getCacheGeneration()
   const items = deferredQueue.slice()
   setDeferredQueue([])
 
-  const isMobile = isSmallViewport()
+  const isMobile = isMobileTextureViewport()
   const uniqueNames = Array.from(new Set(items.map((it) => it.name)))
   const fetchMap = new Map<string, Promise<THREE.CanvasTexture | null>>()
   for (const name of uniqueNames) {
@@ -363,9 +172,15 @@ export async function loadDeferredTexturesAsync(
   }
 
   for (const item of items) {
+    if (generation !== getCacheGeneration()) {
+      return
+    }
     let fullMap = textureCache.get(item.name) ?? null
     if (!fullMap) {
       fullMap = (await fetchMap.get(item.name)) ?? null
+    }
+    if (generation !== getCacheGeneration()) {
+      return
     }
     if (!fullMap) {
       fullMap = resolver.getPlanetTexture(item.name)
@@ -373,11 +188,10 @@ export async function loadDeferredTexturesAsync(
     const prebakedBump = PREBAKED_BUMP_WORLDS.has(item.name)
       ? await loadPrebakedBumpAsync(item.name)
       : null
-    const fullBump =
-      item.name === 'Moon'
-        ? fullMap
-        : (prebakedBump ??
-          (BUMP_WORLDS.has(item.name) ? resolver.getPlanetBumpMap(item.name) : null))
+    if (generation !== getCacheGeneration()) {
+      return
+    }
+    const fullBump = resolveBumpMap(item.name, fullMap, prebakedBump, resolver)
 
     applyDeferredTextureToEntry(item, fullMap, fullBump)
     onEachLoaded?.(item.name)
@@ -393,11 +207,12 @@ export async function prewarmTexturesAsync(
   onProgress?: (done: number, total: number, name: string) => void,
 ): Promise<void> {
   const total = names.length
+  const generation = getCacheGeneration()
   const getNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
   let sliceStart = getNow()
   const canUseBitmapCache =
     typeof indexedDB !== 'undefined' && typeof createImageBitmap === 'function'
-  const isMobile = isSmallViewport()
+  const isMobile = isMobileTextureViewport()
   const resSuffix = isMobile ? '1024x512' : '2048x1024'
 
   // Pipeline pre-baked WebP surface & bump fetches + off-thread ImageBitmap decodes in parallel
@@ -411,15 +226,24 @@ export async function prewarmTexturesAsync(
   )
 
   for (let i = 0; i < total; i++) {
+    if (generation !== getCacheGeneration()) {
+      return
+    }
     const name = names[i]
     const wasCached = textureCache.has(name)
     let restored = false
 
     const prebaked = await prebakedPromises[i]
+    if (generation !== getCacheGeneration()) {
+      return
+    }
     if (prebaked) {
       restored = true
     } else if (!wasCached && canUseBitmapCache) {
       const blob = await getCachedTextureBlob(`${name}_${resSuffix}`)
+      if (generation !== getCacheGeneration()) {
+        return
+      }
       if (blob) {
         const needsCanvasForBump = BUMP_WORLDS.has(name) && !PREBAKED_BUMP_WORLDS.has(name)
         restored = await restoreCachedBlobTexture(name, blob, needsCanvasForBump)
@@ -434,6 +258,9 @@ export async function prewarmTexturesAsync(
 
     if (BUMP_WORLDS.has(name)) {
       const prebakedBump = await prebakedBumpPromises[i]
+      if (generation !== getCacheGeneration()) {
+        return
+      }
       if (!prebakedBump) {
         resolver.getPlanetBumpMap(name)
       }

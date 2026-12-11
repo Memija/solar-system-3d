@@ -7,12 +7,12 @@ import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBl
 import type { StarfieldHandle } from '../../../utils/rendering/belt-builder'
 import type { EnvironmentMapHandle } from '../../../utils/rendering/environment-map-generator'
 import type { LineBatcher } from '../../../utils/rendering/line-batcher'
-import { TextureGenerator } from '../../../utils/textures/texture-generator'
 import {
   isDataSaverEnabled,
   isLowPowerMobileDevice,
   isMobileTextureViewport,
-} from '../../../utils/textures/texture-noise'
+} from '../../../utils/textures/texture-device'
+import { TextureGenerator } from '../../../utils/textures/texture-generator'
 import type { CelestialBody } from '../CelestialBody'
 import type { Comet } from '../Comet'
 import type { ConstellationManager } from '../Constellations'

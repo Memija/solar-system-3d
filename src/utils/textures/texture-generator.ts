@@ -9,15 +9,10 @@ import {
   drawPluto,
 } from './dwarf-planet-textures'
 import { applyEarthRoughnessFromImage, drawEarthNightLights } from './earth-city-lights'
+import { drawEarth, drawEarthClouds } from './earth-textures'
 import { clearIapetusFieldCache, drawIapetus, drawIapetusBump } from './iapetus-textures'
-import {
-  drawEarth,
-  drawEarthClouds,
-  drawMars,
-  drawMercury,
-  drawMoon,
-  drawVenus,
-} from './inner-planet-textures'
+import { drawMercury, drawVenus } from './inner-planet-textures'
+import { drawMars } from './mars-textures'
 import { clearMimasFieldCache, drawMimas, drawMimasBump } from './mimas-textures'
 import {
   drawCallisto,
@@ -25,6 +20,7 @@ import {
   drawEuropa,
   drawGanymede,
   drawIo,
+  drawMoon,
   drawTitan,
   drawTriton,
 } from './moon-textures'
@@ -41,9 +37,9 @@ import {
   disposeTextureCache,
   getMaxAnisotropy,
   setMaxAnisotropy,
-  setMaxAnisotropyRaw,
   textureCache,
 } from './texture-cache'
+import { isMobileTextureViewport } from './texture-device'
 import type { ProceduralTextureResolver, StaticImageTextureOptions } from './texture-loader'
 import {
   ensureDeferredLoaded,
@@ -53,9 +49,38 @@ import {
   preloadStaticImageBitmap,
   prewarmTexturesAsync,
 } from './texture-loader'
-import { isMobileTextureViewport, isSmallViewport } from './texture-noise'
 
 export type { StaticImageTextureOptions }
+
+type SurfaceDrawer = (ctx: CanvasRenderingContext2D, width: number, height: number) => void
+
+const SURFACE_DRAWERS: ReadonlyMap<string, SurfaceDrawer> = new Map<string, SurfaceDrawer>([
+  ['Mercury', drawMercury],
+  ['Venus', drawVenus],
+  ['Earth', drawEarth],
+  ['EarthClouds', drawEarthClouds],
+  ['Moon', drawMoon],
+  ['Phobos', drawMoon],
+  ['Deimos', drawMoon],
+  ['Mars', drawMars],
+  ['Jupiter', drawJupiter],
+  ['Saturn', drawSaturn],
+  ['Uranus', drawUranus],
+  ['Neptune', drawNeptune],
+  ['Pluto', drawPluto],
+  ['Ceres', drawCeres],
+  ['Haumea', drawHaumea],
+  ['Makemake', drawMakemake],
+  ['Io', drawIo],
+  ['Europa', drawEuropa],
+  ['Ganymede', drawGanymede],
+  ['Callisto', drawCallisto],
+  ['Titan', drawTitan],
+  ['Enceladus', drawEnceladus],
+  ['Triton', drawTriton],
+  ['Iapetus', drawIapetus],
+  ['Mimas', drawMimas],
+])
 
 function drawPlanetSurface(
   ctx: CanvasRenderingContext2D,
@@ -63,81 +88,11 @@ function drawPlanetSurface(
   height: number,
   name: string,
 ): void {
-  switch (name) {
-    case 'Mercury':
-      drawMercury(ctx, width, height)
-      break
-    case 'Venus':
-      drawVenus(ctx, width, height)
-      break
-    case 'Earth':
-      drawEarth(ctx, width, height)
-      break
-    case 'EarthClouds':
-      drawEarthClouds(ctx, width, height)
-      break
-    case 'Moon':
-    case 'Phobos':
-    case 'Deimos':
-      drawMoon(ctx, width, height)
-      break
-    case 'Mars':
-      drawMars(ctx, width, height)
-      break
-    case 'Jupiter':
-      drawJupiter(ctx, width, height)
-      break
-    case 'Saturn':
-      drawSaturn(ctx, width, height)
-      break
-    case 'Uranus':
-      drawUranus(ctx, width, height)
-      break
-    case 'Neptune':
-      drawNeptune(ctx, width, height)
-      break
-    case 'Pluto':
-      drawPluto(ctx, width, height)
-      break
-    case 'Ceres':
-      drawCeres(ctx, width, height)
-      break
-    case 'Haumea':
-      drawHaumea(ctx, width, height)
-      break
-    case 'Makemake':
-      drawMakemake(ctx, width, height)
-      break
-    case 'Io':
-      drawIo(ctx, width, height)
-      break
-    case 'Europa':
-      drawEuropa(ctx, width, height)
-      break
-    case 'Ganymede':
-      drawGanymede(ctx, width, height)
-      break
-    case 'Callisto':
-      drawCallisto(ctx, width, height)
-      break
-    case 'Titan':
-      drawTitan(ctx, width, height)
-      break
-    case 'Enceladus':
-      drawEnceladus(ctx, width, height)
-      break
-    case 'Triton':
-      drawTriton(ctx, width, height)
-      break
-    case 'Iapetus':
-      drawIapetus(ctx, width, height)
-      break
-    case 'Mimas':
-      drawMimas(ctx, width, height)
-      break
-    default:
-      drawGenericPlanet(ctx, width, height, name)
-      break
+  const drawer = SURFACE_DRAWERS.get(name)
+  if (drawer) {
+    drawer(ctx, width, height)
+  } else {
+    drawGenericPlanet(ctx, width, height, name)
   }
 }
 
@@ -158,7 +113,7 @@ export class TextureGenerator {
   }
 
   public static set maxAnisotropy(value: number) {
-    setMaxAnisotropyRaw(value)
+    setMaxAnisotropy(value)
   }
 
   /**
@@ -240,7 +195,7 @@ export class TextureGenerator {
   }
 
   /**
-   * Create a tiny 64x32 placeholder surface texture (plus 16x8 neutral bump map if applicable)
+   * Attach a tiny shared 8x4 placeholder surface texture (plus neutral bump map if applicable)
    * for non-boot moons & outer dwarf planets, and queue the material for background loading
    * after the main scene finishes booting. In test environments without `createImageBitmap`,
    * falls back synchronously to `getPlanetTexture`.
@@ -293,18 +248,16 @@ export class TextureGenerator {
     canvas.width = width
     canvas.height = height
     const ctx = canvas.getContext('2d')
+    if (ctx) {
+      ctx.fillStyle = '#cccccc'
+      ctx.fillRect(0, 0, width, height)
+    }
 
     const texture = new THREE.CanvasTexture(canvas)
     texture.wrapS = THREE.RepeatWrapping
     texture.wrapT = THREE.ClampToEdgeWrapping
     texture.needsUpdate = true
     textureCache.set(key, texture)
-
-    if (ctx) {
-      ctx.fillStyle = '#cccccc'
-      ctx.fillRect(0, 0, width, height)
-    }
-
     return texture
   }
 
@@ -331,7 +284,7 @@ export class TextureGenerator {
     }
 
     if (name === 'Mimas' || name === 'Iapetus') {
-      const isMobile = isSmallViewport()
+      const isMobile = isMobileTextureViewport()
       const width = isMobile ? 1024 : 2048
       const height = isMobile ? 512 : 1024
       const canvas = document.createElement('canvas')
@@ -376,7 +329,7 @@ export class TextureGenerator {
       return textureCache.get(key)!
     }
 
-    const isMobile = isSmallViewport()
+    const isMobile = isMobileTextureViewport()
     const w = isMobile ? 512 : 1024
     const h = isMobile ? 256 : 512
     const canvas = document.createElement('canvas')
@@ -410,6 +363,9 @@ export class TextureGenerator {
     canvas.width = width
     canvas.height = height
     const ctx = canvas.getContext('2d')
+    if (ctx) {
+      drawRingTexture(ctx, width, height, name)
+    }
 
     const texture = new THREE.CanvasTexture(canvas)
     texture.wrapS = THREE.ClampToEdgeWrapping
@@ -421,11 +377,6 @@ export class TextureGenerator {
     texture.generateMipmaps = true
     texture.needsUpdate = true
     textureCache.set(key, texture)
-
-    if (ctx) {
-      drawRingTexture(ctx, width, height, name)
-    }
-
     return texture
   }
 }

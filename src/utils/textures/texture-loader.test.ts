@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { applyEarthRoughnessFromImage } from './earth-city-lights'
+import { isDataSaverEnabled, isLowPowerMobileDevice } from './texture-device'
 import { TextureGenerator } from './texture-generator'
 import {
   ensureDeferredLoaded,
@@ -12,7 +13,6 @@ import {
   preloadStaticImageBitmap,
   prewarmTexturesAsync,
 } from './texture-loader'
-import { isDataSaverEnabled, isLowPowerMobileDevice } from './texture-noise'
 
 describe('texture-loader & earth-city-lights', () => {
   const originalFetch = globalThis.fetch
@@ -201,5 +201,100 @@ describe('texture-loader & earth-city-lights', () => {
     const onLoaded = vi.fn()
     ensureDeferredLoaded('Saturn', resolver, onLoaded)
     expect(saturnMat2).toBeInstanceOf(THREE.MeshStandardMaterial)
+  })
+
+  it('falls back to TextureLoader when createImageBitmap is unavailable and handles deferred load errors/disposal safely', async () => {
+    // 1. TextureLoader fallback when createImageBitmap is absent
+    ;(globalThis as unknown as { createImageBitmap?: unknown }).createImageBitmap = undefined
+    const loadedTex = new THREE.Texture<HTMLImageElement>()
+    const loadSpy = vi
+      .spyOn(THREE.TextureLoader.prototype, 'load')
+      .mockImplementation((_url, onLoad) => {
+        loadedTex.image = document.createElement('img')
+        onLoad?.(loadedTex)
+        return loadedTex
+      })
+    const onReady = vi.fn()
+    const fallbackTex = loadStaticImageTexture('/textures/fallback.webp', {
+      onImageReady: onReady,
+    })
+    expect(fallbackTex).toBe(loadedTex)
+    expect(onReady).toHaveBeenCalledTimes(1)
+    loadSpy.mockRestore()
+
+    // 2. ensureDeferredLoaded clears loading state on resolver throw and aborts cleanly on dispose
+    const fakeBitmap = { width: 64, height: 32, close: vi.fn() } as unknown as ImageBitmap
+    globalThis.createImageBitmap = vi.fn().mockResolvedValue(fakeBitmap)
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      headers: { get: () => 'text/html' },
+    }) as unknown as typeof fetch
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failingResolver = {
+      getPlanetTexture: vi.fn(() => {
+        throw new Error('synth error')
+      }),
+      getPlanetBumpMap: vi.fn(() => null),
+    }
+
+    getOrDeferPlanetSurface(
+      'Uranus',
+      0x7de3f4,
+      (map, bumpMap) => new THREE.MeshStandardMaterial({ map, bumpMap }),
+      failingResolver,
+    )
+    ensureDeferredLoaded('Uranus', failingResolver)
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    expect(warnSpy).toHaveBeenCalled()
+
+    // Re-queueing after error works because loadingDeferred was released in finally()
+    let resolveFetch!: (v: unknown) => void
+    globalThis.fetch = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve
+        }),
+    ) as unknown as typeof fetch
+    const mat = getOrDeferPlanetSurface(
+      'Uranus',
+      0x7de3f4,
+      (map, bumpMap) => new THREE.MeshStandardMaterial({ map, bumpMap }),
+      failingResolver,
+    )
+    const initialMap = mat.map
+    ensureDeferredLoaded('Uranus', failingResolver)
+    TextureGenerator.dispose()
+    resolveFetch({ ok: false, status: 404, headers: { get: () => 'text/html' } })
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    expect(mat.map).toBe(initialMap)
+    warnSpy.mockRestore()
+  })
+
+  it('classifies ocean, ice, and land pixels accurately in applyEarthRoughnessFromImage', () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 3
+    canvas.height = 1
+    // 3 pixels: ocean (10,40,120), ice (230,230,230), land (80,140,60)
+    const pixels = new Uint8ClampedArray([10, 40, 120, 255, 230, 230, 230, 255, 80, 140, 60, 255])
+    const mockCtx = {
+      drawImage: vi.fn(),
+      save: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      restore: vi.fn(),
+      getImageData: vi.fn(() => ({ width: 3, height: 1, data: pixels })),
+      putImageData: vi.fn(),
+    }
+    vi.spyOn(canvas, 'getContext').mockReturnValue(mockCtx as never)
+
+    const tex = new THREE.CanvasTexture(canvas)
+    applyEarthRoughnessFromImage(tex, document.createElement('canvas'), true)
+
+    expect(mockCtx.putImageData).toHaveBeenCalledTimes(1)
+    expect(pixels[0]).toBe(30) // Ocean specular roughness
+    expect(pixels[4]).toBe(120) // Polar ice roughness
+    expect(pixels[8]).toBe(225) // Continental land roughness
   })
 })

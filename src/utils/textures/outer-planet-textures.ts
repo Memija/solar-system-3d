@@ -1,4 +1,5 @@
-import { createNoise, getUint32View, safeCreateImageData } from './texture-noise'
+import { getUint32View, safeCreateImageData } from './texture-canvas'
+import { createNoise } from './texture-noise'
 
 export function drawJupiter(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const imgData = safeCreateImageData(ctx, w, h)

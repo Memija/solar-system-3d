@@ -40,7 +40,7 @@ vi.mock('./utils/routing/route-utils', () => ({
   isKnownAppRoute: vi.fn(() => state.isKnownRoute),
 }))
 
-vi.mock('./utils/textures/texture-noise', () => ({
+vi.mock('./utils/textures/texture-device', () => ({
   isMobileTextureViewport: vi.fn(() => state.isMobile),
   isDataSaverEnabled: vi.fn(() => state.isDataSaver),
 }))

@@ -7,8 +7,8 @@ import {
   type ObservatoryLoopHandle,
 } from './utils/rendering/observatory-loop'
 import { isKnownAppRoute } from './utils/routing/route-utils'
+import { isDataSaverEnabled, isMobileTextureViewport } from './utils/textures/texture-device'
 import { TextureGenerator } from './utils/textures/texture-generator'
-import { isDataSaverEnabled, isMobileTextureViewport } from './utils/textures/texture-noise'
 import {
   acquireWebGLContext,
   attachMobileDeferredWarmup,

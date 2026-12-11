@@ -1,6 +1,7 @@
 import type * as THREE from 'three'
 
-import { createNoise, getUint32View, safeCreateImageData } from './texture-noise'
+import { getUint32View, safeCreateImageData } from './texture-canvas'
+import { createNoise } from './texture-noise'
 
 /**
  * Major world metropolitan regions & population corridors [latDeg, lonDeg, radiusDeg, weight]
@@ -239,6 +240,9 @@ export function applyEarthRoughnessFromImage(
 
   const width = canvas.width
   const height = canvas.height
+  if (width <= 0 || height <= 0) {
+    return
+  }
   try {
     if (
       isFlippedY &&

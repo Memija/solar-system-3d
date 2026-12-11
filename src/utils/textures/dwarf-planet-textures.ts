@@ -1,35 +1,21 @@
 import * as THREE from 'three'
 
-import { drawMoon } from './inner-planet-textures'
+import { drawMoon } from './moon-textures'
 import { configurePlanetCanvasTexture } from './texture-cache'
-import { createNoise, getUint32View, hashSeed, safeCreateImageData } from './texture-noise'
+import { fillLinearNoiseSurface, getUint32View } from './texture-canvas'
+import { hashSeed } from './texture-noise'
 
 export function drawPluto(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const imgData = safeCreateImageData(ctx, w, h)
-  if (!imgData) {
-    return
-  }
-  const data = imgData.data
-  const total = w * h
-  const u32 = getUint32View(data, total)
-  const noise = createNoise(w, h, 6, 0.55)
-
-  for (let idx = 0; idx < total; idx++) {
-    const base = 120 + noise[idx] * 80
-    const r = (base + 35) | 0
-    const g = (base * 0.75) | 0
-    const b = (base * 0.6) | 0
-    if (u32) {
-      u32[idx] = (255 << 24) | (b << 16) | (g << 8) | r
-    } else {
-      const p = idx * 4
-      data[p] = r
-      data[p + 1] = g
-      data[p + 2] = b
-      data[p + 3] = 255
-    }
-  }
-  ctx.putImageData(imgData, 0, 0)
+  fillLinearNoiseSurface(ctx, w, h, {
+    octaves: 6,
+    persistence: 0.55,
+    r0: 155,
+    rScale: 80,
+    g0: 90,
+    gScale: 60,
+    b0: 72,
+    bScale: 48,
+  })
 }
 
 export function drawCeres(ctx: CanvasRenderingContext2D, w: number, h: number): void {
@@ -42,34 +28,20 @@ export function drawCeres(ctx: CanvasRenderingContext2D, w: number, h: number): 
 }
 
 export function drawHaumea(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const imgData = safeCreateImageData(ctx, w, h)
-  if (!imgData) {
+  if (
+    !fillLinearNoiseSurface(ctx, w, h, {
+      octaves: 4,
+      persistence: 0.5,
+      r0: 180,
+      rScale: 65,
+      g0: 190,
+      gScale: 65,
+      b0: 195,
+      bScale: 65,
+    })
+  ) {
     return
   }
-  const data = imgData.data
-  const total = w * h
-  const u32 = getUint32View(data, total)
-  const noise = createNoise(w, h, 4, 0.5)
-
-  if (u32) {
-    for (let i = 0; i < total; i++) {
-      const r = (180 + noise[i] * 65) | 0
-      const g = r + 10 > 255 ? 255 : r + 10
-      const b = r + 15 > 255 ? 255 : r + 15
-      u32[i] = 0xff000000 | (b << 16) | (g << 8) | r
-    }
-  } else {
-    for (let i = 0; i < total; i++) {
-      const n = noise[i]
-      const p = i * 4
-      const b = 180 + n * 65
-      data[p] = b
-      data[p + 1] = b + 10
-      data[p + 2] = b + 15
-      data[p + 3] = 255
-    }
-  }
-  ctx.putImageData(imgData, 0, 0)
 
   // Dark red spot
   ctx.fillStyle = 'rgba(160, 60, 40, 0.6)'
@@ -79,34 +51,16 @@ export function drawHaumea(ctx: CanvasRenderingContext2D, w: number, h: number):
 }
 
 export function drawMakemake(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const imgData = safeCreateImageData(ctx, w, h)
-  if (!imgData) {
-    return
-  }
-  const data = imgData.data
-  const total = w * h
-  const u32 = getUint32View(data, total)
-  const noise = createNoise(w, h, 5, 0.5)
-
-  if (u32) {
-    for (let i = 0; i < total; i++) {
-      const n = noise[i]
-      const r = (180 + n * 50) | 0
-      const g = (100 + n * 40) | 0
-      const b = (70 + n * 30) | 0
-      u32[i] = 0xff000000 | (b << 16) | (g << 8) | r
-    }
-  } else {
-    for (let i = 0; i < total; i++) {
-      const n = noise[i]
-      const p = i * 4
-      data[p] = (180 + n * 50) | 0 // Reddish brown
-      data[p + 1] = (100 + n * 40) | 0
-      data[p + 2] = (70 + n * 30) | 0
-      data[p + 3] = 255
-    }
-  }
-  ctx.putImageData(imgData, 0, 0)
+  fillLinearNoiseSurface(ctx, w, h, {
+    octaves: 5,
+    persistence: 0.5,
+    r0: 180,
+    rScale: 50,
+    g0: 100,
+    gScale: 40,
+    b0: 70,
+    bScale: 30,
+  })
 }
 
 export function drawGenericPlanet(
@@ -115,31 +69,17 @@ export function drawGenericPlanet(
   h: number,
   name: string,
 ): void {
-  const imgData = safeCreateImageData(ctx, w, h)
-  if (!imgData) {
-    return
-  }
-  const data = imgData.data
-  const total = w * h
-  const u32 = getUint32View(data, total)
-  const noise = createNoise(w, h, 4, 0.5, hashSeed(name))
-
-  if (u32) {
-    for (let i = 0; i < total; i++) {
-      const b = (120 + noise[i] * 80) | 0
-      u32[i] = 0xff000000 | (b << 16) | (b << 8) | b
-    }
-  } else {
-    for (let i = 0; i < total; i++) {
-      const p = i * 4
-      const b = (120 + noise[i] * 80) | 0
-      data[p] = b
-      data[p + 1] = b
-      data[p + 2] = b
-      data[p + 3] = 255
-    }
-  }
-  ctx.putImageData(imgData, 0, 0)
+  fillLinearNoiseSurface(ctx, w, h, {
+    octaves: 4,
+    persistence: 0.5,
+    seed: hashSeed(name),
+    r0: 120,
+    rScale: 80,
+    g0: 120,
+    gScale: 80,
+    b0: 120,
+    bScale: 80,
+  })
 }
 
 let canvasFilterSupported: boolean | null = null

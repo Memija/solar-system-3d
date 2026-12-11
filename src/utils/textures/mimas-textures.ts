@@ -1,5 +1,5 @@
 import { clearMimasFieldCache, getMimasFields } from './mimas-fields'
-import { getUint32View, safeCreateImageData } from './texture-noise'
+import { getUint32View, safeCreateImageData } from './texture-canvas'
 
 export { clearMimasFieldCache }
 

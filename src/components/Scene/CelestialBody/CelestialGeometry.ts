@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 import type { CelestialBodyData, MoonData, RingData } from '../../../types'
-import { isMobileTextureViewport } from '../../../utils/textures/texture-noise'
+import { isMobileTextureViewport } from '../../../utils/textures/texture-device'
 
 interface IapetusBasin {
   rad: number

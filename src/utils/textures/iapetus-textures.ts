@@ -1,11 +1,6 @@
 import { clearIapetusFieldCache, getIapetusFields } from './iapetus-fields'
-import {
-  createSphereLuts,
-  fbm3D,
-  getUint32View,
-  safeCreateImageData,
-  smoothstep,
-} from './texture-noise'
+import { getUint32View, safeCreateImageData } from './texture-canvas'
+import { createSphereLuts, fbm3D, smoothstep } from './texture-noise'
 
 export { clearIapetusFieldCache }
 

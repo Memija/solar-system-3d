@@ -1,3 +1,4 @@
+import { applyIapetusEquatorialRidge } from './iapetus-ridge'
 import { computeScallopedRadiusNorm, prepareSphericalCrater } from './spherical-crater'
 import type { SphereLuts } from './texture-noise'
 import { createNoise, createSphereLuts, ridged3D } from './texture-noise'
@@ -28,6 +29,34 @@ interface IapetusCraterSpec {
   sharpness: number
   isGiantBasin?: boolean
 }
+
+// [centerU, centerLat, angRadius, depth, sharpness, isGiantBasin]
+const IAPETUS_NAMED_BASINS: ReadonlyArray<
+  readonly [number, number, number, number, number, boolean]
+> = [
+  [0.8, -0.58, 0.3, 0.48, 3.5, true], // Engelier (~504 km)
+  [0.71, -0.82, 0.22, 0.38, 3.3, true], // Gerin (~445 km)
+  [0.52, 0.34, 0.32, 0.46, 3.4, true], // Turgis (~580 km)
+  [0.37, 0.56, 0.21, 0.38, 3.3, true], // Falsaron (~424 km)
+  [0.89, 0.88, 0.13, 0.34, 3.5, false], // Roland (~144 km)
+  [0.24, 0.09, 0.14, 0.33, 3.4, false], // Abisme
+  [0.64, -0.22, 0.16, 0.34, 3.4, false], // Malun
+]
+
+// [count, minRadius, radiusSpan, minDepth, depthSpan, sharpness, peakThreshold?]
+type CraterTier = readonly [number, number, number, number, number, number, number?]
+
+const PRE_BASIN_TIERS: ReadonlyArray<CraterTier> = [
+  [20, 0.085, 0.065, 0.28, 0.12, 2.9, 0.4],
+  [105, 0.038, 0.044, 0.26, 0.12, 3.3, 0.72],
+  [320, 0.018, 0.022, 0.23, 0.1, 3.5],
+]
+
+const POST_RIDGE_TIERS: ReadonlyArray<CraterTier> = [
+  [85, 0.014, 0.024, 0.24, 0.11, 3.6],
+  [520, 0.007, 0.012, 0.19, 0.09, 3.6],
+  [1850, 0.0033, 0.0056, 0.15, 0.08, 3.5],
+]
 
 let iapetusFieldCache: { w: number; h: number; fields: IapetusFields } | null = null
 
@@ -60,8 +89,7 @@ function evaluateIapetusCraterInterior(
 
   if (hasPeak && rNorm < 0.3) {
     const peakR = rNorm / 0.3
-    const peakH = Math.pow(1.0 - peakR, 1.55) * depth * (isGiantBasin ? 0.68 : 0.56)
-    dh += peakH
+    dh += Math.pow(1.0 - peakR, 1.55) * depth * (isGiantBasin ? 0.68 : 0.56)
   }
 
   const preserve =
@@ -110,7 +138,6 @@ function stampIapetusCrater(ctx: IapetusStampContext, spec: IapetusCraterSpec): 
       const idx = rowBase + x
       if (rNorm < 1.0) {
         const res = evaluateIapetusCraterInterior(rNorm, px, py, pz, spec)
-        // Track concave crater floor interior for thermal dark-dust trapping along the boundary
         if (res.floorWeight > craterFloorMask[idx]) {
           craterFloorMask[idx] = res.floorWeight
         }
@@ -126,111 +153,27 @@ function stampIapetusCrater(ctx: IapetusStampContext, spec: IapetusCraterSpec): 
   }
 }
 
-function applyIapetusEquatorialRidge(
-  w: number,
-  h: number,
-  luts: SphereLuts,
-  bumpField: Float32Array,
-  ridgeMask: Float32Array,
+function stampCraterTiers(
+  ctx: IapetusStampContext,
+  tiers: ReadonlyArray<CraterTier>,
+  randLat: () => number,
 ): void {
-  const { latLut, cosLatLut, sinLatLut, cosPhiLut, sinPhiLut } = luts
-  // Rugged Discontinuous Equatorial Mountain Ridge (Toledo Montes / Voyager Mountains)
-  // Concentrated across dark leading hemisphere Cassini Regio (px > -0.20), breaking into craggy massifs
-  const ridgeBandMinY = Math.max(0, Math.floor((0.5 - 0.11 / Math.PI) * h))
-  const ridgeBandMaxY = Math.min(h - 1, Math.ceil((0.5 + 0.11 / Math.PI) * h))
-  for (let y = ridgeBandMinY; y <= ridgeBandMaxY; y++) {
-    const absLat = Math.abs(latLut[y])
-    const cLat = cosLatLut[y]
-    const sLat = sinLatLut[y]
-    const rowBase = y * w
-    for (let x = 0; x < w; x++) {
-      const px = -cosPhiLut[x] * cLat
-      if (px <= -0.2) {
-        continue
-      }
-      const pz = sinPhiLut[x] * cLat
-      const lon = Math.atan2(pz, px)
-
-      const spanT = Math.max(0, Math.min(1, (px + 0.2) / 0.46))
-      const cassiniSpan = spanT * spanT * (3 - 2 * spanT)
-      const peakMod =
-        0.62 +
-        0.22 * Math.sin(lon * 5 + 0.4) +
-        0.14 * Math.cos(lon * 11 - 1.1) +
-        0.08 * Math.sin(lon * 17 + 2.3)
-      const ridgeWidth = 0.068 + 0.018 * Math.max(0, peakMod)
-      if (absLat >= ridgeWidth) {
-        continue
-      }
-
-      const idx = rowBase + x
-      const ridgeFactor = 1.0 - absLat / ridgeWidth
-      const crag = ridged3D(px * 26 + 3.1, sLat * 34 - 1.2, pz * 26 + 5.7, 3)
-      const subRidge = ridged3D(px * 64 - 4.3, sLat * 70 + 2.1, pz * 64 - 2.9, 2)
-      const hRidge =
-        Math.pow(ridgeFactor, 1.75) *
-        cassiniSpan *
-        Math.max(0.25, peakMod) *
-        (0.28 + 0.34 * crag + 0.14 * subRidge)
-      bumpField[idx] += hRidge
-      ridgeMask[idx] = Math.min(1, ridgeFactor * cassiniSpan * (0.55 + 0.65 * crag))
+  const { rand } = ctx
+  for (const [count, minR, spanR, minD, spanD, sharpness, peakThreshold] of tiers) {
+    for (let i = 0; i < count; i++) {
+      stampIapetusCrater(ctx, {
+        centerU: rand(),
+        centerLat: randLat(),
+        angRadius: minR + rand() * spanR,
+        depth: minD + rand() * spanD,
+        hasPeak: peakThreshold !== undefined ? rand() > peakThreshold : false,
+        sharpness,
+      })
     }
   }
 }
 
-const IAPETUS_NAMED_BASINS: ReadonlyArray<IapetusCraterSpec> = [
-  // Engelier Basin (~504 km in southern bright Saragossa Terra — dominant feature of bright hemisphere!)
-  {
-    centerU: 0.8,
-    centerLat: -0.58,
-    angRadius: 0.3,
-    depth: 0.48,
-    hasPeak: true,
-    sharpness: 3.5,
-    isGiantBasin: true,
-  },
-  // Gerin Basin (~445 km overlapping south-southwest of Engelier)
-  {
-    centerU: 0.71,
-    centerLat: -0.82,
-    angRadius: 0.22,
-    depth: 0.38,
-    hasPeak: true,
-    sharpness: 3.3,
-    isGiantBasin: true,
-  },
-  // Turgis Basin (~580 km inside northern Cassini Regio)
-  {
-    centerU: 0.52,
-    centerLat: 0.34,
-    angRadius: 0.32,
-    depth: 0.46,
-    hasPeak: true,
-    sharpness: 3.4,
-    isGiantBasin: true,
-  },
-  // Falsaron Basin (~424 km near northern transition)
-  {
-    centerU: 0.37,
-    centerLat: 0.56,
-    angRadius: 0.21,
-    depth: 0.38,
-    hasPeak: true,
-    sharpness: 3.3,
-    isGiantBasin: true,
-  },
-  // Roland Basin (~144 km in northern bright Roncevaux Terra)
-  { centerU: 0.89, centerLat: 0.88, angRadius: 0.13, depth: 0.34, hasPeak: true, sharpness: 3.5 },
-  // Abisme & Malun Basins near the equatorial transition
-  { centerU: 0.24, centerLat: 0.09, angRadius: 0.14, depth: 0.33, hasPeak: true, sharpness: 3.4 },
-  { centerU: 0.64, centerLat: -0.22, angRadius: 0.16, depth: 0.34, hasPeak: true, sharpness: 3.4 },
-]
-
 function computeIapetusFields(w: number, h: number): IapetusFields {
-  // Synthesizes Iapetus's true spherical topography & Cassini-style geology:
-  // - Saturated multi-scale impact cratering + giant ancient scalloped basins (Engelier, Turgis, Gerin, Falsaron, Roland)
-  // - Rugged discontinuous equatorial mountain ridge (Toledo Montes / Voyager Mountains) across Cassini Regio
-  // - Crater-floor & slope fields used to drive physically realistic thermal-segregation frost/tholin contrast
   const total = w * h
   const baseNoise = createNoise(w, h, 6, 0.56, 81817)
   const fineNoise = createNoise(w, h, 4, 0.62, 82997)
@@ -239,7 +182,6 @@ function computeIapetusFields(w: number, h: number): IapetusFields {
   const ridgeMask = new Float32Array(total)
   const luts = createSphereLuts(w, h)
 
-  // Base multi-scale icy/dusty regolith roughness
   for (let i = 0; i < total; i++) {
     bumpField[i] = (baseNoise[i] - 0.5) * 0.14 + (fineNoise[i] - 0.5) * 0.09
   }
@@ -252,77 +194,31 @@ function computeIapetusFields(w: number, h: number): IapetusFields {
   const randLat = () => Math.asin(Math.max(-0.996, Math.min(0.996, rand() * 2 - 1)))
   const stampCtx: IapetusStampContext = { w, h, luts, bumpField, craterFloorMask, rand }
 
-  // 1. Ancient saturated background craters across Iapetus
-  for (let i = 0; i < 20; i++) {
+  // 1. Saturated ancient background craters
+  stampCraterTiers(stampCtx, PRE_BASIN_TIERS, randLat)
+  // 2. Named giant impact basins (matched to CelestialBody.applyIapetusShape)
+  for (const [
+    centerU,
+    centerLat,
+    angRadius,
+    depth,
+    sharpness,
+    isGiantBasin,
+  ] of IAPETUS_NAMED_BASINS) {
     stampIapetusCrater(stampCtx, {
-      centerU: rand(),
-      centerLat: randLat(),
-      angRadius: 0.085 + rand() * 0.065,
-      depth: 0.28 + rand() * 0.12,
-      hasPeak: rand() > 0.4,
-      sharpness: 2.9,
+      centerU,
+      centerLat,
+      angRadius,
+      depth,
+      hasPeak: true,
+      sharpness,
+      isGiantBasin,
     })
   }
-  for (let i = 0; i < 105; i++) {
-    stampIapetusCrater(stampCtx, {
-      centerU: rand(),
-      centerLat: randLat(),
-      angRadius: 0.038 + rand() * 0.044,
-      depth: 0.26 + rand() * 0.12,
-      hasPeak: rand() > 0.72,
-      sharpness: 3.3,
-    })
-  }
-  for (let i = 0; i < 320; i++) {
-    stampIapetusCrater(stampCtx, {
-      centerU: rand(),
-      centerLat: randLat(),
-      angRadius: 0.018 + rand() * 0.022,
-      depth: 0.23 + rand() * 0.1,
-      hasPeak: false,
-      sharpness: 3.5,
-    })
-  }
-
-  // 2. Iconic Named Giant Impact Basins of Iapetus (matched to CelestialBody.applyIapetusShape)
-  for (const basin of IAPETUS_NAMED_BASINS) {
-    stampIapetusCrater(stampCtx, basin)
-  }
-
-  // 3. Rugged Discontinuous Equatorial Mountain Ridge
+  // 3. Discontinuous equatorial mountain ridge across Cassini Regio
   applyIapetusEquatorialRidge(w, h, luts, bumpField, ridgeMask)
-
-  // 4. Younger crisp craters stamped over ALL terrain (including Engelier/Turgis floors & equatorial ridge!)
-  for (let i = 0; i < 85; i++) {
-    stampIapetusCrater(stampCtx, {
-      centerU: rand(),
-      centerLat: randLat(),
-      angRadius: 0.014 + rand() * 0.024,
-      depth: 0.24 + rand() * 0.11,
-      hasPeak: false,
-      sharpness: 3.6,
-    })
-  }
-  for (let i = 0; i < 520; i++) {
-    stampIapetusCrater(stampCtx, {
-      centerU: rand(),
-      centerLat: randLat(),
-      angRadius: 0.007 + rand() * 0.012,
-      depth: 0.19 + rand() * 0.09,
-      hasPeak: false,
-      sharpness: 3.6,
-    })
-  }
-  for (let i = 0; i < 1850; i++) {
-    stampIapetusCrater(stampCtx, {
-      centerU: rand(),
-      centerLat: randLat(),
-      angRadius: 0.0033 + rand() * 0.0056,
-      depth: 0.15 + rand() * 0.08,
-      hasPeak: false,
-      sharpness: 3.5,
-    })
-  }
+  // 4. Younger crisp craters stamped over basins and equatorial ridge
+  stampCraterTiers(stampCtx, POST_RIDGE_TIERS, randLat)
 
   return { bumpField, craterFloorMask, ridgeMask, fineNoise, baseNoise }
 }

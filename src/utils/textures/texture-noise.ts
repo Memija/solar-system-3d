@@ -6,50 +6,6 @@ export interface SphereLuts {
   sinPhiLut: Float32Array
 }
 
-export function isSmallViewport(): boolean {
-  return typeof window !== 'undefined' && window.innerWidth > 0 && window.innerWidth <= 768
-}
-
-export function isMobileTextureViewport(): boolean {
-  if (typeof window === 'undefined') {
-    return false
-  }
-  if (window.innerWidth > 0 && window.innerWidth <= 768) {
-    return true
-  }
-  const hasCoarsePointer =
-    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
-  if (hasCoarsePointer && window.innerWidth <= 1024) {
-    return true
-  }
-  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
-  return /Mobi|Android|iPhone|iPad|iPod/i.test(ua)
-}
-
-export function isDataSaverEnabled(): boolean {
-  return typeof navigator !== 'undefined' && Boolean(navigator.connection?.saveData)
-}
-
-export function isLowPowerMobileDevice(): boolean {
-  if (!isMobileTextureViewport()) {
-    return false
-  }
-  if (isDataSaverEnabled()) {
-    return true
-  }
-  const lowCores =
-    typeof navigator !== 'undefined' &&
-    typeof navigator.hardwareConcurrency === 'number' &&
-    navigator.hardwareConcurrency > 0 &&
-    navigator.hardwareConcurrency <= 4
-  const lowMemory =
-    typeof navigator !== 'undefined' &&
-    typeof navigator.deviceMemory === 'number' &&
-    navigator.deviceMemory > 0 &&
-    navigator.deviceMemory <= 4
-  return lowCores || lowMemory
-}
-
 export function hashSeed(label: string): number {
   let h = 2166136261
   for (let i = 0; i < label.length; i++) {
@@ -59,47 +15,27 @@ export function hashSeed(label: string): number {
   return (Math.abs(h) % 2147483645) + 1
 }
 
-export function safeCreateImageData(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-): ImageData | null {
-  try {
-    if (typeof ctx.createImageData === 'function') {
-      const data = ctx.createImageData(w, h)
-      if (data && data.data) {
-        return data
-      }
+export function createLcgRandom(initialSeed: number): () => number {
+  let seed = initialSeed
+  return () => {
+    seed = (seed * 9301 + 49297) % 233280
+    return seed / 233280
+  }
+}
+
+function generateLehmerNoise(size: number, seed: number): Float32Array {
+  const baseNoise = new Float32Array(size)
+  let s = (Math.abs(Math.floor(seed)) % 2147483645) + 1
+  for (let i = 0; i < size; i++) {
+    // Schrage's method: bit-identical to (s * 16807) % 2147483647, staying in int32 (~2.4x faster)
+    const hi = (s / 127773) | 0
+    s = 16807 * (s - hi * 127773) - 2836 * hi
+    if (s <= 0) {
+      s += 2147483647
     }
-  } catch {
-    // fallback
+    baseNoise[i] = (s - 1) / 2147483646
   }
-  return null
-}
-
-export function getUint32View(data: Uint8ClampedArray, length: number): Uint32Array | null {
-  if (data && data.buffer && data.buffer.byteLength >= length * 4) {
-    return new Uint32Array(data.buffer, data.byteOffset || 0, length)
-  }
-  return null
-}
-
-/**
- * Draw an impact crater wrapped seamlessly across the equirectangular u = 0 / 1 boundary.
- */
-export function drawWrappedCrater(
-  w: number,
-  cx: number,
-  cy: number,
-  r: number,
-  drawFn: (x: number, y: number, radius: number) => void,
-): void {
-  drawFn(cx, cy, r)
-  if (cx - r < 0) {
-    drawFn(cx + w, cy, r)
-  } else if (cx + r > w) {
-    drawFn(cx - w, cy, r)
-  }
+  return baseNoise
 }
 
 export function createNoise(
@@ -109,22 +45,12 @@ export function createNoise(
   persistence = 0.5,
   seed = 1234567,
 ): Float32Array {
+  if (w <= 0 || h <= 0) {
+    return new Float32Array(0)
+  }
   const size = w * h
   const result = new Float32Array(size)
-
-  // Deterministic per-seed Lehmer PRNG so every planet/layer gets unique geology & cloud structure
-  const baseNoise = new Float32Array(size)
-  let s = (Math.abs(Math.floor(seed)) % 2147483645) + 1
-  for (let i = 0; i < size; i++) {
-    // Schrage's method: bit-identical to (s * 16807) % 2147483647, but stays in int32
-    // arithmetic instead of a floating-point modulo (~2.4x faster for 2M-texel maps)
-    const hi = (s / 127773) | 0
-    s = 16807 * (s - hi * 127773) - 2836 * hi
-    if (s <= 0) {
-      s += 2147483647
-    }
-    baseNoise[i] = (s - 1) / 2147483646
-  }
+  const baseNoise = generateLehmerNoise(size, seed)
 
   let maxVal = 0
   let amplitude = 1
@@ -222,7 +148,7 @@ export function fbm3D(x: number, y: number, z: number, octaves: number, lacunari
     freq *= lacunarity
     amp *= 0.5
   }
-  return val / norm
+  return norm > 0 ? val / norm : 0
 }
 
 export function ridged3D(x: number, y: number, z: number, octaves: number): number {
@@ -237,10 +163,13 @@ export function ridged3D(x: number, y: number, z: number, octaves: number): numb
     freq *= 2.13
     amp *= 0.48
   }
-  return val / norm
+  return norm > 0 ? val / norm : 0
 }
 
 export function smoothstep(e0: number, e1: number, v: number): number {
+  if (e0 === e1) {
+    return v < e0 ? 0 : 1
+  }
   const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)))
   return t * t * (3 - 2 * t)
 }
