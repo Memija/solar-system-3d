@@ -116,10 +116,8 @@ export function buildHabitableZone(scene: THREE.Scene, visible: boolean): THREE.
     vertexShader: `
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      varying vec2 vUv;
       varying vec3 vPosition;
       void main() {
-          vUv = uv;
           vPosition = position;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           #include <logdepthbuf_vertex>
@@ -130,7 +128,6 @@ export function buildHabitableZone(scene: THREE.Scene, visible: boolean): THREE.
       uniform float innerRadius;
       uniform float outerRadius;
       uniform vec3 color;
-      varying vec2 vUv;
       varying vec3 vPosition;
 
       void main() {
@@ -171,16 +168,11 @@ export function buildEclipticGrid(scene: THREE.Scene, visible: boolean): THREE.P
   grid.updateMatrix()
   grid.visible = visible
 
-  if (grid.material instanceof THREE.Material) {
-    grid.material.transparent = true
-    grid.material.opacity = 0.3
-    grid.material.depthWrite = false
-  } else if (Array.isArray(grid.material)) {
-    for (const mat of grid.material) {
-      mat.transparent = true
-      mat.opacity = 0.3
-      mat.depthWrite = false
-    }
+  const materials = Array.isArray(grid.material) ? grid.material : [grid.material]
+  for (const mat of materials) {
+    mat.transparent = true
+    mat.opacity = 0.3
+    mat.depthWrite = false
   }
 
   scene.add(grid)

@@ -265,6 +265,7 @@ export class LineBatch {
   }
 
   dispose(): void {
+    this.slots.length = 0
     this.geometry.dispose()
     this.material.dispose()
     this.object.removeFromParent()

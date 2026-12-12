@@ -64,7 +64,12 @@ export class LineBatcher {
   private adopt(line: THREE.Line): void {
     const material = line.material as THREE.LineBasicMaterial
     const position = (line.geometry as THREE.BufferGeometry).getAttribute('position')
-    if (Array.isArray(line.material) || !material.isLineBasicMaterial || !position) {
+    if (
+      Array.isArray(line.material) ||
+      !material.isLineBasicMaterial ||
+      (material as THREE.LineDashedMaterial).isLineDashedMaterial ||
+      !position
+    ) {
       return
     }
     const key = LineBatcher.keyFor(material)

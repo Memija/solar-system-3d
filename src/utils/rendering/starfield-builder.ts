@@ -168,9 +168,13 @@ function buildMajorCatalogStars(scene: THREE.Scene): {
   const indicesPerStar = baseIndex ? baseIndex.count : vertsPerStar
   const majorStarCount = MajorStarsData.length
 
-  const mergedPositions = new Float32Array(majorStarCount * vertsPerStar * 3)
-  const mergedColors = new Float32Array(majorStarCount * vertsPerStar * 3)
-  const mergedIndices = new Uint16Array(majorStarCount * indicesPerStar)
+  const totalVerts = majorStarCount * vertsPerStar
+  const mergedPositions = new Float32Array(totalVerts * 3)
+  const mergedColors = new Float32Array(totalVerts * 3)
+  const mergedIndices =
+    totalVerts > 65535
+      ? new Uint32Array(majorStarCount * indicesPerStar)
+      : new Uint16Array(majorStarCount * indicesPerStar)
 
   const starMeshes: THREE.Object3D[] = []
   const tempColor = new THREE.Color()
@@ -227,7 +231,7 @@ function buildMajorCatalogStars(scene: THREE.Scene): {
 
 export function buildStarfield(
   scene: THREE.Scene,
-  _renderer: THREE.WebGLRenderer,
+  _renderer?: THREE.WebGLRenderer,
   isMobile: boolean = false,
 ): StarfieldHandle {
   const { skybox, skyGeometry, skyTexture, skyMaterial } = buildSkyboxMesh(scene, isMobile)
@@ -247,6 +251,10 @@ export function buildStarfield(
     dispose: () => {
       scene.remove(skybox)
       skyGeometry.dispose()
+      const skyImg = skyTexture.image as { close?: () => void } | undefined
+      if (skyImg && typeof skyImg.close === 'function') {
+        skyImg.close()
+      }
       skyTexture.dispose()
       skyMaterial.dispose()
 

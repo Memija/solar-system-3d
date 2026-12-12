@@ -66,14 +66,17 @@ export function createSpaceEnvironmentMap(renderer: THREE.WebGLRenderer): Enviro
 
     if (typeof THREE.PMREMGenerator === 'function') {
       pmremGenerator = new THREE.PMREMGenerator(renderer)
-      pmremTarget = pmremGenerator.fromEquirectangular(envDataTexture)
-      envTexture = pmremTarget?.texture ?? envDataTexture
-      if (pmremTarget?.texture) {
-        envDataTexture.dispose()
-        envDataTexture = null
+      try {
+        pmremTarget = pmremGenerator.fromEquirectangular(envDataTexture)
+        envTexture = pmremTarget?.texture ?? envDataTexture
+        if (pmremTarget?.texture) {
+          envDataTexture.dispose()
+          envDataTexture = null
+        }
+      } finally {
+        pmremGenerator.dispose()
+        pmremGenerator = null
       }
-      pmremGenerator.dispose()
-      pmremGenerator = null
     } else {
       envTexture = envDataTexture
     }

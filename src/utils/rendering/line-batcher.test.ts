@@ -68,4 +68,43 @@ describe('LineBatcher', () => {
     expect(batcher.batchCount).toBe(0)
     expect(line.layers.test({ mask: 1 } as THREE.Layers)).toBe(true)
   })
+
+  it('skips non-basic materials or geometry without positions and migrates lines across batches on material key changes', () => {
+    const scene = new THREE.Scene()
+    const batcher = new LineBatcher(scene)
+
+    // Non-LineBasicMaterial and empty geometry are safely ignored
+    const dashedLine = new THREE.Line(
+      new THREE.BufferGeometry().setAttribute(
+        'position',
+        new THREE.BufferAttribute(new Float32Array(6), 3),
+      ),
+      new THREE.LineDashedMaterial(),
+    )
+    const emptyLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial())
+    markLineBatchable(dashedLine)
+    markLineBatchable(emptyLine)
+    scene.add(dashedLine, emptyLine)
+    batcher.sync()
+    expect(batcher.batchCount).toBe(0)
+
+    // Adopting a valid line and later flipping material.transparent moves it to a new batch
+    const line = createTestLine(4, 0x38bdf8)
+    markLineBatchable(line)
+    scene.add(line)
+    batcher.sync()
+    expect(batcher.batchCount).toBe(1)
+
+    ;(line.material as THREE.LineBasicMaterial).transparent = false
+    LineBatcher.invalidateTopology()
+    batcher.sync()
+    expect(batcher.batchCount).toBe(1)
+
+    // Unchanged topology second sync keeps slot alive without churn
+    LineBatcher.invalidateTopology()
+    batcher.sync()
+    expect(batcher.batchCount).toBe(1)
+
+    batcher.dispose()
+  })
 })
