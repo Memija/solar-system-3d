@@ -179,16 +179,27 @@ export class PreferencesManagerClass {
     this.notifyListeners(key, value)
   }
 
+  private applyPreference<K extends keyof UserPreferences>(
+    key: K,
+    value: UserPreferences[K],
+  ): boolean {
+    if (this.preferences[key] === value) {
+      return false
+    }
+    this.preferences[key] = value
+    this.notifyListeners(key, value)
+    return true
+  }
+
   /**
    * Updates multiple preferences in a single batch.
    */
   public setMultiple(partial: Partial<UserPreferences>): void {
     let changed = false
-    for (const [key, value] of Object.entries(partial)) {
-      if (this.preferences[key] !== value) {
-        this.preferences[key] = value
+    for (const key of Object.keys(partial) as (keyof UserPreferences)[]) {
+      const value = partial[key]
+      if (value !== undefined && this.applyPreference(key, value)) {
         changed = true
-        this.notifyListeners(key as keyof UserPreferences, value)
       }
     }
     if (changed) {

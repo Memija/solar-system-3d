@@ -6,6 +6,11 @@ interface PerformanceMemoryInfo {
   jsHeapSizeLimit: number
 }
 
+interface NetworkInformationLike {
+  saveData?: boolean
+  effectiveType?: string
+}
+
 declare global {
   interface Window {
     loadingScreenInitialized?: boolean
@@ -19,11 +24,6 @@ declare global {
 
   interface Performance {
     memory?: PerformanceMemoryInfo
-  }
-
-  interface NetworkInformationLike {
-    saveData?: boolean
-    effectiveType?: string
   }
 
   interface Navigator {

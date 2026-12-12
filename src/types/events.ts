@@ -10,22 +10,28 @@ export interface MeasureTargetSummary {
   [key: string]: unknown
 }
 
+export type MeasureTargetRef = MeasureTargetSummary | string | null
+
+export interface MeasureTargetsPayload {
+  targetA?: MeasureTargetRef
+  targetB?: MeasureTargetRef
+}
+
+export interface MeasureModeChangedPayload extends MeasureTargetsPayload {
+  active: boolean
+}
+
+export interface AudioNarrationStatePayload {
+  speaking: boolean
+}
+
 export interface SolarSystemEventMap {
   'tour-focus': string
   'jump-to-date': string
   'select-celestial-body': SelectCelestialBodyPayload | string
-  'measure-mode-changed': {
-    active: boolean
-    targetA?: MeasureTargetSummary | string | null
-    targetB?: MeasureTargetSummary | string | null
-  }
-  'measure-targets-changed': {
-    targetA?: MeasureTargetSummary | string | null
-    targetB?: MeasureTargetSummary | string | null
-  }
-  'audio-narration-state': {
-    speaking: boolean
-  }
+  'measure-mode-changed': MeasureModeChangedPayload
+  'measure-targets-changed': MeasureTargetsPayload
+  'audio-narration-state': AudioNarrationStatePayload
 }
 
 export type SolarSystemEventType = keyof SolarSystemEventMap

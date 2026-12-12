@@ -10,37 +10,19 @@ export interface RingData {
   opacity?: number
 }
 
-export interface MoonData {
+/** Shared display metadata supported by all catalog entries opened in the dossier modal. */
+export interface CelestialDisplayMeta {
   name: string
-  radius: number
   displayRadius?: number
-  baseLongitude?: number
-  distance: number
-  distanceAU?: number
-  eccentricity?: number
-  period: number
-  inclination?: number
-  longitudeOfPerihelion?: number
-  longitudeOfAscendingNode?: number
-  rotationPeriodDays?: number
-  baseRotation?: number
-  tidallyLocked?: boolean
-  retrograde?: boolean
-  color: number
-  texture?: string
   description?: string
   imageUrl?: string
   images?: string[]
   links?: LinkData[]
-  rings?: RingData[]
-  axialTilt?: number
-  isDwarfPlanet?: boolean
 }
 
-export interface CelestialBodyData {
-  name: string
+/** Shared orbital and physical fields for major bodies, dwarf planets, and moons. */
+export interface OrbitalBodyData extends CelestialDisplayMeta {
   radius: number
-  displayRadius?: number
   baseLongitude?: number
   distance: number
   distanceAU?: number
@@ -52,35 +34,31 @@ export interface CelestialBodyData {
   rotationPeriodDays?: number
   baseRotation?: number
   tidallyLocked?: boolean
+  retrograde?: boolean
   color: number
   texture?: string
-  description: string
-  imageUrl: string
-  images?: string[]
-  links?: LinkData[]
-  moons?: MoonData[]
   rings?: RingData[]
-  retrograde?: boolean
-  ra?: number
-  dec?: number
-  isDwarfPlanet?: boolean
   axialTilt?: number
+  isDwarfPlanet?: boolean
 }
 
-export interface StarData {
-  name: string
+export type MoonData = OrbitalBodyData
+
+export interface CelestialBodyData extends OrbitalBodyData {
+  description: string
+  imageUrl: string
+  moons?: MoonData[]
+  ra?: number
+  dec?: number
+}
+
+export interface StarData extends CelestialDisplayMeta {
   ra: number
   dec: number
   color?: number
-  description?: string
-  imageUrl?: string
-  images?: string[]
-  displayRadius?: number
-  links?: LinkData[]
 }
 
-export interface SpacecraftData {
-  name: string
+export interface SpacecraftData extends CelestialDisplayMeta {
   targetBody?: string
   baseLongitude?: number
   distance: number
@@ -89,36 +67,23 @@ export interface SpacecraftData {
   period: number
   inclination?: number
   color: number
-  description?: string
-  imageUrl?: string
-  images?: string[]
-  displayRadius?: number
-  links?: LinkData[]
   escaping?: boolean
   speed?: number
   launchDate?: string
   endDate?: string
 }
 
-export interface ConstellationData {
+export interface ConstellationData extends CelestialDisplayMeta {
   area?: string | number
   brightestStar?: string
   family?: string
-  name: string
   stars: StarData[]
   connections: number[][]
   color: number
-  description?: string
-  imageUrl?: string
-  images?: string[]
-  displayRadius?: number
-  links?: LinkData[]
 }
 
-export interface CometData {
-  name: string
+export interface CometData extends CelestialDisplayMeta {
   radius: number
-  displayRadius?: number
   baseLongitude?: number
   distanceAU?: number
   semiMajorAxis: number
@@ -129,10 +94,6 @@ export interface CometData {
   longitudeOfAscendingNode?: number
   color: number
   texture?: string
-  description?: string
-  imageUrl?: string
-  images?: string[]
-  links?: LinkData[]
 }
 
 export interface OrbitalBasis {

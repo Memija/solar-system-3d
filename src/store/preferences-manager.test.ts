@@ -78,6 +78,9 @@ describe('PreferencesManager', () => {
     const parsed = JSON.parse(localStorage.getItem('solar-system-3d')!)
     expect(parsed.language).toBe('pl')
     expect(parsed.realisticLighting).toBe(true)
+
+    manager.setMultiple({ language: undefined })
+    expect(manager.get('language')).toBe('pl')
   })
 
   it('notifies subscribers when a preference changes', () => {

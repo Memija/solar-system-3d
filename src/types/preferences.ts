@@ -23,10 +23,11 @@ export interface UserPreferences {
   maxFps: number
   adaptiveResolution: boolean
   headerSlots: string[]
-  [key: string]: unknown
 }
 
-export type PreferenceChangeListener = <K extends keyof UserPreferences>(
+export type PreferenceKey = keyof UserPreferences
+
+export type PreferenceChangeListener = <K extends PreferenceKey>(
   key: K,
   value: UserPreferences[K],
   preferences: UserPreferences,
