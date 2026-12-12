@@ -1,21 +1,32 @@
 import { vi } from 'vitest'
 
+export interface MockAudioBuffer {
+  length: number
+  sampleRate: number
+  numberOfChannels: number
+  duration: number
+  getChannelData: (channel?: number) => Float32Array
+}
+
 export class MockAudioParam {
   value = 0
   setValueAtTime = vi.fn((val: number) => {
     this.value = val
+    return this
   })
   linearRampToValueAtTime = vi.fn((val: number) => {
     this.value = val
+    return this
   })
   exponentialRampToValueAtTime = vi.fn((val: number) => {
     this.value = val
+    return this
   })
-  cancelScheduledValues = vi.fn()
+  cancelScheduledValues = vi.fn(() => this)
 }
 
 export class MockAudioNode {
-  connect = vi.fn()
+  connect = vi.fn((destination?: unknown) => destination)
   disconnect = vi.fn()
 }
 
@@ -38,7 +49,7 @@ export class MockOscillatorNode extends MockAudioNode {
 }
 
 export class MockAudioBufferSourceNode extends MockAudioNode {
-  buffer: { length: number; sampleRate: number; getChannelData: () => Float32Array } | null = null
+  buffer: MockAudioBuffer | null = null
   loop = false
   onended: (() => void) | null = null
   start = vi.fn()
@@ -89,12 +100,15 @@ export class MockAudioContext {
     return node
   }
 
-  createBuffer(_channels: number, length: number, sampleRate: number) {
-    const data = new Float32Array(length)
+  createBuffer(channels: number, length: number, sampleRate: number): MockAudioBuffer {
+    const count = Math.max(1, channels)
+    const channelData = Array.from({ length: count }, () => new Float32Array(length))
     return {
       length,
       sampleRate,
-      getChannelData: () => data,
+      numberOfChannels: count,
+      duration: sampleRate > 0 ? length / sampleRate : 0,
+      getChannelData: (channel = 0) => channelData[channel] ?? channelData[0],
     }
   }
 }
