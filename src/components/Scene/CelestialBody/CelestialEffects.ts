@@ -197,13 +197,21 @@ export function createOrbitLine(options: OrbitLineOptions): THREE.LineLoop | nul
   const varpi = data.longitudeOfPerihelion ?? 0
   const bigOmega = data.longitudeOfAscendingNode ?? 0
 
+  const orbitOptions = {
+    inclinationDeg: inc,
+    longitudeOfPerihelionDeg: varpi,
+    longitudeOfAscendingNodeDeg: bigOmega,
+    precomputedBasis: orbitalBasis,
+  }
+  const orbitPoint = { x: 0, y: 0, z: 0 }
+
   for (let i = 0; i <= segments; i++) {
     const E = (i / segments) * Math.PI * 2
-    const pt = computeKeplerianOrbitPoint(E, a, e, inc, varpi, bigOmega, orbitalBasis)
+    computeKeplerianOrbitPoint(E, a, e, orbitOptions, orbitPoint)
     const idx = i * 3
-    vertices[idx] = pt.x
-    vertices[idx + 1] = pt.y
-    vertices[idx + 2] = pt.z
+    vertices[idx] = orbitPoint.x
+    vertices[idx + 1] = orbitPoint.y
+    vertices[idx + 2] = orbitPoint.z
   }
 
   geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3))

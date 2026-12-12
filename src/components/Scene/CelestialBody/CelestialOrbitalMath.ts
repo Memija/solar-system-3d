@@ -5,6 +5,7 @@ import {
   computeGMSTRadians,
   computeKeplerianState,
   getOrbitalBasis,
+  type KeplerianStateParams,
 } from '../../../utils/astronomy/math-utils'
 import { updateVelocityVectorRig } from './CelestialVisuals'
 
@@ -15,6 +16,11 @@ export const ORBIT_SPEED_MULTIPLIER = 0.5
 const TWO_PI = Math.PI * 2
 const DAYS_PER_SIM_CYCLE = 365.25 / (Math.PI * 4)
 const HAUMEA_ROTATION_DAYS = 0.16314
+
+const scratchKeplerParams: KeplerianStateParams = {
+  meanLongitudeRad: 0,
+  semiMajorAxis: 0,
+}
 
 export function createOrbitalBasis(data: CelestialBodyData | MoonData): OrbitalBasis {
   return getOrbitalBasis(
@@ -63,18 +69,17 @@ export function computeBodyKeplerianState(
   if (data.distance !== 0) {
     const a =
       realisticDistances && data.distanceAU ? data.distanceAU * AU_SCENE_SCALE : data.distance
-    computeKeplerianState(
-      angle,
-      a,
-      data.eccentricity ?? 0,
-      !realisticDistances,
-      data.inclination ?? 0,
-      data.longitudeOfPerihelion ?? 0,
-      data.longitudeOfAscendingNode ?? 0,
-      dir,
-      out,
-      basis,
-    )
+    scratchKeplerParams.meanLongitudeRad = angle
+    scratchKeplerParams.semiMajorAxis = a
+    scratchKeplerParams.trueEccentricity = data.eccentricity ?? 0
+    scratchKeplerParams.useCircularRadius = !realisticDistances
+    scratchKeplerParams.inclinationDeg = data.inclination ?? 0
+    scratchKeplerParams.longitudeOfPerihelionDeg = data.longitudeOfPerihelion ?? 0
+    scratchKeplerParams.longitudeOfAscendingNodeDeg = data.longitudeOfAscendingNode ?? 0
+    scratchKeplerParams.dir = dir
+    scratchKeplerParams.out = out
+    scratchKeplerParams.precomputedBasis = basis
+    computeKeplerianState(scratchKeplerParams)
     return
   }
 

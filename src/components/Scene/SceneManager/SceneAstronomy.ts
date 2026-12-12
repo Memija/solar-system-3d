@@ -38,17 +38,17 @@ export function getPlanetPositionAtDate(params: {
     (((baseAngle + speed * simTimePassed) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
   const a =
     realisticDistances && body.data.distanceAU ? body.data.distanceAU * 130 : body.data.distance
-  const st = computeKeplerianState(
-    angle,
-    a,
-    body.data.eccentricity ?? 0,
-    !realisticDistances,
-    body.data.inclination ?? 0,
-    body.data.longitudeOfPerihelion ?? 0,
-    body.data.longitudeOfAscendingNode ?? 0,
+  const st = computeKeplerianState({
+    meanLongitudeRad: angle,
+    semiMajorAxis: a,
+    trueEccentricity: body.data.eccentricity ?? 0,
+    useCircularRadius: !realisticDistances,
+    inclinationDeg: body.data.inclination ?? 0,
+    longitudeOfPerihelionDeg: body.data.longitudeOfPerihelion ?? 0,
+    longitudeOfAscendingNodeDeg: body.data.longitudeOfAscendingNode ?? 0,
     dir,
-    scratchKeplerState,
-  )
+    out: scratchKeplerState,
+  })
   out.set(st.x, st.y, st.z)
   return true
 }
@@ -58,17 +58,17 @@ function computeBodyKeplerAU(body: CelestialBody, outVec: THREE.Vector3): THREE.
   if (a === 0) {
     return outVec.set(0, 0, 0)
   }
-  const st = computeKeplerianState(
-    body.angle ?? 0,
-    a,
-    body.data.eccentricity ?? 0,
-    false,
-    body.data.inclination ?? 0,
-    body.data.longitudeOfPerihelion ?? 0,
-    body.data.longitudeOfAscendingNode ?? 0,
-    body.data.retrograde ? -1 : 1,
-    scratchKeplerState,
-  )
+  const st = computeKeplerianState({
+    meanLongitudeRad: body.angle ?? 0,
+    semiMajorAxis: a,
+    trueEccentricity: body.data.eccentricity ?? 0,
+    useCircularRadius: false,
+    inclinationDeg: body.data.inclination ?? 0,
+    longitudeOfPerihelionDeg: body.data.longitudeOfPerihelion ?? 0,
+    longitudeOfAscendingNodeDeg: body.data.longitudeOfAscendingNode ?? 0,
+    dir: body.data.retrograde ? -1 : 1,
+    out: scratchKeplerState,
+  })
   return outVec.set(st.x, st.y, st.z)
 }
 
@@ -246,17 +246,17 @@ export function getAstronomicalPositionAU(
       const parentY = outVec.y
       const parentZ = outVec.z
       const a = moon.data.distanceAU ?? (moon.data.distance ?? 0) / 130
-      const st = computeKeplerianState(
-        moon.angle ?? 0,
-        a,
-        moon.data.eccentricity ?? 0,
-        false,
-        moon.data.inclination ?? 0,
-        moon.data.longitudeOfPerihelion ?? 0,
-        moon.data.longitudeOfAscendingNode ?? 0,
-        moon.data.retrograde ? -1 : 1,
-        scratchKeplerState,
-      )
+      const st = computeKeplerianState({
+        meanLongitudeRad: moon.angle ?? 0,
+        semiMajorAxis: a,
+        trueEccentricity: moon.data.eccentricity ?? 0,
+        useCircularRadius: false,
+        inclinationDeg: moon.data.inclination ?? 0,
+        longitudeOfPerihelionDeg: moon.data.longitudeOfPerihelion ?? 0,
+        longitudeOfAscendingNodeDeg: moon.data.longitudeOfAscendingNode ?? 0,
+        dir: moon.data.retrograde ? -1 : 1,
+        out: scratchKeplerState,
+      })
       return outVec.set(parentX + st.x, parentY + st.y, parentZ + st.z)
     }
   }
