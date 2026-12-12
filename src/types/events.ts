@@ -23,6 +23,9 @@ export interface SolarSystemEventMap {
     targetA?: MeasureTargetSummary | string | null
     targetB?: MeasureTargetSummary | string | null
   }
+  'audio-narration-state': {
+    speaking: boolean
+  }
 }
 
 export type SolarSystemEventType = keyof SolarSystemEventMap

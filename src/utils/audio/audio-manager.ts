@@ -4,39 +4,47 @@
  */
 
 import { PreferencesManager } from '../../store/preferences-manager'
-import { buildAmbientGraph } from './ambient-synth'
+import {
+  type AmbientGraphHandle,
+  buildAmbientGraph,
+  disposeAmbientGraph,
+  safeDisconnect,
+} from './ambient-synth'
+import { playSelectSfx, playShutterSfx, playTickSfx, playWarpSfx } from './sound-effects'
 
-/** Window event dispatched by AudioNarrator when speech starts/stops. */
-export const NARRATION_STATE_EVENT = 'audio-narration-state'
+/** Window/EventBus event dispatched by AudioNarrator when speech starts/stops. */
+export const NARRATION_STATE_EVENT = 'audio-narration-state' as const
 
+const MIN_GAIN = 0.0001
+const MASTER_VOLUME = 0.5
+const SFX_LEVEL = 0.5
 const FADE_IN_SEC = 0.35
 const FADE_OUT_SEC = 0.25
+const SUSPEND_BUFFER_MS = 50
 const AMBIENT_LEVEL = 0.4
 const AMBIENT_DUCKED_LEVEL = 0.12
+const DUCK_IN_SEC = 0.4
+const DUCK_OUT_SEC = 1.2
 
 export class AudioManager {
   private ctx: AudioContext | null = null
   private masterGain: GainNode | null = null
   private ambientGain: GainNode | null = null
   private sfxGain: GainNode | null = null
-
-  private oscillators: OscillatorNode[] = []
-  private ambientFilter: BiquadFilterNode | null = null
-  private noiseNode: AudioBufferSourceNode | null = null
-  private noiseFilter: BiquadFilterNode | null = null
-  private noiseGain: GainNode | null = null
+  private ambientGraph: AmbientGraphHandle | null = null
 
   private isEnabled: boolean = false
   private isInitialized: boolean = false
   private isDucked: boolean = false
-  private volume: number = 0.5
   private suspendTimer: ReturnType<typeof setTimeout> | null = null
   private unlockHandler: (() => void) | null = null
   private narrationHandler: ((e: Event) => void) | null = null
 
   constructor() {
     this.isEnabled = PreferencesManager.get('audioEnabled')
-    this.bindUnlockGesture()
+    if (this.isEnabled) {
+      this.bindUnlockGesture()
+    }
 
     if (typeof window !== 'undefined') {
       this.narrationHandler = (e: Event) => {
@@ -48,7 +56,7 @@ export class AudioManager {
   }
 
   private bindUnlockGesture(): void {
-    if (typeof window === 'undefined') {
+    if (this.unlockHandler || typeof window === 'undefined') {
       return
     }
     this.unlockHandler = () => {
@@ -85,36 +93,53 @@ export class AudioManager {
         return false
       }
 
-      this.ctx = new AudioCtxClass()
-      const now = this.ctx.currentTime
+      const ctx = new AudioCtxClass()
+      this.ctx = ctx
+      const now = ctx.currentTime
 
-      this.masterGain = this.ctx.createGain()
-      this.masterGain.gain.setValueAtTime(0.0001, now)
-      this.masterGain.connect(this.ctx.destination)
+      this.masterGain = ctx.createGain()
+      this.masterGain.gain.setValueAtTime(MIN_GAIN, now)
+      this.masterGain.connect(ctx.destination)
 
-      this.ambientGain = this.ctx.createGain()
+      this.ambientGain = ctx.createGain()
       this.ambientGain.gain.setValueAtTime(
         this.isDucked ? AMBIENT_DUCKED_LEVEL : AMBIENT_LEVEL,
         now,
       )
       this.ambientGain.connect(this.masterGain)
 
-      this.sfxGain = this.ctx.createGain()
-      this.sfxGain.gain.setValueAtTime(0.5, now)
+      this.sfxGain = ctx.createGain()
+      this.sfxGain.gain.setValueAtTime(SFX_LEVEL, now)
       this.sfxGain.connect(this.masterGain)
 
-      const graph = buildAmbientGraph(this.ctx, this.ambientGain)
-      this.oscillators = graph.oscillators
-      this.ambientFilter = graph.ambientFilter
-      this.noiseNode = graph.noiseNode
-      this.noiseFilter = graph.noiseFilter
-      this.noiseGain = graph.noiseGain
+      this.ambientGraph = buildAmbientGraph(ctx, this.ambientGain)
       this.isInitialized = true
       return true
     } catch (e) {
+      this.cleanupAudioNodes()
       console.warn('Web Audio API not supported or blocked:', e)
       return false
     }
+  }
+
+  private cleanupAudioNodes(): void {
+    disposeAmbientGraph(this.ambientGraph)
+    this.ambientGraph = null
+    safeDisconnect(this.ambientGain)
+    safeDisconnect(this.sfxGain)
+    safeDisconnect(this.masterGain)
+    this.ambientGain = null
+    this.sfxGain = null
+    this.masterGain = null
+    if (this.ctx && this.ctx.state !== 'closed') {
+      try {
+        this.ctx.close?.().catch(() => {})
+      } catch (e) {
+        console.warn('Error closing AudioContext:', e)
+      }
+    }
+    this.ctx = null
+    this.isInitialized = false
   }
 
   private rampParam(param: AudioParam, target: number, duration: number): void {
@@ -123,8 +148,8 @@ export class AudioManager {
     }
     const now = this.ctx.currentTime
     param.cancelScheduledValues(now)
-    param.setValueAtTime(Math.max(param.value, 0.0001), now)
-    param.linearRampToValueAtTime(Math.max(target, 0.0001), now + duration)
+    param.setValueAtTime(Math.max(param.value, MIN_GAIN), now)
+    param.linearRampToValueAtTime(Math.max(target, MIN_GAIN), now + duration)
   }
 
   private clearSuspendTimer(): void {
@@ -144,7 +169,7 @@ export class AudioManager {
       if (!this.ctx || !this.masterGain || !this.isEnabled) {
         return
       }
-      this.rampParam(this.masterGain.gain, this.volume, FADE_IN_SEC)
+      this.rampParam(this.masterGain.gain, MASTER_VOLUME, FADE_IN_SEC)
       onRunning?.()
     }
 
@@ -172,14 +197,14 @@ export class AudioManager {
   public setEnabled(enable: boolean): boolean {
     this.isEnabled = enable
     PreferencesManager.set('audioEnabled', enable)
+    this.unbindUnlockGesture()
 
     if (enable) {
-      this.unbindUnlockGesture()
       if (this.initAudioContext()) {
         this.resumeContext(() => this.playSelect())
       }
     } else if (this.ctx && this.masterGain) {
-      this.rampParam(this.masterGain.gain, 0.0001, FADE_OUT_SEC)
+      this.rampParam(this.masterGain.gain, MIN_GAIN, FADE_OUT_SEC)
       this.clearSuspendTimer()
       this.suspendTimer = setTimeout(
         () => {
@@ -188,7 +213,7 @@ export class AudioManager {
             this.ctx.suspend?.().catch(() => {})
           }
         },
-        FADE_OUT_SEC * 1000 + 50,
+        FADE_OUT_SEC * 1000 + SUSPEND_BUFFER_MS,
       )
     }
 
@@ -208,7 +233,7 @@ export class AudioManager {
       this.rampParam(
         this.ambientGain.gain,
         ducked ? AMBIENT_DUCKED_LEVEL : AMBIENT_LEVEL,
-        ducked ? 0.4 : 1.2,
+        ducked ? DUCK_IN_SEC : DUCK_OUT_SEC,
       )
     }
   }
@@ -217,121 +242,27 @@ export class AudioManager {
     return this.isDucked
   }
 
-  private canPlaySfx(): boolean {
-    return this.isEnabled && Boolean(this.ctx && this.sfxGain) && this.ctx?.state === 'running'
+  private runSfx(play: (ctx: AudioContext, destination: GainNode) => void): void {
+    if (!this.isEnabled || !this.ctx || !this.sfxGain || this.ctx.state !== 'running') {
+      return
+    }
+    play(this.ctx, this.sfxGain)
   }
 
   public playSelect(): void {
-    if (!this.canPlaySfx()) {
-      return
-    }
-    const ctx = this.ctx!
-    try {
-      const now = ctx.currentTime
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.type = 'sine'
-      osc.frequency.setValueAtTime(880, now)
-      osc.frequency.exponentialRampToValueAtTime(440, now + 0.25)
-      gain.gain.setValueAtTime(0.0001, now)
-      gain.gain.linearRampToValueAtTime(0.2, now + 0.008)
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25)
-      osc.connect(gain)
-      gain.connect(this.sfxGain!)
-      osc.start(now)
-      osc.stop(now + 0.26)
-    } catch {
-      // Ignore audio interruption
-    }
+    this.runSfx(playSelectSfx)
   }
 
   public playTick(): void {
-    if (!this.canPlaySfx()) {
-      return
-    }
-    const ctx = this.ctx!
-    try {
-      const now = ctx.currentTime
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.type = 'triangle'
-      osc.frequency.setValueAtTime(1400, now)
-      osc.frequency.exponentialRampToValueAtTime(600, now + 0.05)
-      gain.gain.setValueAtTime(0.0001, now)
-      gain.gain.linearRampToValueAtTime(0.12, now + 0.003)
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05)
-      osc.connect(gain)
-      gain.connect(this.sfxGain!)
-      osc.start(now)
-      osc.stop(now + 0.06)
-    } catch {
-      // Ignore audio interruption
-    }
+    this.runSfx(playTickSfx)
   }
 
   public playWarp(): void {
-    if (!this.canPlaySfx()) {
-      return
-    }
-    const ctx = this.ctx!
-    try {
-      const now = ctx.currentTime
-      const osc = ctx.createOscillator()
-      const filter = ctx.createBiquadFilter()
-      const gain = ctx.createGain()
-      osc.type = 'sawtooth'
-      osc.frequency.setValueAtTime(120, now)
-      filter.type = 'bandpass'
-      filter.frequency.setValueAtTime(200, now)
-      filter.frequency.exponentialRampToValueAtTime(800, now + 0.2)
-      filter.frequency.exponentialRampToValueAtTime(150, now + 0.5)
-      gain.gain.setValueAtTime(0.0001, now)
-      gain.gain.linearRampToValueAtTime(0.15, now + 0.04)
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5)
-      osc.connect(filter)
-      filter.connect(gain)
-      gain.connect(this.sfxGain!)
-      osc.start(now)
-      osc.stop(now + 0.52)
-    } catch {
-      // Ignore audio interruption
-    }
+    this.runSfx(playWarpSfx)
   }
 
   public playShutter(): void {
-    if (!this.canPlaySfx()) {
-      return
-    }
-    const ctx = this.ctx!
-    try {
-      const now = ctx.currentTime
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.type = 'triangle'
-      osc.frequency.setValueAtTime(2400, now)
-      osc.frequency.exponentialRampToValueAtTime(300, now + 0.08)
-      gain.gain.setValueAtTime(0.3, now)
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08)
-      osc.connect(gain)
-      gain.connect(this.sfxGain!)
-      osc.start(now)
-      osc.stop(now + 0.09)
-
-      const osc2 = ctx.createOscillator()
-      const gain2 = ctx.createGain()
-      osc2.type = 'sine'
-      osc2.frequency.setValueAtTime(1200, now + 0.09)
-      osc2.frequency.exponentialRampToValueAtTime(400, now + 0.18)
-      gain2.gain.setValueAtTime(0.0001, now)
-      gain2.gain.setValueAtTime(0.2, now + 0.09)
-      gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.18)
-      osc2.connect(gain2)
-      gain2.connect(this.sfxGain!)
-      osc2.start(now + 0.09)
-      osc2.stop(now + 0.19)
-    } catch {
-      // Ignore audio interruption
-    }
+    this.runSfx(playShutterSfx)
   }
 
   public dispose(): void {
@@ -341,30 +272,6 @@ export class AudioManager {
       window.removeEventListener(NARRATION_STATE_EVENT, this.narrationHandler)
       this.narrationHandler = null
     }
-    try {
-      this.oscillators.forEach((o) => {
-        o.stop()
-        o.disconnect()
-      })
-      if (this.noiseNode) {
-        this.noiseNode.stop()
-        this.noiseNode.disconnect()
-      }
-      this.noiseFilter?.disconnect()
-      this.noiseGain?.disconnect()
-      this.ambientFilter?.disconnect()
-      this.ambientGain?.disconnect()
-      this.sfxGain?.disconnect()
-      this.masterGain?.disconnect()
-      if (this.ctx && this.ctx.state !== 'closed') {
-        this.ctx.close().catch(() => {})
-      }
-    } catch (e) {
-      console.warn('Error during AudioManager disposal:', e)
-    }
-    this.oscillators = []
-    this.noiseNode = null
-    this.ctx = null
-    this.isInitialized = false
+    this.cleanupAudioNodes()
   }
 }

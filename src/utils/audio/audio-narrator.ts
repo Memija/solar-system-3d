@@ -2,10 +2,19 @@
  * Multilingual Celestial Audio Guide using the Web Speech API (SpeechSynthesis).
  */
 
-import { NARRATION_STATE_EVENT } from './audio-manager'
-import { adaptForPolishVoice, cyrillicToLatin, hasCyrillic } from './voice-text-utils'
+import { EventBus } from '../../store/event-bus'
+import { type ResolvedSpeech, resolveVoiceAndText } from './voice-resolver'
+import {
+  adaptForPolishVoice,
+  cleanSpeechText,
+  cyrillicToLatin,
+  hasCyrillic,
+} from './voice-text-utils'
 
-export { adaptForPolishVoice, cyrillicToLatin, hasCyrillic }
+export { adaptForPolishVoice, cleanSpeechText, cyrillicToLatin, hasCyrillic }
+
+const SPEECH_RATE = 0.95
+const SPEECH_PITCH = 1.0
 
 export class AudioNarrator {
   private synth: SpeechSynthesis | null = null
@@ -14,26 +23,18 @@ export class AudioNarrator {
   private speaking: boolean = false
   private onStateChangeCallbacks: Array<(speaking: boolean) => void> = []
   private boundVoicesChanged: (() => void) | null = null
-
-  private readonly localeMap: Record<string, string> = {
-    en: 'en-US',
-    de: 'de-DE',
-    id: 'id-ID',
-    pl: 'pl-PL',
-    sr: 'sr-RS',
-    bs: 'bs-BA',
-  }
+  private usesVoicesEventListener: boolean = false
 
   constructor() {
     if (typeof window !== 'undefined' && Boolean(window.speechSynthesis)) {
       this.synth = window.speechSynthesis
       this.loadVoices()
       this.boundVoicesChanged = () => this.loadVoices()
-      if (this.synth.onvoiceschanged !== undefined) {
+      if (typeof this.synth.addEventListener === 'function') {
+        this.synth.addEventListener('voiceschanged', this.boundVoicesChanged)
+        this.usesVoicesEventListener = true
+      } else if ('onvoiceschanged' in this.synth) {
         this.synth.onvoiceschanged = this.boundVoicesChanged
-      }
-      if (window.speechSynthesis.addEventListener) {
-        window.speechSynthesis.addEventListener('voiceschanged', this.boundVoicesChanged)
       }
     }
   }
@@ -69,131 +70,26 @@ export class AudioNarrator {
   }
 
   private notifyState(speaking: boolean): void {
-    const changed = this.speaking !== speaking
-    this.speaking = speaking
-    if (changed && typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent(NARRATION_STATE_EVENT, { detail: { speaking } }))
+    if (this.speaking === speaking) {
+      return
     }
-    this.onStateChangeCallbacks.forEach((cb) => {
+    this.speaking = speaking
+    EventBus.emit('audio-narration-state', { speaking })
+    for (const cb of this.onStateChangeCallbacks) {
       try {
         cb(speaking)
       } catch {
         // Ignore callback errors
       }
-    })
+    }
   }
 
   public cleanText(raw: string): string {
-    if (!raw) {
-      return ''
-    }
-    return raw
-      .replace(/<[^>]*>/g, ' ')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/&amp;/g, '&')
-      .replace(/&times;/g, 'x')
-      .replace(/\s+/g, ' ')
-      .trim()
+    return cleanSpeechText(raw)
   }
 
-  private resolveSouthSlavicVoice(
-    rawText: string,
-    containsCyrillic: boolean,
-    targetLang: string,
-  ): { text: string; voice: SpeechSynthesisVoice | null; targetLang: string } {
-    const latinText = containsCyrillic ? cyrillicToLatin(rawText) : rawText
-    if (this.voices.length === 0) {
-      return { text: latinText, voice: null, targetLang }
-    }
-
-    const southSlavicVoice = this.voices.find((v) => {
-      const l = v.lang.toLowerCase()
-      return l.startsWith('bs') || l.startsWith('hr') || l.startsWith('sr') || l.startsWith('sl')
-    })
-    if (southSlavicVoice) {
-      const voiceIsCyrillicOnly = southSlavicVoice.lang.toLowerCase().includes('cyrl')
-      return {
-        text: containsCyrillic && voiceIsCyrillicOnly ? rawText : latinText,
-        voice: southSlavicVoice,
-        targetLang: southSlavicVoice.lang,
-      }
-    }
-
-    const polishVoice = this.voices.find((v) => v.lang.toLowerCase().startsWith('pl'))
-    if (polishVoice) {
-      return {
-        text: adaptForPolishVoice(latinText),
-        voice: polishVoice,
-        targetLang: polishVoice.lang,
-      }
-    }
-
-    const slavicVoice = this.voices.find((v) => {
-      const l = v.lang.toLowerCase()
-      return l.startsWith('cs') || l.startsWith('sk')
-    })
-    if (slavicVoice) {
-      return { text: latinText, voice: slavicVoice, targetLang: slavicVoice.lang }
-    }
-
-    const romanceVoice = this.voices.find((v) => {
-      const l = v.lang.toLowerCase()
-      return l.startsWith('it') || l.startsWith('es')
-    })
-    if (romanceVoice) {
-      return { text: latinText, voice: romanceVoice, targetLang: romanceVoice.lang }
-    }
-
-    const defaultVoice = this.voices.find((v) => v.default) || this.voices[0]
-    return {
-      text: latinText,
-      voice: defaultVoice,
-      targetLang: defaultVoice?.lang || targetLang,
-    }
-  }
-
-  public resolveVoiceAndText(
-    rawText: string,
-    lang: string,
-  ): { text: string; voice: SpeechSynthesisVoice | null; targetLang: string } {
-    const targetLang = this.localeMap[lang] || lang
-    const normLang = lang.toLowerCase()
-    const containsCyrillic = hasCyrillic(rawText)
-    const isSouthSlavic =
-      normLang === 'bs' ||
-      normLang === 'sr' ||
-      normLang === 'hr' ||
-      normLang === 'sh' ||
-      containsCyrillic
-
-    if (this.voices.length > 0) {
-      const directVoice = this.voices.find((v) => {
-        const l = v.lang.toLowerCase()
-        return l === targetLang.toLowerCase() || l === normLang || l.startsWith(`${normLang}-`)
-      })
-      if (directVoice) {
-        return { text: rawText, voice: directVoice, targetLang: directVoice.lang }
-      }
-    }
-
-    if (isSouthSlavic) {
-      return this.resolveSouthSlavicVoice(rawText, containsCyrillic, targetLang)
-    }
-
-    if (this.voices.length > 0) {
-      const matchedVoice = this.voices.find((v) => v.lang === targetLang || v.lang.startsWith(lang))
-      if (matchedVoice) {
-        return { text: rawText, voice: matchedVoice, targetLang: matchedVoice.lang }
-      }
-      const defaultVoice = this.voices.find((v) => v.default) || this.voices[0]
-      return {
-        text: rawText,
-        voice: defaultVoice,
-        targetLang: defaultVoice?.lang || targetLang,
-      }
-    }
-
-    return { text: rawText, voice: null, targetLang }
+  public resolveVoiceAndText(rawText: string, lang: string): ResolvedSpeech {
+    return resolveVoiceAndText(this.voices, rawText, lang)
   }
 
   public speak(rawText: string, lang: string = 'en', onComplete?: () => void): boolean {
@@ -218,34 +114,45 @@ export class AudioNarrator {
       if (voice) {
         utterance.voice = voice
       }
-      utterance.rate = 0.95
-      utterance.pitch = 1.0
+      utterance.rate = SPEECH_RATE
+      utterance.pitch = SPEECH_PITCH
 
       utterance.onstart = () => {
+        if (this.currentUtterance !== utterance) {
+          return
+        }
         this.notifyState(true)
       }
-      utterance.onend = () => {
-        this.notifyState(false)
+
+      const handleFinish = () => {
+        if (this.currentUtterance !== utterance) {
+          return
+        }
         this.currentUtterance = null
+        this.notifyState(false)
         onComplete?.()
       }
-      utterance.onerror = () => {
-        this.notifyState(false)
-        this.currentUtterance = null
-        onComplete?.()
-      }
+      utterance.onend = handleFinish
+      utterance.onerror = handleFinish
 
       this.currentUtterance = utterance
       this.synth.speak(utterance)
       return true
     } catch (e) {
       console.warn('Speech synthesis failed:', e)
+      this.currentUtterance = null
       this.notifyState(false)
       return false
     }
   }
 
   public stop(): void {
+    if (this.currentUtterance) {
+      this.currentUtterance.onstart = null
+      this.currentUtterance.onend = null
+      this.currentUtterance.onerror = null
+      this.currentUtterance = null
+    }
     if (this.synth) {
       try {
         this.synth.cancel()
@@ -253,7 +160,6 @@ export class AudioNarrator {
         // Ignore cancel errors
       }
     }
-    this.currentUtterance = null
     this.notifyState(false)
   }
 
@@ -267,14 +173,17 @@ export class AudioNarrator {
 
   public dispose(): void {
     this.stop()
-    if (
-      this.boundVoicesChanged &&
-      typeof window !== 'undefined' &&
-      window.speechSynthesis?.removeEventListener
-    ) {
-      window.speechSynthesis.removeEventListener('voiceschanged', this.boundVoicesChanged)
+    if (this.synth && this.boundVoicesChanged) {
+      if (this.usesVoicesEventListener && typeof this.synth.removeEventListener === 'function') {
+        this.synth.removeEventListener('voiceschanged', this.boundVoicesChanged)
+      } else if (this.synth.onvoiceschanged === this.boundVoicesChanged) {
+        this.synth.onvoiceschanged = null
+      }
     }
+    this.boundVoicesChanged = null
+    this.usesVoicesEventListener = false
     this.onStateChangeCallbacks = []
+    this.voices = []
     this.synth = null
   }
 }

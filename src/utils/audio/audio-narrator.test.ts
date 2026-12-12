@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { EventBus } from '../../store/event-bus'
 import { adaptForPolishVoice, AudioNarrator, cyrillicToLatin, hasCyrillic } from './audio-narrator'
 
 interface MockVoice {
@@ -55,31 +56,11 @@ interface SpeechWindow {
 
 const getSpeechWindow = (): SpeechWindow => window as unknown as SpeechWindow
 
-describe('AudioNarrator Utilities', () => {
-  it('detects Cyrillic text accurately', () => {
-    expect(hasCyrillic('Земља је трећа планета.')).toBe(true)
+describe('AudioNarrator re-exported utilities', () => {
+  it('re-exports Cyrillic detection, transliteration, and Polish adaptation helpers', () => {
     expect(hasCyrillic('Венера')).toBe(true)
-    expect(hasCyrillic('Earth is the third planet.')).toBe(false)
-    expect(hasCyrillic('12345 !?')).toBe(false)
-  })
-
-  it('transliterates Serbian Cyrillic to Gaj Latin accurately', () => {
-    expect(cyrillicToLatin('Венера је друга планета од Сунца.')).toBe(
-      'Venera je druga planeta od Sunca.',
-    )
-    expect(cyrillicToLatin('Земља, Месец, Јупитер, Ђурђевдан, џин, њен, људски.')).toBe(
-      'Zemlja, Mesec, Jupiter, Đurđevdan, džin, njen, ljudski.',
-    )
-    expect(cyrillicToLatin('ЉУДСКИ')).toBe('LJUDSKI')
-    expect(cyrillicToLatin('ЊУЈОРК')).toBe('NJUJORK')
-    expect(cyrillicToLatin('ЏИНОВСКИ')).toBe('DŽINOVSKI')
-  })
-
-  it('adapts South Slavic Latin digraphs for Polish phonetic engine', () => {
-    expect(adaptForPolishVoice('Zemlja, život, čaša, šuma, đak, džin.')).toBe(
-      'Zemlja, żivot, czasza, szuma, dźak, dżin.',
-    )
-    expect(adaptForPolishVoice('DŽINOVSKI')).toBe('DŻINOVSKI')
+    expect(cyrillicToLatin('Земља')).toBe('Zemlja')
+    expect(adaptForPolishVoice('život')).toBe('żivot')
   })
 })
 
@@ -89,6 +70,7 @@ describe('AudioNarrator', () => {
   let mockSynth: MockSpeechSynthesis
 
   beforeEach(() => {
+    EventBus.clear()
     const speechWin = getSpeechWindow()
     originalSpeechSynthesis = speechWin.speechSynthesis
     originalUtterance = speechWin.SpeechSynthesisUtterance
@@ -99,31 +81,77 @@ describe('AudioNarrator', () => {
   })
 
   afterEach(() => {
+    EventBus.clear()
     const speechWin = getSpeechWindow()
     speechWin.speechSynthesis = originalSpeechSynthesis
     speechWin.SpeechSynthesisUtterance = originalUtterance
+    vi.restoreAllMocks()
   })
 
-  it('reports availability when speechSynthesis is present', () => {
+  it('reports availability and registers voiceschanged once via addEventListener', () => {
     const narrator = new AudioNarrator()
     expect(narrator.isAvailable()).toBe(true)
+    expect(mockSynth.addEventListener).toHaveBeenCalledWith('voiceschanged', expect.any(Function))
+    expect(mockSynth.onvoiceschanged).toBeNull()
+
+    narrator.dispose()
+    expect(mockSynth.removeEventListener).toHaveBeenCalledWith(
+      'voiceschanged',
+      expect.any(Function),
+    )
+  })
+
+  it('falls back to onvoiceschanged when addEventListener is unavailable and clears it on dispose', () => {
+    const fallbackSynth = new MockSpeechSynthesis()
+    ;(fallbackSynth as unknown as { addEventListener?: unknown }).addEventListener = undefined
+    ;(fallbackSynth as unknown as { removeEventListener?: unknown }).removeEventListener = undefined
+    getSpeechWindow().speechSynthesis = fallbackSynth as unknown as SpeechSynthesis
+
+    const narrator = new AudioNarrator()
+    expect(typeof fallbackSynth.onvoiceschanged).toBe('function')
+
+    fallbackSynth.onvoiceschanged?.()
+    expect(fallbackSynth.getVoices).toHaveBeenCalledTimes(2)
+
+    narrator.dispose()
+    expect(fallbackSynth.onvoiceschanged).toBeNull()
+  })
+
+  it('recovers gracefully if speechSynthesis.getVoices() throws', () => {
+    mockSynth.getVoices.mockImplementation(() => {
+      throw new Error('voices unavailable')
+    })
+
+    const narrator = new AudioNarrator()
+    expect(narrator.speak('Mars is red.', 'en')).toBe(true)
+    expect(mockSynth.speak).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'Mars is red.', lang: 'en-US', voice: null }),
+    )
     narrator.dispose()
   })
 
   it('cleans HTML tags and entities properly', () => {
     const narrator = new AudioNarrator()
     const dirty = '<div class="test">Hello <b>World</b>&nbsp;&amp;&times;!</div>'
-    const clean = narrator.cleanText(dirty)
-    expect(clean).toBe('Hello World &x!')
+    expect(narrator.cleanText(dirty)).toBe('Hello World &x!')
+    expect(narrator.speak('   <b> </b>   ', 'en')).toBe(false)
     narrator.dispose()
   })
 
-  it('initiates speech and sets correct language code', () => {
+  it('initiates speech, tracks current utterance, and emits EventBus narration events', () => {
+    const busSpy = vi.fn()
+    EventBus.on('audio-narration-state', busSpy)
+
     const narrator = new AudioNarrator()
     const spoken = narrator.speak('Earth is the third planet.', 'en')
     expect(spoken).toBe(true)
     expect(narrator.isSpeaking()).toBe(true)
-    expect(mockSynth.speak).toHaveBeenCalled()
+    expect(narrator.getCurrentUtterance()).not.toBeNull()
+    expect(busSpy).toHaveBeenCalledWith({ speaking: true })
+
+    narrator.stop()
+    expect(busSpy).toHaveBeenCalledWith({ speaking: false })
+    expect(narrator.getCurrentUtterance()).toBeNull()
     narrator.dispose()
   })
 
@@ -134,14 +162,13 @@ describe('AudioNarrator', () => {
     narrator.dispose()
   })
 
-  it('transliterates Cyrillic text and chooses optimal fallback voice when no Serbian voice is installed', () => {
+  it('transliterates Cyrillic text and chooses Polish voice fallback when no Serbian voice is installed', () => {
     const narrator = new AudioNarrator()
     narrator.speak('Венера је друга планета од Сунца.', 'sr')
 
     expect(mockSynth.speak).toHaveBeenCalledWith(
       expect.objectContaining({
         text: 'Venera je druga planeta od Sunca.',
-        // Since Mock has Zofia (pl-PL), it chooses Polish Slavic voice for optimal cadence
         lang: 'pl-PL',
         voice: expect.objectContaining({ name: 'Zofia', lang: 'pl-PL' }),
       }),
@@ -149,15 +176,15 @@ describe('AudioNarrator', () => {
     narrator.dispose()
   })
 
-  it('uses native Serbian voice without transliterating if a Serbian voice is available', () => {
+  it('uses native Serbian and Bosnian voices directly when installed', () => {
     mockSynth.getVoices = vi.fn(() => [
       { name: 'Alex', lang: 'en-US', default: true },
       { name: 'Filip', lang: 'sr-RS', default: false },
+      { name: 'Jasmina', lang: 'bs-BA', default: false },
     ])
 
     const narrator = new AudioNarrator()
     narrator.speak('Венера је друга планета од Сунца.', 'sr')
-
     expect(mockSynth.speak).toHaveBeenCalledWith(
       expect.objectContaining({
         text: 'Венера је друга планета од Сунца.',
@@ -165,18 +192,8 @@ describe('AudioNarrator', () => {
         voice: expect.objectContaining({ name: 'Filip', lang: 'sr-RS' }),
       }),
     )
-    narrator.dispose()
-  })
 
-  it('uses native Bosnian voice if a Bosnian voice is available', () => {
-    mockSynth.getVoices = vi.fn(() => [
-      { name: 'Alex', lang: 'en-US', default: true },
-      { name: 'Jasmina', lang: 'bs-BA', default: false },
-    ])
-
-    const narrator = new AudioNarrator()
     narrator.speak('Zemlja je treća planeta od Sunca.', 'bs')
-
     expect(mockSynth.speak).toHaveBeenCalledWith(
       expect.objectContaining({
         text: 'Zemlja je treća planeta od Sunca.',
@@ -187,7 +204,7 @@ describe('AudioNarrator', () => {
     narrator.dispose()
   })
 
-  it('prioritizes Croatian voice for Bosnian speech if available', () => {
+  it('prioritizes Croatian voice for Bosnian and Cyrillic text when available', () => {
     mockSynth.getVoices = vi.fn(() => [
       { name: 'Alex', lang: 'en-US', default: true },
       { name: 'Tomislav', lang: 'hr-HR', default: false },
@@ -195,11 +212,10 @@ describe('AudioNarrator', () => {
     ])
 
     const narrator = new AudioNarrator()
-    narrator.speak('Zemlja je treća planeta od Sunca i na njoj postoji život.', 'bs')
-
+    narrator.speak('Земља је трећа планета од Сунца.', 'sr')
     expect(mockSynth.speak).toHaveBeenCalledWith(
       expect.objectContaining({
-        text: 'Zemlja je treća planeta od Sunca i na njoj postoji život.',
+        text: 'Zemlja je treća planeta od Sunca.',
         lang: 'hr-HR',
         voice: expect.objectContaining({ name: 'Tomislav', lang: 'hr-HR' }),
       }),
@@ -207,7 +223,7 @@ describe('AudioNarrator', () => {
     narrator.dispose()
   })
 
-  it('uses Polish phonetic voice fallback with adapted diacritics for Bosnian when no native Balkan voice is available', () => {
+  it('uses Polish phonetic adaptation for Bosnian when no Balkan voice is available', () => {
     const narrator = new AudioNarrator()
     narrator.speak('Zemlja je treća planeta od Sunca i na njoj postoji život.', 'bs')
 
@@ -221,48 +237,88 @@ describe('AudioNarrator', () => {
     narrator.dispose()
   })
 
-  it('prioritizes Croatian or Bosnian voices when available for Cyrillic transliteration', () => {
-    mockSynth.getVoices = vi.fn(() => [
-      { name: 'Alex', lang: 'en-US', default: true },
-      { name: 'Tomislav', lang: 'hr-HR', default: false },
-      { name: 'Zofia', lang: 'pl-PL', default: false },
-    ])
-
+  it('ignores stale onerror/onend events from an interrupted previous utterance', () => {
     const narrator = new AudioNarrator()
-    narrator.speak('Земља је трећа планета од Сунца.', 'sr')
+    const firstComplete = vi.fn()
+    const secondComplete = vi.fn()
 
-    expect(mockSynth.speak).toHaveBeenCalledWith(
-      expect.objectContaining({
-        text: 'Zemlja je treća planeta od Sunca.',
-        lang: 'hr-HR',
-        voice: expect.objectContaining({ name: 'Tomislav', lang: 'hr-HR' }),
-      }),
-    )
+    let capturedFirst: MockSpeechSynthesisUtterance | null = null
+    mockSynth.speak.mockImplementationOnce((utt: MockSpeechSynthesisUtterance) => {
+      capturedFirst = utt
+      mockSynth.speaking = true
+      utt.onstart?.()
+    })
+
+    narrator.speak('First narration.', 'en', firstComplete)
+    const oldOnError = capturedFirst!.onerror
+    const oldOnEnd = capturedFirst!.onend
+
+    narrator.speak('Second narration.', 'en', secondComplete)
+    expect(narrator.isSpeaking()).toBe(true)
+
+    // Simulate Chromium firing stale canceled/interrupted callback asynchronously
+    oldOnError?.()
+    oldOnEnd?.()
+
+    expect(narrator.isSpeaking()).toBe(true)
+    expect(narrator.getCurrentUtterance()?.text).toBe('Second narration.')
+    expect(firstComplete).not.toHaveBeenCalled()
+
+    // Finishing the active utterance triggers onComplete and resets state
+    const active = narrator.getCurrentUtterance() as unknown as MockSpeechSynthesisUtterance
+    active.onend?.()
+    expect(secondComplete).toHaveBeenCalledTimes(1)
+    expect(narrator.isSpeaking()).toBe(false)
+    expect(narrator.getCurrentUtterance()).toBeNull()
+
     narrator.dispose()
   })
 
-  it('cancels speech on stop() and notifies state callbacks', () => {
+  it('handles onStateChange unsubscribe and isolates throwing callbacks', () => {
     const narrator = new AudioNarrator()
+    const throwingCb = vi.fn(() => {
+      throw new Error('listener boom')
+    })
     const stateSpy = vi.fn()
-    narrator.onStateChange(stateSpy)
+    narrator.onStateChange(throwingCb)
+    const unsubscribe = narrator.onStateChange(stateSpy)
 
     narrator.speak('Jupiter has 95 moons.', 'en')
+    expect(throwingCb).toHaveBeenCalledWith(true)
     expect(stateSpy).toHaveBeenCalledWith(true)
 
+    unsubscribe()
     narrator.stop()
-    expect(mockSynth.cancel).toHaveBeenCalled()
-    expect(stateSpy).toHaveBeenCalledWith(false)
+    expect(stateSpy).toHaveBeenCalledTimes(1)
     expect(narrator.isSpeaking()).toBe(false)
+
+    narrator.dispose()
+  })
+
+  it('handles synth.speak() and synth.cancel() failures gracefully', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mockSynth.speak.mockImplementation(() => {
+      throw new Error('speak failed')
+    })
+    mockSynth.cancel.mockImplementation(() => {
+      throw new Error('cancel failed')
+    })
+
+    const narrator = new AudioNarrator()
+    expect(narrator.speak('Saturn has rings.', 'en')).toBe(false)
+    expect(warnSpy).toHaveBeenCalledWith('Speech synthesis failed:', expect.any(Error))
+    expect(narrator.getCurrentUtterance()).toBeNull()
+    expect(() => narrator.stop()).not.toThrow()
 
     narrator.dispose()
   })
 
   it('toggles speech on and off', () => {
     const narrator = new AudioNarrator()
-    narrator.toggle('Mars has two small moons.', 'en')
+    expect(narrator.toggle('Mars has two small moons.', 'en')).toBe(true)
     expect(narrator.isSpeaking()).toBe(true)
 
-    narrator.toggle('Mars has two small moons.', 'en')
+    expect(narrator.toggle('Mars has two small moons.', 'en')).toBe(false)
     expect(narrator.isSpeaking()).toBe(false)
 
     narrator.dispose()

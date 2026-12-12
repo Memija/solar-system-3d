@@ -1,25 +1,65 @@
 /**
- * Ambient deep space synthesizer graph builder for AudioManager.
+ * Ambient deep space synthesizer graph builder and disposer for AudioManager.
  */
 
 const NOISE_LOOP_SEC = 8
 const NOISE_CROSSFADE_SEC = 0.5
+const AMBIENT_FILTER_HZ = 420
+const AMBIENT_FILTER_Q = 2.5
+const DRONE_LFO_HZ = 0.06
+const DRONE_LFO_DEPTH_HZ = 140
+const SOLAR_WIND_FILTER_HZ = 650
+const SOLAR_WIND_FILTER_Q = 1.2
+const SOLAR_WIND_LFO_HZ = 0.037
+const SOLAR_WIND_LFO_DEPTH_HZ = 250
+const SOLAR_WIND_GAIN = 0.1
+
+const DRONE_VOICES: ReadonlyArray<{ freq: number; type: OscillatorType; gain: number }> = [
+  { freq: 55, type: 'sine', gain: 1.0 },
+  { freq: 110.3, type: 'sine', gain: 0.45 },
+  { freq: 164.6, type: 'triangle', gain: 0.18 },
+  { freq: 220.4, type: 'triangle', gain: 0.1 },
+]
 
 export interface AmbientGraphHandle {
   oscillators: OscillatorNode[]
+  gainNodes: GainNode[]
   ambientFilter: BiquadFilterNode | null
   noiseNode: AudioBufferSourceNode | null
   noiseFilter: BiquadFilterNode | null
   noiseGain: GainNode | null
 }
 
+export function safeDisconnect(node: AudioNode | null | undefined): void {
+  if (!node) {
+    return
+  }
+  try {
+    node.disconnect()
+  } catch {
+    // Ignore nodes that are already disconnected
+  }
+}
+
+function safeStopAndDisconnect(source: AudioScheduledSourceNode | null | undefined): void {
+  if (!source) {
+    return
+  }
+  try {
+    source.stop()
+  } catch {
+    // Ignore already-stopped or unstarted sources
+  }
+  safeDisconnect(source)
+}
+
 /**
  * Builds a seamlessly looping pink-noise buffer with an equal-power head/tail crossfade.
  */
 export function createLoopingPinkNoise(ctx: AudioContext): AudioBuffer {
-  const sampleRate = ctx.sampleRate
-  const loopLength = Math.floor(sampleRate * NOISE_LOOP_SEC)
-  const fadeLength = Math.floor(sampleRate * NOISE_CROSSFADE_SEC)
+  const sampleRate = Math.max(1, ctx.sampleRate || 44100)
+  const loopLength = Math.max(1, Math.floor(sampleRate * NOISE_LOOP_SEC))
+  const fadeLength = Math.min(loopLength, Math.floor(sampleRate * NOISE_CROSSFADE_SEC))
   const total = loopLength + fadeLength
 
   const raw = new Float32Array(total)
@@ -37,7 +77,7 @@ export function createLoopingPinkNoise(ctx: AudioContext): AudioBuffer {
   const buffer = ctx.createBuffer(1, loopLength, sampleRate)
   const out = buffer.getChannelData(0)
   for (let i = 0; i < loopLength; i++) {
-    if (i < fadeLength) {
+    if (fadeLength > 0 && i < fadeLength) {
       const t = i / fadeLength
       const fadeIn = Math.sin(t * Math.PI * 0.5)
       const fadeOut = Math.cos(t * Math.PI * 0.5)
@@ -51,6 +91,7 @@ export function createLoopingPinkNoise(ctx: AudioContext): AudioBuffer {
 
 export function buildAmbientGraph(ctx: AudioContext, ambientGain: GainNode): AmbientGraphHandle {
   const oscillators: OscillatorNode[] = []
+  const gainNodes: GainNode[] = []
   let ambientFilter: BiquadFilterNode | null = null
   let noiseNode: AudioBufferSourceNode | null = null
   let noiseFilter: BiquadFilterNode | null = null
@@ -61,70 +102,105 @@ export function buildAmbientGraph(ctx: AudioContext, ambientGain: GainNode): Amb
 
     ambientFilter = ctx.createBiquadFilter()
     ambientFilter.type = 'lowpass'
-    ambientFilter.frequency.setValueAtTime(420, now)
-    ambientFilter.Q.setValueAtTime(2.5, now)
+    ambientFilter.frequency.setValueAtTime(AMBIENT_FILTER_HZ, now)
+    ambientFilter.Q.setValueAtTime(AMBIENT_FILTER_Q, now)
     ambientFilter.connect(ambientGain)
 
     const lfo = ctx.createOscillator()
-    lfo.frequency.setValueAtTime(0.06, now)
+    lfo.frequency.setValueAtTime(DRONE_LFO_HZ, now)
     const lfoGain = ctx.createGain()
-    lfoGain.gain.setValueAtTime(140, now)
+    lfoGain.gain.setValueAtTime(DRONE_LFO_DEPTH_HZ, now)
+    gainNodes.push(lfoGain)
     lfo.connect(lfoGain)
     lfoGain.connect(ambientFilter.frequency)
     lfo.start(now)
     oscillators.push(lfo)
 
-    const voices: Array<{ freq: number; type: OscillatorType; gain: number }> = [
-      { freq: 55, type: 'sine', gain: 1.0 },
-      { freq: 110.3, type: 'sine', gain: 0.45 },
-      { freq: 164.6, type: 'triangle', gain: 0.18 },
-      { freq: 220.4, type: 'triangle', gain: 0.1 },
-    ]
-
-    for (const v of voices) {
+    for (const voice of DRONE_VOICES) {
       const osc = ctx.createOscillator()
-      osc.type = v.type
-      osc.frequency.setValueAtTime(v.freq, now)
-      const g = ctx.createGain()
-      g.gain.setValueAtTime(v.gain, now)
-      osc.connect(g)
-      g.connect(ambientFilter)
+      osc.type = voice.type
+      osc.frequency.setValueAtTime(voice.freq, now)
+      const voiceGain = ctx.createGain()
+      voiceGain.gain.setValueAtTime(voice.gain, now)
+      gainNodes.push(voiceGain)
+      osc.connect(voiceGain)
+      voiceGain.connect(ambientFilter)
       osc.start(now)
       oscillators.push(osc)
     }
 
+    let pendingNoiseNode: AudioBufferSourceNode | null = null
+    let pendingNoiseFilter: BiquadFilterNode | null = null
+    let pendingNoiseGain: GainNode | null = null
+    let pendingGustDepth: GainNode | null = null
+    let pendingGustLfo: OscillatorNode | null = null
+
     try {
-      noiseNode = ctx.createBufferSource()
-      noiseNode.buffer = createLoopingPinkNoise(ctx)
-      noiseNode.loop = true
+      pendingNoiseNode = ctx.createBufferSource()
+      pendingNoiseNode.buffer = createLoopingPinkNoise(ctx)
+      pendingNoiseNode.loop = true
 
-      noiseFilter = ctx.createBiquadFilter()
-      noiseFilter.type = 'bandpass'
-      noiseFilter.frequency.setValueAtTime(650, now)
-      noiseFilter.Q.setValueAtTime(1.2, now)
+      pendingNoiseFilter = ctx.createBiquadFilter()
+      pendingNoiseFilter.type = 'bandpass'
+      pendingNoiseFilter.frequency.setValueAtTime(SOLAR_WIND_FILTER_HZ, now)
+      pendingNoiseFilter.Q.setValueAtTime(SOLAR_WIND_FILTER_Q, now)
 
-      const gustLfo = ctx.createOscillator()
-      gustLfo.frequency.setValueAtTime(0.037, now)
-      const gustDepth = ctx.createGain()
-      gustDepth.gain.setValueAtTime(250, now)
-      gustLfo.connect(gustDepth)
-      gustDepth.connect(noiseFilter.frequency)
-      gustLfo.start(now)
-      oscillators.push(gustLfo)
+      pendingGustLfo = ctx.createOscillator()
+      pendingGustLfo.frequency.setValueAtTime(SOLAR_WIND_LFO_HZ, now)
+      pendingGustDepth = ctx.createGain()
+      pendingGustDepth.gain.setValueAtTime(SOLAR_WIND_LFO_DEPTH_HZ, now)
+      pendingGustLfo.connect(pendingGustDepth)
+      pendingGustDepth.connect(pendingNoiseFilter.frequency)
 
-      noiseGain = ctx.createGain()
-      noiseGain.gain.setValueAtTime(0.1, now)
+      pendingNoiseGain = ctx.createGain()
+      pendingNoiseGain.gain.setValueAtTime(SOLAR_WIND_GAIN, now)
 
-      noiseNode.connect(noiseFilter)
-      noiseFilter.connect(noiseGain)
-      noiseGain.connect(ambientGain)
-      noiseNode.start(now)
+      pendingNoiseNode.connect(pendingNoiseFilter)
+      pendingNoiseFilter.connect(pendingNoiseGain)
+      pendingNoiseGain.connect(ambientGain)
+
+      pendingGustLfo.start(now)
+      pendingNoiseNode.start(now)
+
+      oscillators.push(pendingGustLfo)
+      gainNodes.push(pendingGustDepth)
+      noiseNode = pendingNoiseNode
+      noiseFilter = pendingNoiseFilter
+      noiseGain = pendingNoiseGain
     } catch (e) {
+      safeStopAndDisconnect(pendingGustLfo)
+      safeStopAndDisconnect(pendingNoiseNode)
+      safeDisconnect(pendingGustDepth)
+      safeDisconnect(pendingNoiseFilter)
+      safeDisconnect(pendingNoiseGain)
       console.warn('Solar wind generator failed:', e)
     }
   } catch (e) {
     console.warn('Error configuring ambient synth drone:', e)
   }
 
-  return { oscillators, ambientFilter, noiseNode, noiseFilter, noiseGain }
+  return { oscillators, gainNodes, ambientFilter, noiseNode, noiseFilter, noiseGain }
+}
+
+export function disposeAmbientGraph(handle: AmbientGraphHandle | null): void {
+  if (!handle) {
+    return
+  }
+  for (const osc of handle.oscillators) {
+    safeStopAndDisconnect(osc)
+  }
+  safeStopAndDisconnect(handle.noiseNode)
+  for (const gain of handle.gainNodes) {
+    safeDisconnect(gain)
+  }
+  safeDisconnect(handle.noiseFilter)
+  safeDisconnect(handle.noiseGain)
+  safeDisconnect(handle.ambientFilter)
+
+  handle.oscillators = []
+  handle.gainNodes = []
+  handle.ambientFilter = null
+  handle.noiseNode = null
+  handle.noiseFilter = null
+  handle.noiseGain = null
 }

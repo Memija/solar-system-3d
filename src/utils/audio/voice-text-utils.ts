@@ -1,11 +1,15 @@
 /**
- * Detects if a text string contains Cyrillic characters.
+ * Text normalization, Cyrillic-to-Latin transliteration, and TTS phonetic helpers.
  */
-export function hasCyrillic(text: string): boolean {
-  return /[\u0400-\u04FF]/.test(text)
-}
 
-const CYRILLIC_TO_LATIN_MAP: Record<string, string> = {
+const CYRILLIC_RE = /[\u0400-\u04FF]/
+const CYRILLIC_GLOBAL_RE = /[\u0400-\u04FF]/g
+const UPPER_CYRILLIC_RE = /[А-ЯЁЈЉЊЏЂЋЖЧШІЇЄЅЃЌЎ]/
+const LOWER_CYRILLIC_RE = /[а-яёјљњџђћжчшіїєѕѓќў]/
+const UPPER_LATIN_RE = /[A-ZČĆĐŠŽ]/
+const LOWER_LATIN_RE = /[a-zčćđšž]/
+
+const CYRILLIC_TO_LATIN_MAP: Readonly<Record<string, string>> = {
   А: 'A',
   а: 'a',
   Б: 'B',
@@ -100,6 +104,59 @@ const CYRILLIC_TO_LATIN_MAP: Record<string, string> = {
   ь: '',
 }
 
+const UPPER_CYRILLIC_DIGRAPHS: Readonly<Record<string, string>> = {
+  Љ: 'LJ',
+  Њ: 'NJ',
+  Џ: 'DŽ',
+}
+
+const POLISH_CHAR_MAP: Readonly<Record<string, { normal: string; upper?: string }>> = {
+  č: { normal: 'cz' },
+  Č: { normal: 'Cz', upper: 'CZ' },
+  š: { normal: 'sz' },
+  Š: { normal: 'Sz', upper: 'SZ' },
+  đ: { normal: 'dź' },
+  Đ: { normal: 'Dź', upper: 'DŹ' },
+  ž: { normal: 'ż' },
+  Ž: { normal: 'Ż' },
+}
+
+const HTML_ENTITY_MAP: Readonly<Record<string, string>> = {
+  '&nbsp;': ' ',
+  '&amp;': '&',
+  '&times;': 'x',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+  '&lt;': '<',
+  '&gt;': '>',
+  '&mdash;': ' - ',
+  '&ndash;': '-',
+  '&minus;': '-',
+  '&deg;': '°',
+  '&hellip;': '...',
+}
+
+const HTML_ENTITY_RE = /&(?:nbsp|amp|times|quot|#39|apos|lt|gt|mdash|ndash|minus|deg|hellip);/g
+
+function isAllCapsContext(
+  source: string,
+  offset: number,
+  upperRe: RegExp,
+  lowerRe: RegExp,
+): boolean {
+  const next = source[offset + 1] ?? ''
+  const prev = source[offset - 1] ?? ''
+  return upperRe.test(next) || (upperRe.test(prev) && !lowerRe.test(next))
+}
+
+/**
+ * Detects if a text string contains Cyrillic characters.
+ */
+export function hasCyrillic(text: string): boolean {
+  return CYRILLIC_RE.test(text)
+}
+
 /**
  * Transliterates Serbian / Slavic Cyrillic text into standard Gaj's Latin alphabet.
  */
@@ -108,11 +165,13 @@ export function cyrillicToLatin(text: string): string {
     return ''
   }
 
-  return text
-    .replace(/Љ(?=[А-ЯЁЉЊЏЂЋЖЧШ])/g, 'LJ')
-    .replace(/Њ(?=[А-ЯЁЉЊЏЂЋЖЧШ])/g, 'NJ')
-    .replace(/Џ(?=[А-ЯЁЉЊЏЂЋЖЧШ])/g, 'DŽ')
-    .replace(/[\u0400-\u04FF]/g, (match) => CYRILLIC_TO_LATIN_MAP[match] ?? match)
+  return text.replace(CYRILLIC_GLOBAL_RE, (match, offset: number, source: string) => {
+    const upperDigraph = UPPER_CYRILLIC_DIGRAPHS[match]
+    if (upperDigraph && isAllCapsContext(source, offset, UPPER_CYRILLIC_RE, LOWER_CYRILLIC_RE)) {
+      return upperDigraph
+    }
+    return CYRILLIC_TO_LATIN_MAP[match] ?? match
+  })
 }
 
 /**
@@ -122,16 +181,29 @@ export function adaptForPolishVoice(text: string): string {
   if (!text) {
     return ''
   }
-  return text
-    .replace(/dž/g, 'dż')
-    .replace(/Dž/g, 'Dż')
-    .replace(/DŽ/g, 'DŻ')
-    .replace(/đ/g, 'dź')
-    .replace(/Đ/g, 'Dź')
-    .replace(/č/g, 'cz')
-    .replace(/Č/g, 'Cz')
-    .replace(/š/g, 'sz')
-    .replace(/Š/g, 'Sz')
-    .replace(/ž/g, 'ż')
-    .replace(/Ž/g, 'Ż')
+
+  return text.replace(/[čČšŠžŽđĐ]/g, (match, offset: number, source: string) => {
+    const entry = POLISH_CHAR_MAP[match]
+    if (!entry) {
+      return match
+    }
+    if (entry.upper && isAllCapsContext(source, offset, UPPER_LATIN_RE, LOWER_LATIN_RE)) {
+      return entry.upper
+    }
+    return entry.normal
+  })
+}
+
+/**
+ * Strips HTML markup, decodes common entities, and collapses whitespace for speech synthesis.
+ */
+export function cleanSpeechText(raw: string): string {
+  if (!raw) {
+    return ''
+  }
+  return raw
+    .replace(/<[^>]*>/g, ' ')
+    .replace(HTML_ENTITY_RE, (entity) => HTML_ENTITY_MAP[entity] ?? entity)
+    .replace(/\s+/g, ' ')
+    .trim()
 }
