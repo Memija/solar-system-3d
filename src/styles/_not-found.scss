@@ -21,7 +21,7 @@ body.nf-body {
 .not-found-page {
   position: fixed;
   inset: 0;
-  z-index: 99999;
+  z-index: $z-overlay;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -40,8 +40,8 @@ body.nf-body {
     );
   color: $color-text;
   font-family: $font-sans;
-  user-select: text;
   -webkit-user-select: text;
+  user-select: text;
   touch-action: auto;
 
   *,
@@ -260,8 +260,8 @@ body.nf-body {
   padding: 6px;
   border-radius: 12px;
   background: rgba(9, 14, 28, 0.96);
-  backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
   border: 1px solid rgba(56, 189, 248, 0.36);
   box-shadow:
     0 14px 38px rgba(0, 0, 0, 0.8),
@@ -357,8 +357,8 @@ body.nf-body {
   padding: 32px 34px 30px;
   border-radius: 20px;
   background: $glass-bg;
-  backdrop-filter: blur(28px) saturate(165%);
   -webkit-backdrop-filter: blur(28px) saturate(165%);
+  backdrop-filter: blur(28px) saturate(165%);
   border: 1px solid $glass-border;
   border-top: 3px solid $neon-cyan;
   box-shadow: $glass-shadow;
@@ -557,6 +557,7 @@ body.nf-body {
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.08em;
+  -webkit-user-select: none;
   user-select: none;
 }
 

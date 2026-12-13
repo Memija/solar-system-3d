@@ -4,8 +4,6 @@
 // DEEP SPACE OBSERVATORY — LOADING SCREEN
 // ==========================================
 
-$z-loading: 99999;
-
 html,
 body {
   margin: 0;
@@ -27,7 +25,7 @@ body {
   width: 100vw;
   height: 100vh;
   height: 100dvh;
-  z-index: $z-loading;
+  z-index: $z-overlay;
   background:
     radial-gradient(ellipse at 30% 25%, rgba(56, 189, 248, 0.08) 0%, transparent 50%),
     radial-gradient(ellipse at 70% 75%, rgba(129, 140, 248, 0.08) 0%, transparent 50%),
@@ -44,8 +42,8 @@ body {
   overflow: hidden;
   color: $color-text;
   font-family: $font-sans;
-  user-select: none;
   -webkit-user-select: none;
+  user-select: none;
   transition:
     opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1),
     transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
@@ -250,8 +248,8 @@ body {
   letter-spacing: 0.14em;
   color: $neon-cyan-bright;
   margin-bottom: 14px;
-  backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 
   .status-live-dot {
     width: 7px;

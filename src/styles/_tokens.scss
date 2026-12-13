@@ -8,7 +8,6 @@ $font-sans:
   sans-serif;
 $font-display:
   'Exo 2',
-  'Space Grotesk',
   'Inter',
   -apple-system,
   BlinkMacSystemFont,
@@ -17,10 +16,6 @@ $font-mono: 'JetBrains Mono', 'Exo 2', monospace;
 
 // Celestial Obsidian & Bioluminescent Telemetry Palette
 $color-bg: #02050d;
-$surface-void: #040917;
-$surface-elevated: rgba(11, 19, 38, 0.82);
-$surface-card: rgba(14, 24, 48, 0.65);
-$surface-card-hover: rgba(20, 34, 66, 0.82);
 
 $color-text: rgba(248, 250, 252, 0.96);
 $color-text-secondary: rgba(203, 213, 225, 0.9);
@@ -28,35 +23,33 @@ $color-text-muted: rgba(163, 179, 201, 0.92);
 
 $neon-cyan: #38bdf8;
 $neon-cyan-bright: #7dd3fc;
-$neon-blue: #60a5fa;
 $neon-indigo: #818cf8;
-$neon-violet: #a78bfa;
 $neon-amber: #fbbf24;
 $neon-emerald: #10b981;
 $neon-teal: #2dd4bf;
 $neon-rose: #fb7185;
 
 $glass-bg: linear-gradient(155deg, rgba(12, 21, 44, 0.84) 0%, rgba(5, 10, 24, 0.92) 100%);
-$glass-bg-solid: rgba(8, 14, 30, 0.88);
-$glass-bg-hover: rgba(16, 27, 52, 0.9);
 $glass-border: rgba(56, 189, 248, 0.24);
-$glass-border-subtle: rgba(148, 163, 184, 0.14);
 $glass-border-hover: rgba(125, 211, 252, 0.52);
-$glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 $glass-shadow:
   0 16px 44px rgba(0, 0, 0, 0.72),
   0 0 24px rgba(56, 189, 248, 0.12),
   inset 0 1px 0 rgba(255, 255, 255, 0.1);
-$glass-shadow-hover:
-  0 20px 50px rgba(0, 0, 0, 0.82),
-  0 0 30px rgba(56, 189, 248, 0.22),
-  inset 0 1px 0 rgba(255, 255, 255, 0.16);
 
 // Unified Z-Index Layer Scale
 $z-ui: 100;
+$z-hud-float: 1000;
+$z-status: 1400;
+$z-backdrop: 1490;
 $z-drawer: 1500;
 $z-header: 1600;
 $z-modal: 1650;
 $z-dialog: 1700;
 $z-dropdown: 1750;
+$z-popover: 2200;
+$z-popover-host: 2300;
+$z-popover-portal: 2400;
 $z-tooltip: 2600;
+$z-year-modal: 3000;
+$z-overlay: 99999;

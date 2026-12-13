@@ -12,8 +12,8 @@
   max-width: calc(100vw - 48px);
   max-height: 88vh;
   background: $glass-bg;
-  backdrop-filter: blur(28px) saturate(165%);
   -webkit-backdrop-filter: blur(28px) saturate(165%);
+  backdrop-filter: blur(28px) saturate(165%);
   border: 1px solid $glass-border;
   border-top: 3px solid $neon-cyan;
   border-radius: 18px;
@@ -24,7 +24,6 @@
   overflow-y: auto;
   touch-action: pan-y;
   overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
   animation: dossierFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 
   &.obs-dialog-modal {
@@ -360,6 +359,7 @@
       top: 50%;
       transform: translateY(-50%);
       background: rgba(9, 14, 28, 0.75);
+      -webkit-backdrop-filter: blur(8px);
       backdrop-filter: blur(8px);
       color: #ffffff;
       border: 1px solid rgba(56, 189, 248, 0.3);
@@ -519,11 +519,39 @@
   }
 }
 
+.gui-info-icon {
+  cursor: help;
+  background: rgba(56, 189, 248, 0.15) !important;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: $neon-cyan !important;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  line-height: 1;
+  font-size: 9.5px;
+  font-family: $font-mono;
+  font-weight: 700;
+  margin-left: 6px;
+  vertical-align: middle;
+  transition: all 0.2s ease;
+
+  &:hover,
+  &:focus-visible {
+    background: $neon-cyan !important;
+    color: #030712 !important;
+    box-shadow: 0 0 8px $neon-cyan;
+  }
+}
+
 .modal-tooltip {
   position: absolute;
   background: rgba(10, 14, 24, 0.96);
-  backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   border: 1px solid rgba(56, 189, 248, 0.4);
   border-radius: 8px;
   padding: 10px 14px;

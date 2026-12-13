@@ -1344,16 +1344,36 @@ describe('UIManager', () => {
       return match ? parseInt(match[1], 10) : NaN
     }
 
+    const zUi = getToken('z-ui')
+    const zHudFloat = getToken('z-hud-float')
+    const zStatus = getToken('z-status')
+    const zBackdrop = getToken('z-backdrop')
     const zDrawer = getToken('z-drawer')
     const zHeader = getToken('z-header')
     const zModal = getToken('z-modal')
     const zDialog = getToken('z-dialog')
     const zDropdown = getToken('z-dropdown')
+    const zPopover = getToken('z-popover')
+    const zPopoverHost = getToken('z-popover-host')
+    const zPopoverPortal = getToken('z-popover-portal')
+    const zTooltip = getToken('z-tooltip')
+    const zYearModal = getToken('z-year-modal')
+    const zOverlay = getToken('z-overlay')
 
+    expect(zUi).toBeLessThan(zHudFloat)
+    expect(zHudFloat).toBeLessThan(zStatus)
+    expect(zStatus).toBeLessThan(zBackdrop)
+    expect(zBackdrop).toBeLessThan(zDrawer)
     expect(zDrawer).toBeLessThan(zHeader)
     expect(zHeader).toBeLessThan(zModal)
     expect(zModal).toBeLessThan(zDialog)
     expect(zDialog).toBeLessThan(zDropdown)
+    expect(zDropdown).toBeLessThan(zPopover)
+    expect(zPopover).toBeLessThan(zPopoverHost)
+    expect(zPopoverHost).toBeLessThan(zPopoverPortal)
+    expect(zPopoverPortal).toBeLessThan(zTooltip)
+    expect(zTooltip).toBeLessThan(zYearModal)
+    expect(zYearModal).toBeLessThan(zOverlay)
 
     // Language switcher container must elevate above header siblings when open
     expect(hudScss).toMatch(
@@ -1367,10 +1387,14 @@ describe('UIManager', () => {
     const telemetryTicker = uiContainer.querySelector<HTMLElement>('.sim-telemetry-ticker')
     expect(telemetryTicker?.parentElement).toBe(uiContainer)
     const tickerZMatch = controlCenterScss.match(
-      /\.sim-telemetry-ticker\s*\{[\s\S]*?z-index:\s*(\d+)/,
+      /\.sim-telemetry-ticker\s*\{[\s\S]*?z-index:\s*(\$[\w-]+|\d+)/,
     )
     expect(tickerZMatch).not.toBeNull()
-    expect(parseInt(tickerZMatch![1], 10)).toBeLessThan(zDrawer)
+    const tickerZRaw = tickerZMatch![1]
+    const tickerZ = tickerZRaw.startsWith('$')
+      ? getToken(tickerZRaw.slice(1))
+      : parseInt(tickerZRaw, 10)
+    expect(tickerZ).toBeLessThan(zDrawer)
 
     expect(modalScss).toContain('&.obs-dialog-modal')
     expect(modalScss).toContain('z-index: $z-dialog')

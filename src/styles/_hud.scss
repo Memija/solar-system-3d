@@ -12,8 +12,8 @@
   align-items: center;
   gap: 12px;
   background: $glass-bg;
-  backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   padding: 8px 14px;
   border: 1px solid $glass-border;
   border-radius: 14px;
@@ -102,10 +102,6 @@
     align-items: center;
     justify-content: center;
 
-    .lang-globe {
-      font-size: 13px;
-    }
-
     .lang-flag-current {
       display: inline-flex;
       align-items: center;
@@ -142,8 +138,8 @@
     touch-action: pan-y;
     overscroll-behavior: contain;
     background: rgba(9, 14, 28, 0.96);
-    backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
     border: 1px solid rgba(56, 189, 248, 0.35);
     border-radius: 12px;
     box-shadow:
@@ -269,27 +265,15 @@ select:not(.custom-datepicker-select):not(.obs-header-select) {
   right: 20px;
   padding: 15px;
   background: $glass-bg;
-  backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   border: 1px solid $glass-border;
   border-radius: 12px;
   color: #fff;
   display: none;
   pointer-events: none;
   box-shadow: $glass-shadow;
-  z-index: 100;
-}
-
-// ==========================================
-// RADAR MINIMAP CANVAS
-// ==========================================
-canvas.minimap-radar {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
   z-index: $z-ui;
-  border-radius: 50%;
-  transition: opacity 0.25s ease;
 }
 
 // ==========================================
@@ -313,9 +297,10 @@ canvas.minimap-radar {
   font-family: $font-mono;
   font-size: 11px;
   color: #cbd5e1;
-  z-index: 1000;
+  z-index: $z-hud-float;
   pointer-events: auto !important;
   cursor: help;
+  -webkit-user-select: none;
   user-select: none;
   outline: none;
   transition:
@@ -482,8 +467,8 @@ canvas.minimap-radar {
   gap: 12px;
   padding: 10px 18px;
   background: rgba(8, 14, 30, 0.92);
-  backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   border: 1px solid rgba(56, 189, 248, 0.4);
   border-radius: 999px;
   box-shadow:
@@ -492,7 +477,8 @@ canvas.minimap-radar {
   font-family: $font-sans;
   font-size: 13px;
   color: #e2e8f0;
-  z-index: 1000;
+  z-index: $z-hud-float;
+  -webkit-user-select: none;
   user-select: none;
   animation: measureSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   white-space: nowrap;
@@ -603,8 +589,8 @@ canvas.minimap-radar {
   gap: 12px;
   padding: 10px 16px;
   background: rgba(8, 14, 30, 0.92);
-  backdrop-filter: blur(18px) saturate(155%);
   -webkit-backdrop-filter: blur(18px) saturate(155%);
+  backdrop-filter: blur(18px) saturate(155%);
   border: 1px solid rgba(56, 189, 248, 0.42);
   border-radius: 999px;
   box-shadow:
@@ -613,7 +599,8 @@ canvas.minimap-radar {
   font-family: $font-sans;
   font-size: 13px;
   color: #e2e8f0;
-  z-index: 1005;
+  z-index: $z-hud-float + 5;
+  -webkit-user-select: none;
   user-select: none;
   animation: measureSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   max-width: min(94vw, 760px);
@@ -740,6 +727,11 @@ canvas.minimap-radar {
     outline: none;
     cursor: pointer;
     flex: 1 1 120px;
+
+    &:focus-visible {
+      outline: 2px solid rgba(56, 189, 248, 0.85);
+      outline-offset: 3px;
+    }
 
     &::-webkit-slider-thumb {
       -webkit-appearance: none;
@@ -1036,6 +1028,7 @@ canvas.minimap-radar {
         border-radius: 10px;
         transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
         cursor: pointer;
+        -webkit-user-select: none;
         user-select: none;
 
         &:hover {

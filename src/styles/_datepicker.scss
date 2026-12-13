@@ -5,8 +5,8 @@
 // ==========================================
 .date-panel-hud {
   background: $glass-bg !important;
-  backdrop-filter: blur(16px) !important;
   -webkit-backdrop-filter: blur(16px) !important;
+  backdrop-filter: blur(16px) !important;
   border: 1px solid $glass-border !important;
   border-radius: 14px !important;
   box-shadow: $glass-shadow !important;
@@ -60,6 +60,7 @@
     color: #7dd3fc;
     cursor: pointer;
     outline: none;
+    -webkit-user-select: none;
     user-select: none;
     flex-shrink: 0;
     box-shadow:
@@ -137,6 +138,7 @@
     border-radius: 4px;
     padding: 3px 9px;
     white-space: nowrap;
+    -webkit-user-select: none;
     user-select: none;
     letter-spacing: 0.4px;
     transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
@@ -146,10 +148,16 @@
     cursor: pointer;
     outline: none;
 
-    &:hover {
+    &:hover,
+    &:focus-visible {
       background: rgba(56, 189, 248, 0.22);
       border-color: #38bdf8;
       box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+
+    &:focus-visible {
+      outline: 2px solid rgba(56, 189, 248, 0.85);
+      outline-offset: 2px;
     }
 
     &:active {
@@ -162,7 +170,8 @@
       background: rgba(245, 158, 11, 0.15);
       border-color: rgba(245, 158, 11, 0.45);
 
-      &:hover {
+      &:hover,
+      &:focus-visible {
         background: rgba(245, 158, 11, 0.25);
         border-color: #fbbf24;
         box-shadow: 0 0 12px rgba(245, 158, 11, 0.35);
@@ -181,6 +190,7 @@
     border-radius: 8px;
     padding: 4px 8px;
     white-space: nowrap;
+    -webkit-user-select: none;
     user-select: none;
     letter-spacing: 0.5px;
     display: inline-flex;
@@ -211,6 +221,7 @@
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.5px;
+    -webkit-user-select: none;
     user-select: none;
 
     .live-pulse-dot {
@@ -238,6 +249,7 @@
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.3px;
+  -webkit-user-select: none;
   user-select: none;
 
   .ticker-body {
@@ -319,6 +331,7 @@
     0 2px 8px rgba(0, 0, 0, 0.35),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
   transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  -webkit-user-select: none;
   user-select: none;
   outline: none;
   display: inline-flex;
@@ -389,20 +402,20 @@
     rgba(7, 12, 26, 0.985) 55%,
     rgba(4, 8, 19, 0.995) 100%
   );
-  backdrop-filter: blur(32px) saturate(180%);
   -webkit-backdrop-filter: blur(32px) saturate(180%);
+  backdrop-filter: blur(32px) saturate(180%);
   border: 1px solid rgba(56, 189, 248, 0.34);
   border-radius: 18px;
   box-shadow:
     0 28px 68px rgba(0, 0, 0, 0.88),
     0 0 36px rgba(56, 189, 248, 0.15),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  z-index: 2200;
+  z-index: $z-popover;
   box-sizing: border-box;
   touch-action: pan-y;
   overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
   animation: datepickerEntrance 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  -webkit-user-select: none;
   user-select: none;
 
   // Top specular sapphire hairline
@@ -427,7 +440,7 @@
     position: fixed;
     bottom: auto;
     right: auto;
-    z-index: 2400;
+    z-index: $z-popover-portal;
     max-height: calc(100dvh - 24px);
     overflow-y: auto;
   }
@@ -674,11 +687,17 @@
       height: 13px;
     }
 
-    &:hover {
+    &:hover,
+    &:focus-visible {
       background: rgba(56, 189, 248, 0.24);
       border-color: $neon-cyan;
       color: #ffffff;
       box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+    }
+
+    &:focus-visible {
+      outline: 2px solid rgba(56, 189, 248, 0.85);
+      outline-offset: 2px;
     }
   }
 
@@ -792,8 +811,8 @@
 .custom-datepicker-select {
   width: 100%;
   height: 100%;
-  appearance: none;
   -webkit-appearance: none;
+  appearance: none;
   background: transparent;
   color: #f8fafc;
   border: none;
@@ -865,6 +884,7 @@
   justify-content: center;
   flex-shrink: 0;
   transition: all 0.16s ease;
+  -webkit-user-select: none;
   user-select: none;
   outline: none;
 
@@ -987,6 +1007,7 @@
   background: transparent;
   border: 1px solid transparent;
   transition: all 0.15s ease;
+  -webkit-user-select: none;
   user-select: none;
 
   &:hover {
@@ -1011,6 +1032,7 @@
   color: #e2e8f0;
   transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
+  -webkit-user-select: none;
   user-select: none;
   outline: none;
 
@@ -1200,15 +1222,15 @@
 .custom-datepicker-year-modal {
   position: fixed;
   background: linear-gradient(165deg, rgba(14, 24, 50, 0.98) 0%, rgba(6, 11, 24, 0.995) 100%);
-  backdrop-filter: blur(32px) saturate(180%);
   -webkit-backdrop-filter: blur(32px) saturate(180%);
+  backdrop-filter: blur(32px) saturate(180%);
   border: 1px solid rgba(56, 189, 248, 0.42);
   border-radius: 16px;
   box-shadow:
     0 24px 60px rgba(0, 0, 0, 0.92),
     0 0 28px rgba(56, 189, 248, 0.2),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  z-index: 3000;
+  z-index: $z-year-modal;
   width: 268px;
   max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 24px);
@@ -1218,6 +1240,7 @@
   padding: 13px;
   box-sizing: border-box;
   animation: datepickerEntrance 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -1330,6 +1353,7 @@
   border: 1px solid rgba(255, 255, 255, 0.06);
   color: #e2e8f0;
   transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  -webkit-user-select: none;
   user-select: none;
   outline: none;
 

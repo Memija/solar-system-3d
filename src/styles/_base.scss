@@ -7,13 +7,6 @@
   color-scheme: dark;
   color: $color-text;
   background-color: $color-bg;
-  --neon-cyan: #{$neon-cyan};
-  --neon-cyan-bright: #{$neon-cyan-bright};
-  --neon-indigo: #{$neon-indigo};
-  --neon-violet: #{$neon-violet};
-  --neon-amber: #{$neon-amber};
-  --neon-emerald: #{$neon-emerald};
-  --neon-rose: #{$neon-rose};
 }
 
 *,
@@ -51,8 +44,8 @@ body {
     radial-gradient(ellipse at 20% 15%, rgba(30, 58, 138, 0.14) 0%, transparent 55%),
     radial-gradient(ellipse at 80% 85%, rgba(88, 28, 135, 0.1) 0%, transparent 55%),
     radial-gradient(circle at 50% 50%, #070d1d 0%, $color-bg 100%);
-  user-select: none;
   -webkit-user-select: none;
+  user-select: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -90,7 +83,7 @@ body {
   justify-content: center;
   height: 100vh;
   height: 100dvh;
-  background: #02050d;
+  background: $color-bg;
   color: #f8fafc;
   font-family: $font-sans;
   padding: 24px;
