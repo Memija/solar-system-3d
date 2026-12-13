@@ -1,0 +1,287 @@
+@use '../tokens' as *;
+
+// ------------------------------------------
+// HUD TYPOGRAPHY & HEADER
+// ------------------------------------------
+
+.loading-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, rgba(15, 25, 48, 0.85) 0%, rgba(8, 14, 30, 0.92) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  font-family: $font-mono;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: $neon-cyan-bright;
+  margin-bottom: 14px;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+
+  .status-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: $neon-emerald;
+    box-shadow: 0 0 8px $neon-emerald;
+    animation: livePulse 1.8s ease-in-out infinite;
+  }
+}
+
+.loading-title {
+  font-family: $font-mono;
+  font-size: clamp(20px, 5vw, 26px);
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  background: linear-gradient(135deg, #ffffff 0%, #e0f2fe 55%, #7dd3fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: #f8fafc;
+  text-align: center;
+  margin: 0 0 6px 0;
+  filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.35)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+}
+
+.loading-subtitle {
+  font-family: $font-display;
+  font-size: clamp(11px, 2.8vw, 12px);
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: $color-text-muted;
+  text-align: center;
+  margin: 0 0 24px 0;
+}
+
+// ------------------------------------------
+// PROGRESS BAR & TELEMETRY
+// ------------------------------------------
+
+.loading-progress-wrapper {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.loading-status-text {
+  font-family: $font-mono;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: $neon-cyan;
+  text-align: center;
+  min-height: 18px;
+  opacity: 0.95;
+  transition: color 0.3s ease;
+
+  &.status-complete {
+    color: $neon-emerald;
+    text-shadow: 0 0 10px rgba(16, 185, 129, 0.6);
+  }
+}
+
+.loading-progress-bar-container {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  border-radius: 9999px;
+  background: rgba(6, 11, 25, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  overflow: hidden;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.85),
+    0 0 16px rgba(56, 189, 248, 0.1);
+}
+
+.loading-progress-bar {
+  height: 100%;
+  width: 0%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #0284c7 0%, #38bdf8 45%, #818cf8 85%, #c084fc 100%);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.75);
+  transition: none; // Synced with JS RAF loop to eliminate visual lag and mismatch with percentage
+  position: relative;
+  overflow: hidden; // Prevents shimmer highlight from spilling outside the filled bar
+
+  // Scanline shimmer sweeping across progress bar
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -50%;
+    width: 50%;
+    height: 100%;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.8) 50%,
+      transparent 100%
+    );
+    animation: progressShimmer 1.5s ease-in-out infinite;
+  }
+}
+
+.loading-telemetry-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: $font-mono;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: $color-text-muted;
+  padding: 0 2px;
+}
+
+.loading-percentage {
+  color: #f8fafc;
+  font-weight: 700;
+}
+
+.loading-subsystems {
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+// ------------------------------------------
+// KEYFRAME ANIMATIONS
+// ------------------------------------------
+
+@keyframes ringSpin {
+  from {
+    transform: rotateZ(0deg);
+  }
+  to {
+    transform: rotateZ(360deg);
+  }
+}
+
+@keyframes ringSpinCounter {
+  from {
+    transform: rotateZ(360deg);
+  }
+  to {
+    transform: rotateZ(0deg);
+  }
+}
+
+@keyframes sunPulse {
+  0% {
+    transform: scale(0.96);
+    box-shadow:
+      0 0 22px rgba(245, 158, 11, 0.75),
+      0 0 45px rgba(245, 158, 11, 0.35),
+      0 0 70px rgba(251, 191, 36, 0.2);
+  }
+  100% {
+    transform: scale(1.05);
+    box-shadow:
+      0 0 32px rgba(245, 158, 11, 0.9),
+      0 0 65px rgba(245, 158, 11, 0.5),
+      0 0 95px rgba(251, 191, 36, 0.3);
+  }
+}
+
+@keyframes coronaPulse {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 0.3;
+  }
+  100% {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+}
+
+@keyframes livePulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.85);
+  }
+}
+
+@keyframes starTwinkle {
+  0% {
+    opacity: 0.5;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0.85;
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes progressShimmer {
+  0% {
+    left: -50%;
+  }
+  100% {
+    left: 150%;
+  }
+}
+
+// ------------------------------------------
+// ACCESSIBILITY & RESPONSIVE
+// ------------------------------------------
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-orbit-ring,
+  .loading-sun,
+  .loading-sun-corona,
+  .status-live-dot,
+  .loading-screen::before,
+  .loading-progress-bar::after {
+    animation: none !important;
+  }
+
+  .loading-screen {
+    transition: opacity 0.3s ease !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .loading-orrery {
+    width: 210px;
+    height: 210px;
+    margin-bottom: 20px;
+  }
+
+  .loading-orbit-ring.ring-inner {
+    width: 80px;
+    height: 80px;
+    .loading-planet {
+      transform: translateY(-40px);
+    }
+  }
+
+  .loading-orbit-ring.ring-middle {
+    width: 135px;
+    height: 135px;
+    .loading-planet {
+      transform: translateY(-67px);
+    }
+  }
+
+  .loading-orbit-ring.ring-outer {
+    width: 190px;
+    height: 190px;
+    .loading-planet {
+      transform: translateY(-95px);
+    }
+  }
+}

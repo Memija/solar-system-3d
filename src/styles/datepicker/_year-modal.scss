@@ -1,0 +1,299 @@
+@use '../tokens' as *;
+
+// ==========================================
+// YEAR SELECTION MODAL (CENTURY / DECADE MATRIX)
+// ==========================================
+.custom-datepicker-year-modal {
+  position: fixed;
+  background: linear-gradient(165deg, rgba(14, 24, 50, 0.98) 0%, rgba(6, 11, 24, 0.995) 100%);
+  -webkit-backdrop-filter: blur(32px) saturate(180%);
+  backdrop-filter: blur(32px) saturate(180%);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-radius: 16px;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.92),
+    0 0 28px rgba(56, 189, 248, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  z-index: $z-year-modal;
+  width: 268px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding: 13px;
+  box-sizing: border-box;
+  animation: datepickerEntrance 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.datepicker-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  color: $color-text;
+}
+
+.datepicker-modal-title-group {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 2px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  outline: none;
+
+  &:not(:disabled):hover,
+  &:not(:disabled):focus-visible {
+    background: rgba(56, 189, 248, 0.12);
+    border-color: rgba(56, 189, 248, 0.3);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.datepicker-modal-level {
+  font-family: $font-display;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #7dd3fc;
+}
+
+.datepicker-modal-title {
+  font-family: $font-mono;
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.datepicker-modal-right-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.datepicker-modal-close {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: $color-text-muted;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  outline: none;
+
+  svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  &:hover,
+  &:focus-visible {
+    background: rgba(239, 68, 68, 0.22);
+    border-color: rgba(239, 68, 68, 0.5);
+    color: #ffffff;
+  }
+}
+
+.datepicker-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.datepicker-modal-cell {
+  text-align: center;
+  padding: 8px 4px;
+  cursor: pointer;
+  font-size: 11px;
+  font-family: $font-mono;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  -webkit-user-select: none;
+  user-select: none;
+  outline: none;
+
+  &:hover,
+  &:focus-visible {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: rgba(56, 189, 248, 0.55);
+    color: #ffffff;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
+    transform: translateY(-1px);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+
+  &.out-of-range {
+    background: rgba(0, 0, 0, 0.25);
+    color: rgba(148, 163, 184, 0.4);
+    border-color: transparent;
+    opacity: 0.7;
+  }
+
+  &.active {
+    background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%) !important;
+    border-color: #7dd3fc !important;
+    color: #020617 !important;
+    font-weight: 800;
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
+  }
+}
+
+.datepicker-ephemeris-tooltip {
+  width: min(330px, calc(100vw - 24px)) !important;
+  padding: 12px 14px !important;
+
+  .ephemeris-detail-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 9px;
+    padding-top: 9px;
+    border-top: 1px solid rgba(56, 189, 248, 0.2);
+  }
+
+  .ephemeris-detail-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(56, 189, 248, 0.16);
+  }
+
+  .ephemeris-detail-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ephemeris-detail-badge {
+    font-family: $font-mono;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    border-radius: 4px;
+    padding: 1px 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .ephemeris-detail-title {
+    font-family: $font-sans;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #f8fafc;
+    line-height: 1.25;
+  }
+
+  .ephemeris-detail-desc {
+    font-family: $font-sans;
+    font-size: 11px;
+    line-height: 1.42;
+    color: #cbd5e1;
+    margin: 0;
+  }
+
+  &.perf-telemetry-tooltip {
+    width: min(440px, calc(100vw - 24px)) !important;
+
+    .telemetry-detail-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+
+      @media (max-width: 480px) {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .telemetry-detail-item {
+      &[data-metric='fps'] {
+        border-color: rgba(56, 189, 248, 0.28);
+      }
+      &[data-metric='ms'] {
+        border-color: rgba(52, 211, 153, 0.28);
+      }
+      &[data-metric='calls'] {
+        border-color: rgba(167, 139, 250, 0.28);
+      }
+      &[data-metric='tris'] {
+        border-color: rgba(45, 212, 191, 0.28);
+      }
+      &[data-metric='tex'] {
+        border-color: rgba(251, 191, 36, 0.28);
+      }
+      &[data-metric='mem'] {
+        border-color: rgba(244, 114, 182, 0.28);
+      }
+    }
+
+    .ephemeris-detail-badge {
+      &[data-metric='fps'] {
+        color: #38bdf8;
+        background: rgba(56, 189, 248, 0.14);
+        border-color: rgba(56, 189, 248, 0.38);
+      }
+      &[data-metric='ms'] {
+        color: #34d399;
+        background: rgba(52, 211, 153, 0.14);
+        border-color: rgba(52, 211, 153, 0.38);
+      }
+      &[data-metric='calls'] {
+        color: #a78bfa;
+        background: rgba(167, 139, 250, 0.14);
+        border-color: rgba(167, 139, 250, 0.38);
+      }
+      &[data-metric='tris'] {
+        color: #2dd4bf;
+        background: rgba(45, 212, 191, 0.14);
+        border-color: rgba(45, 212, 191, 0.38);
+      }
+      &[data-metric='tex'] {
+        color: #fbbf24;
+        background: rgba(251, 191, 36, 0.14);
+        border-color: rgba(251, 191, 36, 0.38);
+      }
+      &[data-metric='mem'] {
+        color: #f472b6;
+        background: rgba(244, 114, 182, 0.14);
+        border-color: rgba(244, 114, 182, 0.38);
+      }
+    }
+  }
+}

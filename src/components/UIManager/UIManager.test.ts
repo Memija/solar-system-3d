@@ -1332,11 +1332,20 @@ describe('UIManager', () => {
 
   it('enforces z-index hierarchy ($z-dialog > $z-modal > $z-drawer) and zero-specificity pointer-events in SCSS', () => {
     const stylesDir = resolve(process.cwd(), 'src/styles')
+    const readScssBundle = (relPath: string): string => {
+      const fullPath = resolve(stylesDir, relPath)
+      const content = readFileSync(fullPath, 'utf8')
+      return content.replace(/@use '\.\/([^']+)'(?:\s+as\s+\*)?;/g, (_match, sub: string) => {
+        const parts = sub.split('/')
+        parts[parts.length - 1] = `_${parts[parts.length - 1]}.scss`
+        return readScssBundle(parts.join('/'))
+      })
+    }
     const tokensScss = readFileSync(resolve(stylesDir, '_tokens.scss'), 'utf8')
-    const modalScss = readFileSync(resolve(stylesDir, '_modal.scss'), 'utf8')
-    const hudScss = readFileSync(resolve(stylesDir, '_hud.scss'), 'utf8')
-    const controlCenterScss = readFileSync(resolve(stylesDir, '_control-center.scss'), 'utf8')
-    const responsiveScss = readFileSync(resolve(stylesDir, '_responsive.scss'), 'utf8')
+    const modalScss = readScssBundle('_modal.scss')
+    const hudScss = readScssBundle('_hud.scss')
+    const controlCenterScss = readScssBundle('_control-center.scss')
+    const responsiveScss = readScssBundle('_responsive.scss')
     const baseScss = readFileSync(resolve(stylesDir, '_base.scss'), 'utf8')
 
     const getToken = (name: string) => {

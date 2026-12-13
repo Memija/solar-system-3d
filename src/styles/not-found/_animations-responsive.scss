@@ -1,0 +1,193 @@
+// ------------------------------------------
+// KEYFRAMES
+// ------------------------------------------
+
+@keyframes nfCardRise {
+  from {
+    opacity: 0.92;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nfDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nfRingSpin {
+  from {
+    transform: rotateZ(0deg);
+  }
+  to {
+    transform: rotateZ(360deg);
+  }
+}
+
+@keyframes nfRingSpinCounter {
+  from {
+    transform: rotateZ(360deg);
+  }
+  to {
+    transform: rotateZ(0deg);
+  }
+}
+
+@keyframes nfCorePulse {
+  0% {
+    transform: scale(0.95);
+    box-shadow:
+      0 0 18px rgba(56, 189, 248, 0.78),
+      0 0 42px rgba(56, 189, 248, 0.36);
+  }
+  100% {
+    transform: scale(1.06);
+    box-shadow:
+      0 0 28px rgba(56, 189, 248, 0.95),
+      0 0 58px rgba(129, 140, 248, 0.48);
+  }
+}
+
+@keyframes nfRadarPing {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(2.15);
+    opacity: 0.16;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@keyframes nfAnomalyPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes nfLostBlink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@keyframes nfStarDrift {
+  0% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0.72;
+  }
+}
+
+// ------------------------------------------
+// ACCESSIBILITY & RESPONSIVE
+// ------------------------------------------
+
+@media (prefers-reduced-motion: reduce) {
+  .not-found-page,
+  .not-found-page *,
+  .not-found-page *::before,
+  .not-found-page *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .nf-topbar {
+    padding: max(14px, env(safe-area-inset-top)) 16px 6px;
+  }
+
+  .nf-brand-subtitle {
+    display: none;
+  }
+
+  .nf-card {
+    padding: 24px 18px 22px;
+    border-radius: 16px;
+  }
+
+  .nf-orrery {
+    width: 190px;
+    height: 132px;
+  }
+
+  .nf-orbit-system {
+    width: 184px;
+    height: 184px;
+  }
+
+  .nf-orbit-ring.nf-ring-inner {
+    width: 76px;
+    height: 76px;
+
+    .nf-orbit-body {
+      transform: translateY(-38px);
+    }
+  }
+
+  .nf-orbit-ring.nf-ring-middle {
+    width: 126px;
+    height: 126px;
+
+    .nf-orbit-body {
+      transform: translateY(-63px);
+    }
+  }
+
+  .nf-orbit-ring.nf-ring-anomaly {
+    width: 176px;
+    height: 176px;
+
+    .nf-body-lost {
+      transform: translateY(-88px);
+    }
+  }
+
+  .nf-sector-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .nf-sector-path {
+    max-width: 100%;
+  }
+
+  .nf-telemetry-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .nf-actions {
+    flex-direction: column;
+  }
+
+  .nf-btn {
+    width: 100%;
+    flex: none;
+  }
+}

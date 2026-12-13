@@ -1,0 +1,103 @@
+@use '../tokens' as *;
+
+// =============================================================================
+// SETTINGS OPTION INFO TOOLTIP (HOVER-ONLY & CONCISE)
+// =============================================================================
+.ctrl-info-tooltip {
+  position: fixed;
+  z-index: $z-tooltip;
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.96) 0%, rgba(3, 7, 18, 0.98) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 12px;
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.8),
+    0 0 20px rgba(56, 189, 248, 0.2);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  pointer-events: none !important;
+  opacity: 0;
+  transform: translateY(4px) scale(0.97);
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  visibility: hidden;
+
+  &.visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    visibility: visible;
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      $neon-cyan,
+      rgba(129, 140, 248, 0.7),
+      transparent
+    );
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+  }
+
+  .ctrl-info-tooltip-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .ctrl-info-tooltip-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .ctrl-info-tooltip-icon {
+    display: inline-flex;
+    align-items: center;
+    color: $neon-cyan;
+    font-size: 15px;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .ctrl-info-tooltip-title {
+    font-family: $font-sans;
+    font-size: 13px;
+    font-weight: 700;
+    color: #f8fafc;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ctrl-kbd-badge {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    font-size: 10px;
+  }
+
+  .ctrl-info-tooltip-desc {
+    font-family: $font-sans;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #cbd5e1;
+    margin: 0;
+  }
+}

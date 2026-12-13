@@ -1,0 +1,144 @@
+// Responsive Tweaks
+@media (max-width: 1520px) {
+  .observatory-header-bar {
+    gap: 10px;
+    padding: 0 12px;
+
+    .obs-brand {
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      gap: 7px;
+    }
+
+    .obs-target-pill {
+      .obs-header-select.obs-type-select {
+        max-width: 92px;
+      }
+      .obs-header-select.obs-body-select {
+        max-width: 106px;
+      }
+    }
+
+    .date-panel-hud {
+      .sim-date-label .date-label-text {
+        display: none;
+      }
+      .sim-time-badge .time-tz {
+        display: none;
+      }
+    }
+
+    .obs-header-slots {
+      gap: 4px;
+    }
+
+    .obs-header-actions {
+      gap: 6px;
+    }
+  }
+}
+
+@media (max-width: 1380px) {
+  .observatory-header-bar {
+    gap: 8px;
+
+    .obs-header-divider {
+      display: none;
+    }
+
+    .date-panel-hud {
+      .sim-date-label {
+        display: none;
+      }
+    }
+
+    .obs-controls-btn {
+      min-width: 32px !important;
+      width: 32px !important;
+      padding: 0 !important;
+
+      .ctrl-label {
+        display: none !important;
+      }
+    }
+  }
+}
+
+@media (max-width: 1200px) {
+  .observatory-header-bar {
+    .obs-brand {
+      gap: 0;
+      span:not(.brand-sparkle) {
+        display: none;
+      }
+    }
+
+    .date-panel-hud {
+      .sim-time-badge {
+        display: none;
+      }
+    }
+  }
+}
+
+@media (max-width: 1100px) {
+  .observatory-header-bar {
+    .obs-target-pill {
+      .obs-header-select.obs-type-select {
+        max-width: 98px;
+      }
+      .obs-header-select.obs-body-select {
+        max-width: 112px;
+      }
+    }
+    .date-panel-hud {
+      .sim-date-label .date-label-text {
+        display: none;
+      }
+      .sim-live-indicator {
+        display: none !important;
+      }
+    }
+    .obs-header-slots {
+      max-width: 148px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      &::-webkit-scrollbar {
+        display: none;
+      }
+    }
+  }
+}
+
+@media (max-width: 920px) {
+  .observatory-header-bar {
+    .date-panel-hud {
+      .sim-time-badge .time-tz {
+        display: none;
+      }
+      .sim-transport-deck {
+        height: 28px !important;
+        padding: 0 !important;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+
+        .sim-transport-btn {
+          display: none !important;
+        }
+      }
+      .sim-speed-badge {
+        min-width: 28px !important;
+        width: 28px !important;
+        height: 28px !important;
+        padding: 0 !important;
+        justify-content: center !important;
+        border-radius: 7px !important;
+
+        .speed-text {
+          display: none !important;
+        }
+      }
+    }
+  }
+}

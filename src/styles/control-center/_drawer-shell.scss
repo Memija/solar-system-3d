@@ -1,0 +1,265 @@
+@use '../tokens' as *;
+
+// ==========================================
+// UNIFIED CONTROL CENTER SLIDE-OUT PANEL
+// ==========================================
+.unified-control-drawer {
+  position: fixed;
+  top: calc(78px + env(safe-area-inset-top, 0px));
+  right: 20px;
+  width: 480px;
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 100px - env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(165deg, rgba(11, 20, 42, 0.94) 0%, rgba(5, 10, 23, 0.97) 100%);
+  -webkit-backdrop-filter: blur(32px) saturate(170%);
+  backdrop-filter: blur(32px) saturate(170%);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 20px;
+  box-shadow:
+    0 28px 68px rgba(0, 0, 0, 0.88),
+    0 0 38px rgba(56, 189, 248, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  z-index: $z-drawer;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition:
+    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.3s ease,
+    visibility 0.35s;
+  pointer-events: auto;
+
+  &.closed {
+    transform: translateY(-15px) scale(0.97);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none !important;
+  }
+
+  // Scrollbar Styling
+  ::-webkit-scrollbar {
+    width: 6px;
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(56, 189, 248, 0.25);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(56, 189, 248, 0.5);
+  }
+}
+
+// Drawer Header
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px 12px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.7) 0%, transparent 100%);
+
+  .drawer-title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+
+    .drawer-main-title {
+      margin: 0;
+      font-family: $font-display;
+      font-size: 14.5px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      &::before {
+        content: '✦';
+        color: $neon-cyan;
+        filter: drop-shadow(0 0 5px $neon-cyan);
+      }
+    }
+
+    .drawer-sub-title {
+      font-family: $font-display;
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      color: $color-text-muted;
+    }
+  }
+
+  .drawer-close-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: $color-text-muted;
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+
+    &:hover {
+      background: rgba(244, 63, 94, 0.2);
+      border-color: $neon-rose;
+      color: #ffffff;
+      transform: rotate(90deg);
+    }
+  }
+}
+
+// Navigation Tabs Strip — Stacked icon + label so all 6 tabs fit cleanly across all locales
+.drawer-tabs-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding: 8px 10px;
+  gap: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 17, 34, 0.7);
+
+  .drawer-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 7px 3px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    color: $color-text-muted;
+    font-family: $font-display;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    min-width: 0;
+    text-align: center;
+
+    .tab-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      flex-shrink: 0;
+      color: $neon-cyan;
+    }
+
+    .tab-label {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      line-height: 1.15;
+    }
+
+    &:hover {
+      color: #f1f5f9;
+      background: rgba(56, 189, 248, 0.1);
+      border-color: rgba(56, 189, 248, 0.2);
+    }
+
+    &.active {
+      background: linear-gradient(
+        135deg,
+        rgba(56, 189, 248, 0.24) 0%,
+        rgba(129, 140, 248, 0.18) 100%
+      );
+      border-color: rgba(125, 211, 252, 0.52);
+      color: #ffffff;
+      box-shadow:
+        0 0 16px rgba(56, 189, 248, 0.25),
+        inset 0 1px 0 rgba(255, 255, 255, 0.15);
+
+      .tab-icon {
+        color: #ffffff;
+        filter: drop-shadow(0 0 6px $neon-cyan);
+      }
+    }
+  }
+}
+
+// Drawer Content Body
+.drawer-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding: 16px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+// Tab Panels
+.drawer-panel {
+  display: none;
+  flex-direction: column;
+  gap: 16px;
+
+  &.active {
+    display: flex;
+    animation: panelFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+@keyframes panelFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// Section Grouping Inside Panel
+.ctrl-group {
+  background: linear-gradient(145deg, rgba(16, 28, 56, 0.6) 0%, rgba(9, 16, 34, 0.72) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.16);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 4px 16px rgba(0, 0, 0, 0.25);
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+
+  &:hover {
+    border-color: rgba(56, 189, 248, 0.32);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      0 6px 20px rgba(0, 0, 0, 0.35);
+  }
+
+  .ctrl-group-title {
+    font-family: $font-display;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: $neon-cyan;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0;
+
+    .ctrl-info-btn {
+      font-family: $font-mono;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: none;
+      letter-spacing: normal;
+    }
+  }
+}

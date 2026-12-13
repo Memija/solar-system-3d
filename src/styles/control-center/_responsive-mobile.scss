@@ -1,0 +1,192 @@
+@media (max-width: 520px) {
+  .observatory-header-bar {
+    padding: 0 7px;
+    gap: 5px;
+
+    .obs-brand {
+      display: none !important;
+    }
+
+    .obs-header-center {
+      gap: 4px;
+
+      .obs-target-pill {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 2px 4px 2px 5px;
+        font-size: 10.5px;
+        gap: 2px;
+
+        .target-icon {
+          display: none;
+        }
+
+        .obs-target-sep {
+          font-size: 12px;
+        }
+
+        .obs-header-select-wrap {
+          flex: 1 1 0;
+          min-width: 0;
+        }
+
+        .obs-header-select {
+          width: 100%;
+          max-width: none;
+          font-size: 12px;
+          height: 24px;
+          padding: 0 15px 0 6px;
+
+          &.obs-type-select,
+          &.obs-body-select {
+            max-width: none;
+          }
+        }
+      }
+    }
+
+    .date-panel-hud {
+      .date-panel-main-row {
+        padding: 0;
+        gap: 4px;
+        background: transparent;
+        border: none;
+        box-shadow: none;
+      }
+
+      .sim-date-label {
+        display: none !important;
+      }
+
+      .custom-datepicker-display {
+        min-width: 0 !important;
+        padding: 0 6px !important;
+        font-size: 12px !important;
+        height: 28px !important;
+        white-space: nowrap !important;
+
+        &::before {
+          display: none !important;
+        }
+
+        &::after {
+          display: none !important;
+        }
+      }
+
+      .custom-datepicker-popup {
+        position: fixed !important;
+        top: calc(62px + env(safe-area-inset-top, 0px)) !important;
+        bottom: auto !important;
+        left: 10px !important;
+        right: 10px !important;
+        width: auto !important;
+        max-width: none !important;
+        transform: none !important;
+        animation: datepickerEntrance 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        max-height: calc(100dvh - 74px - env(safe-area-inset-bottom, 0px)) !important;
+        overflow-y: auto !important;
+        background: linear-gradient(
+          165deg,
+          rgba(12, 21, 44, 0.985) 0%,
+          rgba(6, 11, 24, 0.995) 60%,
+          rgba(3, 7, 17, 0.998) 100%
+        ) !important;
+
+        &::after {
+          display: none !important;
+        }
+      }
+    }
+
+    .obs-header-slots,
+    #hudSlotAddBtn {
+      display: none !important;
+    }
+
+    .hud-icon-btn {
+      width: 28px !important;
+      height: 28px !important;
+    }
+
+    .obs-controls-btn,
+    #hudControlsBtn {
+      min-width: 28px !important;
+      width: 28px !important;
+      height: 28px !important;
+      padding: 0 !important;
+    }
+
+    .lang-switcher-container .lang-btn {
+      min-width: 30px !important;
+      height: 28px !important;
+      padding: 0 5px !important;
+
+      .lang-code {
+        display: none !important;
+      }
+    }
+  }
+
+  .unified-control-drawer {
+    .drawer-header {
+      padding: 12px 14px 10px;
+    }
+
+    .drawer-body {
+      padding: 12px 14px;
+      gap: 14px;
+    }
+
+    .ctrl-kbd-badge {
+      display: none !important;
+    }
+  }
+}
+
+.obs-touch-only {
+  .ctrl-kbd-badge,
+  .shortcuts-action-btn {
+    display: none !important;
+  }
+}
+
+.shortcuts-action-btn[hidden],
+.desktop-only-control[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 390px) {
+  .observatory-header-bar {
+    gap: 4px;
+    padding: 0 6px;
+
+    .date-panel-hud .custom-datepicker-display {
+      font-size: 12px !important;
+      padding: 0 5px !important;
+      letter-spacing: 0;
+    }
+
+    .obs-header-actions {
+      gap: 4px;
+    }
+  }
+}
+
+@media (max-width: 640px) {
+  .observatory-header-bar .date-panel-hud .sim-time-badge {
+    display: none !important;
+  }
+}
+
+@media (max-width: 430px) {
+  .observatory-header-bar {
+    .obs-brand {
+      display: none !important;
+    }
+
+    .date-panel-hud .custom-datepicker-display::after {
+      display: none !important;
+    }
+  }
+}

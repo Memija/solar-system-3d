@@ -1,0 +1,168 @@
+@media (max-width: 768px) {
+  .observatory-header-bar {
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    left: 8px;
+    right: 8px;
+    height: 48px;
+    padding: 0 10px;
+    gap: 6px;
+    box-sizing: border-box;
+
+    .obs-brand {
+      font-size: 11px;
+      gap: 0;
+      span:not(.brand-sparkle) {
+        display: none;
+      }
+    }
+
+    .obs-header-divider {
+      display: none;
+    }
+
+    .obs-header-center {
+      flex: 1 1 auto;
+      min-width: 0;
+      gap: 5px;
+
+      .obs-target-pill {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 2px 5px 2px 7px;
+        font-size: 11px;
+        gap: 4px;
+
+        .obs-header-select-wrap {
+          flex: 1 1 0;
+          min-width: 0;
+        }
+
+        .obs-header-select {
+          width: 100%;
+          font-size: 10.5px;
+          height: 24px;
+          padding: 0 17px 0 7px;
+
+          &.obs-type-select {
+            max-width: 96px;
+          }
+          &.obs-body-select {
+            max-width: 112px;
+          }
+        }
+      }
+    }
+
+    .date-panel-hud {
+      flex-shrink: 0;
+
+      .sim-date-label {
+        display: none;
+      }
+      .sim-time-badge {
+        display: none;
+      }
+      .custom-datepicker-display {
+        font-size: 12px !important;
+        min-width: 0 !important;
+        padding: 2px 7px !important;
+        height: 28px !important;
+      }
+      .custom-datepicker-popup {
+        position: fixed !important;
+        top: calc(62px + env(safe-area-inset-top, 0px)) !important;
+        bottom: auto !important;
+        left: 50% !important;
+        right: auto !important;
+        transform: translateX(-50%) !important;
+        max-width: calc(100vw - 20px) !important;
+        max-height: calc(100dvh - 74px - env(safe-area-inset-bottom, 0px)) !important;
+        overflow-y: auto !important;
+        animation: datepickerHeaderEntrance 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+
+        &::after {
+          display: none !important;
+        }
+      }
+    }
+
+    .obs-header-actions {
+      gap: 5px;
+    }
+
+    .hud-icon-btn {
+      width: 30px !important;
+      height: 30px !important;
+    }
+
+    .obs-controls-btn {
+      min-width: 32px !important;
+      width: 32px !important;
+      height: 32px !important;
+      padding: 0 !important;
+      font-size: 11px;
+
+      .ctrl-label {
+        display: none !important;
+      }
+    }
+
+    .obs-header-slots {
+      gap: 4px;
+      max-width: 102px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      &::-webkit-scrollbar {
+        display: none;
+      }
+    }
+  }
+
+  .ctrl-info-btn,
+  .toggle-info-hint {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
+
+  .sim-telemetry-ticker {
+    top: calc(64px + env(safe-area-inset-top, 0px));
+    max-width: calc(100vw - 20px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    padding: 3px 10px;
+    gap: 5px;
+  }
+
+  .unified-control-drawer {
+    top: calc(62px + env(safe-area-inset-top, 0px));
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - 76px - env(safe-area-inset-bottom, 0px));
+    border-radius: 16px;
+
+    .drawer-tabs-strip {
+      padding: 8px 6px;
+      gap: 6px;
+
+      .drawer-tab {
+        flex-direction: row;
+        padding: 11px 4px;
+        min-height: 44px;
+        justify-content: center;
+
+        .tab-label {
+          display: none !important;
+        }
+
+        .tab-icon {
+          font-size: 18px;
+          margin: 0;
+        }
+      }
+    }
+  }
+}
