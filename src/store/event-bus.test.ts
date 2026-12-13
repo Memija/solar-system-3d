@@ -1,10 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { EventBus } from './event-bus'
 
 describe('EventBus', () => {
   beforeEach(() => {
     EventBus.clear()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('should subscribe and receive emitted events with typed payload', () => {
@@ -19,6 +23,21 @@ describe('EventBus', () => {
     unsubscribe()
     EventBus.emit('tour-focus', 'Saturn')
     expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('should handle off() safely for unknown events and retain sibling listeners', () => {
+    const first = vi.fn()
+    const second = vi.fn()
+
+    expect(() => EventBus.off('tour-focus', first)).not.toThrow()
+
+    EventBus.on('tour-focus', first)
+    EventBus.on('tour-focus', second)
+    EventBus.off('tour-focus', first)
+
+    EventBus.emit('tour-focus', 'Mars')
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledWith('Mars')
   })
 
   it('should support object payloads for select-celestial-body', () => {
@@ -48,6 +67,30 @@ describe('EventBus', () => {
     expect(event.detail).toBe('2024-04-08')
 
     window.removeEventListener('jump-to-date', windowListener)
+  })
+
+  it('isolates throwing handlers and uses a snapshot so handlers added mid-emit wait for the next event', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const lateHandler = vi.fn()
+    const secondHandler = vi.fn()
+
+    EventBus.on('tour-focus', () => {
+      EventBus.on('tour-focus', lateHandler)
+      throw new Error('handler failure')
+    })
+    EventBus.on('tour-focus', secondHandler)
+
+    EventBus.emit('tour-focus', 'Venus')
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      '[EventBus] Error in handler for event "tour-focus":',
+      expect.any(Error),
+    )
+    expect(secondHandler).toHaveBeenCalledWith('Venus')
+    expect(lateHandler).not.toHaveBeenCalled()
+
+    EventBus.emit('tour-focus', 'Mercury')
+    expect(lateHandler).toHaveBeenCalledWith('Mercury')
   })
 
   it('should clear all listeners on clear()', () => {

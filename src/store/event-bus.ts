@@ -57,13 +57,13 @@ export class EventBus {
   static emit<K extends SolarSystemEventType>(event: K, payload: SolarSystemEventMap[K]): void {
     const handlers = this.listeners.get(event)
     if (handlers) {
-      handlers.forEach((handler) => {
+      for (const handler of Array.from(handlers)) {
         try {
           ;(handler as EventHandler<SolarSystemEventMap[K]>)(payload)
         } catch (err) {
           console.error(`[EventBus] Error in handler for event "${event}":`, err)
         }
-      })
+      }
     }
 
     if (typeof window !== 'undefined') {

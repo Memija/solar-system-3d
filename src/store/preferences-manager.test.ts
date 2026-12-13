@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   APP_STORAGE_KEY,
@@ -13,6 +13,10 @@ describe('PreferencesManager', () => {
   beforeEach(() => {
     localStorage.clear()
     manager = new PreferencesManagerClass(APP_STORAGE_KEY)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('has telemetry activated by default', () => {
@@ -49,6 +53,32 @@ describe('PreferencesManager', () => {
     expect(parsed.audioEnabled).toBe(false)
   })
 
+  it('skips redundant saves/notifications when setting an equal value (including equal arrays)', () => {
+    const listener = vi.fn()
+    manager.onPreferenceChange(listener)
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem')
+
+    manager.set('telemetry', true) // already true
+    manager.set('headerSlots', manager.get('headerSlots')) // deep-equal array
+    expect(listener).not.toHaveBeenCalled()
+    expect(setItemSpy).not.toHaveBeenCalled()
+  })
+
+  it('clones headerSlots defensively on get(), getAll(), and set() so external mutation cannot corrupt state', () => {
+    const fetched = manager.get('headerSlots')
+    fetched.push('mutated')
+    expect(manager.get('headerSlots')).not.toContain('mutated')
+
+    const snapshot = manager.getAll()
+    snapshot.headerSlots.push('mutated-all')
+    expect(manager.get('headerSlots')).not.toContain('mutated-all')
+
+    const custom = ['cinematicTour', 'measureMode', 'audio']
+    manager.set('headerSlots', custom)
+    custom.push('post-set-mutation')
+    expect(manager.get('headerSlots')).toEqual(['cinematicTour', 'measureMode', 'audio'])
+  })
+
   it('stores multiple preferences within the same single JSON object', () => {
     manager.set('audioEnabled', true)
     manager.set('language', 'de')
@@ -63,31 +93,49 @@ describe('PreferencesManager', () => {
     expect(parsed.telemetry).toBe(true) // default maintained
   })
 
-  it('updates multiple preferences in batch via setMultiple', () => {
+  it('updates multiple preferences atomically, saving once before notifying subscribers', () => {
+    const observedSnapshots: Array<{ key: string; showAxes: boolean; storedLang: string }> = []
+    manager.onPreferenceChange((key, _val, prefs) => {
+      const persisted = JSON.parse(localStorage.getItem('solar-system-3d') || '{}') as {
+        language?: string
+      }
+      observedSnapshots.push({
+        key,
+        showAxes: prefs.showAxes,
+        storedLang: persisted.language ?? '',
+      })
+    })
+
     manager.setMultiple({
       language: 'pl',
-      realisticLighting: true,
+      realisticLighting: true, // unchanged default -> should not notify
       showAxes: true,
     })
 
-    const all = manager.getAll()
-    expect(all.language).toBe('pl')
-    expect(all.realisticLighting).toBe(true)
-    expect(all.showAxes).toBe(true)
+    // Both notifications see the already-persisted atomic batch state
+    expect(observedSnapshots).toEqual([
+      { key: 'language', showAxes: true, storedLang: 'pl' },
+      { key: 'showAxes', showAxes: true, storedLang: 'pl' },
+    ])
 
-    const parsed = JSON.parse(localStorage.getItem('solar-system-3d')!)
-    expect(parsed.language).toBe('pl')
-    expect(parsed.realisticLighting).toBe(true)
-
-    manager.setMultiple({ language: undefined })
+    // Calling setMultiple with no actual changes or undefined does not write
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem')
+    manager.setMultiple({ language: undefined, showAxes: true })
+    expect(setItemSpy).not.toHaveBeenCalled()
     expect(manager.get('language')).toBe('pl')
   })
 
-  it('notifies subscribers when a preference changes', () => {
+  it('notifies subscribers when a preference changes and isolates throwing listeners', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const badListener = vi.fn(() => {
+      throw new Error('listener boom')
+    })
     const listener = vi.fn()
+    manager.onPreferenceChange(badListener)
     const unsubscribe = manager.onPreferenceChange(listener)
 
     manager.set('telemetry', false)
+    expect(errorSpy).toHaveBeenCalledWith('[PreferencesManager] Listener error:', expect.any(Error))
     expect(listener).toHaveBeenCalledWith('telemetry', false, expect.any(Object))
 
     unsubscribe()
@@ -145,24 +193,56 @@ describe('PreferencesManager', () => {
     expect(localStorage.getItem('solar_system_audio_enabled')).toBeNull()
   })
 
+  it('sanitizes non-object JSON, invalid field types, and unknown keys from localStorage', () => {
+    localStorage.setItem('solar-system-3d', JSON.stringify(['not', 'an', 'object']))
+    const arrayManager = new PreferencesManagerClass('solar-system-3d')
+    expect(arrayManager.get('telemetry')).toBe(true)
+
+    localStorage.setItem(
+      'solar-system-3d',
+      JSON.stringify({
+        telemetry: 'corrupted',
+        maxFps: -10,
+        headerSlots: 'corrupted',
+        measureMode: true,
+        headerSlotsV2: ['old'],
+        showOrbits: false,
+      }),
+    )
+    const sanitizedManager = new PreferencesManagerClass('solar-system-3d')
+    expect(sanitizedManager.get('telemetry')).toBe(true)
+    expect(sanitizedManager.get('maxFps')).toBe(0)
+    expect(sanitizedManager.get('measureMode')).toBe(false)
+    expect(sanitizedManager.get('showOrbits')).toBe(false)
+    expect(Array.isArray(sanitizedManager.get('headerSlots'))).toBe(true)
+  })
+
   it('handles corrupted JSON in localStorage gracefully without crashing', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     localStorage.setItem('solar-system-3d', '{invalid_json')
 
     const safeManager = new PreferencesManagerClass('solar-system-3d')
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[PreferencesManager] Failed to read from localStorage:',
+      expect.any(SyntaxError),
+    )
     expect(safeManager.get('telemetry')).toBe(true)
     expect(safeManager.get('audioEnabled')).toBe(false)
   })
 
   it('handles localStorage errors gracefully when storage is restricted', () => {
-    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('QuotaExceededError')
     })
 
     expect(() => {
       manager.set('telemetry', false)
     }).not.toThrow()
-
-    spy.mockRestore()
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[PreferencesManager] Failed to write to localStorage:',
+      expect.any(Error),
+    )
   })
 
   it('always guarantees locked default headerSlots (cinematicTour and measureMode) across existing profiles', () => {

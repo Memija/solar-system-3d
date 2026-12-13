@@ -10,76 +10,26 @@ import {
   DEFAULT_PREFERENCES,
   MAX_HEADER_SLOTS,
 } from '../config/app-config'
-import type { PreferenceChangeListener, UserPreferences } from '../types'
+import type { PreferenceChangeListener, PreferenceKey, UserPreferences } from '../types'
+import { migrateLegacyStorageKeys, sanitizeLoadedPreferences } from './preferences-sanitizer'
 
 export { APP_STORAGE_KEY, DEFAULT_HEADER_SLOTS, DEFAULT_PREFERENCES, MAX_HEADER_SLOTS }
-export type { PreferenceChangeListener, UserPreferences }
+export type { PreferenceChangeListener, PreferenceKey, UserPreferences }
 
-function readLegacyKeys(loaded: Partial<UserPreferences>): boolean {
-  let migrated = false
-  try {
-    const legacyLang = window.localStorage.getItem('solar_system_language')
-    if (legacyLang) {
-      loaded.language = legacyLang
-      window.localStorage.removeItem('solar_system_language')
-      migrated = true
-    }
-
-    const legacyAudio = window.localStorage.getItem('solar_system_audio_enabled')
-    if (legacyAudio !== null) {
-      loaded.audioEnabled = legacyAudio === 'true'
-      window.localStorage.removeItem('solar_system_audio_enabled')
-      migrated = true
-    }
-
-    const legacyLighting = window.localStorage.getItem('solar_system_realistic_lighting_v1')
-    if (legacyLighting !== null) {
-      if (loaded.realisticLighting === undefined) {
-        loaded.realisticLighting = legacyLighting === 'true'
-      }
-      window.localStorage.removeItem('solar_system_realistic_lighting_v1')
-      migrated = true
-    }
-  } catch {
-    // Ignore errors reading legacy keys
-  }
-  return migrated
+function clonePreferenceValue<K extends PreferenceKey>(
+  value: UserPreferences[K],
+): UserPreferences[K] {
+  return (Array.isArray(value) ? [...value] : value) as UserPreferences[K]
 }
 
-function normalizeHeaderSlots(slots: string[]): { slots: string[]; changed: boolean } {
-  let changed = false
-  let next = Array.from(new Set(slots))
-  if (next.length !== slots.length) {
-    changed = true
+function arePreferenceValuesEqual<K extends PreferenceKey>(
+  a: UserPreferences[K],
+  b: UserPreferences[K],
+): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, idx) => item === b[idx])
   }
-  if (!next.includes('cinematicTour')) {
-    next.unshift('cinematicTour')
-    changed = true
-  }
-  if (!next.includes('measureMode')) {
-    const tourIdx = next.indexOf('cinematicTour')
-    next.splice(tourIdx >= 0 ? tourIdx + 1 : 0, 0, 'measureMode')
-    changed = true
-  }
-  if (next.length > MAX_HEADER_SLOTS) {
-    const lockedSet = new Set(['cinematicTour', 'measureMode'])
-    const clamped: string[] = []
-    let remainingLocked = next.filter((id) => lockedSet.has(id)).length
-    for (const id of next) {
-      if (clamped.length >= MAX_HEADER_SLOTS) {
-        break
-      }
-      if (lockedSet.has(id)) {
-        clamped.push(id)
-        remainingLocked--
-      } else if (clamped.length + remainingLocked < MAX_HEADER_SLOTS) {
-        clamped.push(id)
-      }
-    }
-    next = clamped
-    changed = true
-  }
-  return { slots: next, changed }
+  return a === b
 }
 
 export class PreferencesManagerClass {
@@ -94,10 +44,10 @@ export class PreferencesManagerClass {
   }
 
   /**
-   * Loads preferences from localStorage, performing migrations from legacy keys if necessary.
+   * Loads preferences from localStorage, validating untrusted payloads and migrating legacy keys.
    */
   public load(): void {
-    let loaded: Partial<UserPreferences> = {}
+    let raw: Record<string, unknown> = {}
     let migratedLegacy = false
 
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -106,41 +56,24 @@ export class PreferencesManagerClass {
         if (stored) {
           const parsed: unknown = JSON.parse(stored)
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            loaded = parsed as Partial<UserPreferences>
+            raw = { ...(parsed as Record<string, unknown>) }
+          } else {
+            migratedLegacy = true
           }
         }
       } catch (err) {
         console.warn('[PreferencesManager] Failed to read from localStorage:', err)
       }
 
-      if (readLegacyKeys(loaded)) {
+      if (migrateLegacyStorageKeys(raw)) {
         migratedLegacy = true
       }
     }
 
-    if (Array.isArray(loaded.headerSlots)) {
-      const normalized = normalizeHeaderSlots(loaded.headerSlots)
-      loaded.headerSlots = normalized.slots
-      if (normalized.changed) {
-        migratedLegacy = true
-      }
-    }
-    if ('headerSlotsV2' in loaded) {
-      delete (loaded as Record<string, unknown>).headerSlotsV2
-      migratedLegacy = true
-    }
-    if (loaded.measureMode === true) {
-      loaded.measureMode = false
-      migratedLegacy = true
-    }
+    const sanitized = sanitizeLoadedPreferences(raw)
+    this.preferences = sanitized.preferences
 
-    this.preferences = {
-      ...DEFAULT_PREFERENCES,
-      headerSlots: [...DEFAULT_HEADER_SLOTS],
-      ...loaded,
-    }
-
-    if (migratedLegacy) {
+    if (migratedLegacy || sanitized.migrated) {
       this.save()
     }
   }
@@ -160,58 +93,71 @@ export class PreferencesManagerClass {
   }
 
   /**
-   * Retrieves a single preference value.
+   * Retrieves a single preference value (cloning array values to prevent external mutation).
    */
-  public get<K extends keyof UserPreferences>(key: K): UserPreferences[K] {
-    return this.preferences[key] !== undefined ? this.preferences[key] : DEFAULT_PREFERENCES[key]
+  public get<K extends PreferenceKey>(key: K): UserPreferences[K] {
+    const val =
+      this.preferences[key] !== undefined ? this.preferences[key] : DEFAULT_PREFERENCES[key]
+    return clonePreferenceValue(val)
   }
 
   /**
    * Sets a preference value and automatically saves to localStorage.
    */
-  public set<K extends keyof UserPreferences>(key: K, value: UserPreferences[K]): void {
-    if (this.preferences[key] === value) {
+  public set<K extends PreferenceKey>(key: K, value: UserPreferences[K]): void {
+    if (arePreferenceValuesEqual(this.preferences[key], value)) {
       return
     }
 
-    this.preferences[key] = value
+    const cloned = clonePreferenceValue(value)
+    this.preferences[key] = cloned
     this.save()
-    this.notifyListeners(key, value)
+    this.notifyListeners(key, clonePreferenceValue(cloned))
   }
 
-  private applyPreference<K extends keyof UserPreferences>(
+  private stagePreference<K extends PreferenceKey>(
     key: K,
     value: UserPreferences[K],
-  ): boolean {
-    if (this.preferences[key] === value) {
-      return false
+  ): [K, UserPreferences[K]] | null {
+    if (arePreferenceValuesEqual(this.preferences[key], value)) {
+      return null
     }
-    this.preferences[key] = value
-    this.notifyListeners(key, value)
-    return true
+    const cloned = clonePreferenceValue(value)
+    this.preferences[key] = cloned
+    return [key, clonePreferenceValue(cloned)]
   }
 
   /**
-   * Updates multiple preferences in a single batch.
+   * Updates multiple preferences atomically, saving once before notifying subscribers.
    */
   public setMultiple(partial: Partial<UserPreferences>): void {
-    let changed = false
-    for (const key of Object.keys(partial) as (keyof UserPreferences)[]) {
+    const changes: Array<[PreferenceKey, UserPreferences[PreferenceKey]]> = []
+    for (const key of Object.keys(partial) as PreferenceKey[]) {
       const value = partial[key]
-      if (value !== undefined && this.applyPreference(key, value)) {
-        changed = true
+      if (value !== undefined) {
+        const staged = this.stagePreference(key, value)
+        if (staged) {
+          changes.push(staged)
+        }
       }
     }
-    if (changed) {
-      this.save()
+    if (changes.length === 0) {
+      return
+    }
+    this.save()
+    for (const [key, value] of changes) {
+      this.notifyListeners(key, value)
     }
   }
 
   /**
-   * Returns a copy of all current preferences.
+   * Returns a defensive copy of all current preferences.
    */
   public getAll(): UserPreferences {
-    return { ...this.preferences }
+    return {
+      ...this.preferences,
+      headerSlots: [...this.preferences.headerSlots],
+    }
   }
 
   /**
@@ -220,8 +166,8 @@ export class PreferencesManagerClass {
   public reset(): void {
     this.preferences = { ...DEFAULT_PREFERENCES, headerSlots: [...DEFAULT_HEADER_SLOTS] }
     this.save()
-    for (const key of Object.keys(DEFAULT_PREFERENCES) as (keyof UserPreferences)[]) {
-      this.notifyListeners(key, DEFAULT_PREFERENCES[key])
+    for (const key of Object.keys(DEFAULT_PREFERENCES) as PreferenceKey[]) {
+      this.notifyListeners(key, this.get(key))
     }
   }
 
@@ -235,17 +181,14 @@ export class PreferencesManagerClass {
     }
   }
 
-  private notifyListeners<K extends keyof UserPreferences>(
-    key: K,
-    value: UserPreferences[K],
-  ): void {
-    this.listeners.forEach((fn) => {
+  private notifyListeners<K extends PreferenceKey>(key: K, value: UserPreferences[K]): void {
+    for (const fn of Array.from(this.listeners)) {
       try {
         fn(key, value, this.getAll())
       } catch (err) {
         console.error('[PreferencesManager] Listener error:', err)
       }
-    })
+    }
   }
 }
 
