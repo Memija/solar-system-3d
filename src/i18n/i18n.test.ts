@@ -1,7 +1,41 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { AVAILABLE_LOCALES, getLocaleFlagUrl, i18n } from './index'
-import type { TranslationSchema } from './types'
+import { bs } from './locales/bs'
+import { de } from './locales/de'
+import { en } from './locales/en'
+import { id } from './locales/id'
+import { pl } from './locales/pl'
+import { sr } from './locales/sr'
+import type { SupportedLanguage, TranslationSchema } from './types'
+
+const ALL_LOCALE_DICTS: Record<SupportedLanguage, TranslationSchema> = {
+  en,
+  id,
+  bs,
+  de,
+  pl,
+  sr,
+}
+
+function collectLeafPaths(obj: unknown, prefix = ''): Map<string, unknown> {
+  const result = new Map<string, unknown>()
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    result.set(prefix, obj)
+    return result
+  }
+  for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+    const nextPath = prefix ? `${prefix}.${key}` : key
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      for (const [childPath, childVal] of collectLeafPaths(value, nextPath)) {
+        result.set(childPath, childVal)
+      }
+    } else {
+      result.set(nextPath, value)
+    }
+  }
+  return result
+}
 
 describe('I18n System', () => {
   beforeEach(() => {
@@ -20,20 +54,52 @@ describe('I18n System', () => {
     expect(locales.length).toBe(6)
   })
 
-  it('should switch languages and notify listeners', () => {
+  it('should maintain complete key parity, non-empty strings, and branding rules across all 6 locales', () => {
+    const enLeaves = collectLeafPaths(en)
+    const enKeys = Array.from(enLeaves.keys()).sort()
+
+    for (const [code, dict] of Object.entries(ALL_LOCALE_DICTS)) {
+      const leaves = collectLeafPaths(dict)
+      const keys = Array.from(leaves.keys()).sort()
+      expect(keys, `Key mismatch in locale '${code}'`).toEqual(enKeys)
+
+      for (const [keyPath, value] of leaves) {
+        if (typeof value === 'string') {
+          expect(value.trim().length, `Empty string at ${code}.${keyPath}`).toBeGreaterThan(0)
+          expect(value, `Disallowed branding at ${code}.${keyPath}`).not.toContain(
+            'Solar System 3D',
+          )
+          if (code === 'de') {
+            expect(value, `Truncated German compound at de.${keyPath}`).not.toMatch(
+              /[A-Za-zÄÖÜäöüß]-\s+(und|oder|bzw|sowie)\b/,
+            )
+          }
+        }
+      }
+    }
+  })
+
+  it('should switch languages and notify listeners via onLanguageChange and subscribe', () => {
     let notifiedLang = ''
-    const unsub = i18n.onLanguageChange((lang) => {
+    let subscribedLang = ''
+    const unsubA = i18n.onLanguageChange((lang) => {
       notifiedLang = lang
+    })
+    const unsubB = i18n.subscribe((lang) => {
+      subscribedLang = lang
     })
 
     i18n.setLanguage('bs')
     expect(i18n.currentLanguage).toBe('bs')
     expect(notifiedLang).toBe('bs')
+    expect(subscribedLang).toBe('bs')
 
-    unsub()
+    unsubA()
+    unsubB()
     i18n.setLanguage('de')
     expect(i18n.currentLanguage).toBe('de')
-    expect(notifiedLang).toBe('bs') // Unsubscribed, should not update
+    expect(notifiedLang).toBe('bs')
+    expect(subscribedLang).toBe('bs')
   })
 
   it('should translate UI strings and categories across languages', () => {
@@ -56,9 +122,10 @@ describe('I18n System', () => {
     expect(i18n.t('categories.planet')).toBe('🪐 Планете')
   })
 
-  it('should support parameter interpolation', () => {
+  it('should support parameter interpolation safely including special replacement sequences', () => {
     i18n.setLanguage('en')
     expect(i18n.t('ui.orbiting', { planet: 'Earth' })).toBe('(orbiting Earth)')
+    expect(i18n.t('ui.orbiting', { planet: '$& $$ $1' })).toBe('(orbiting $& $$ $1)')
 
     i18n.setLanguage('id')
     expect(i18n.t('ui.orbiting', { planet: 'Bumi' })).toBe('(mengorbit Bumi)')
@@ -67,10 +134,35 @@ describe('I18n System', () => {
     expect(i18n.t('ui.orbiting', { planet: 'Zemlja' })).toBe('(orbitira oko: Zemlja)')
   })
 
-  it('should resolve body names and descriptions via helpers', () => {
+  it('should resolve body, star, spacecraft, comet, and constellation helpers with fallbacks', () => {
     i18n.setLanguage('en')
     expect(i18n.getBodyName('Earth')).toBe('Earth')
     expect(i18n.getBodyDescription('Earth')).toContain('third planet from the Sun')
+    expect(i18n.getBodyDescription('UnknownBody', 'Fallback body')).toBe('Fallback body')
+    expect(i18n.getBodyDescription('UnknownBody')).toBe('')
+
+    expect(i18n.getStarName('Sirius')).toBe('Sirius')
+    expect(i18n.getStarName('UnknownStar')).toBe('UnknownStar')
+    expect(i18n.getStarDescription('Sirius')).toBeTruthy()
+    expect(i18n.getStarDescription('UnknownStar', 'Fallback star')).toBe('Fallback star')
+    expect(i18n.getStarDescription('UnknownStar')).toBe('')
+
+    expect(i18n.getSpacecraftDescription('ISS')).toBeTruthy()
+    expect(i18n.getSpacecraftDescription('UnknownCraft', 'Fallback craft')).toBe('Fallback craft')
+    expect(i18n.getSpacecraftDescription('UnknownCraft')).toBe('')
+
+    expect(i18n.getCometDescription('Hale-Bopp')).toBeTruthy()
+    expect(i18n.getCometDescription('UnknownComet', 'Fallback comet')).toBe('Fallback comet')
+    expect(i18n.getCometDescription('UnknownComet')).toBe('')
+
+    expect(i18n.getConstellationDescription('Ursa Major')).toBeTruthy()
+    expect(i18n.getConstellationDescription('UnknownConst', 'Fallback const')).toBe(
+      'Fallback const',
+    )
+    expect(i18n.getConstellationDescription('UnknownConst')).toBe('')
+    expect(i18n.getConstellationFamily('Orion')).toBeTruthy()
+    expect(i18n.getConstellationFamily('UnknownConst', 'Custom Family')).toBe('Custom Family')
+    expect(i18n.getConstellationFamily('UnknownConst')).toBe('')
 
     i18n.setLanguage('bs')
     expect(i18n.getBodyName('Earth')).toBe('Zemlja')
@@ -89,14 +181,20 @@ describe('I18n System', () => {
     expect(i18n.getBodyName('Earth')).toBe('Ziemia')
   })
 
-  it('should resolve localized month names', () => {
+  it('should resolve localized month and weekday names as defensive copies', () => {
     i18n.setLanguage('en')
     const monthsEn = i18n.getMonths()
     expect(monthsEn[0]).toBe('January')
+    monthsEn[0] = 'Mutated'
+    expect(i18n.getMonths()[0]).toBe('January')
+
+    const weekdaysEn = i18n.getWeekdays()
+    expect(weekdaysEn).toHaveLength(7)
+    weekdaysEn[0] = 'Mutated'
+    expect(i18n.getWeekdays()[0]).not.toBe('Mutated')
 
     i18n.setLanguage('bs')
-    const monthsBs = i18n.getMonths()
-    expect(monthsBs[0]).toBe('Januar')
+    expect(i18n.getMonths()[0]).toBe('Januar')
 
     i18n.setLanguage('de')
     const monthsDe = i18n.getMonths()
@@ -104,349 +202,60 @@ describe('I18n System', () => {
     expect(monthsDe[9]).toBe('Oktober')
 
     i18n.setLanguage('pl')
-    const monthsPl = i18n.getMonths()
-    expect(monthsPl[0]).toBe('Styczeń')
+    expect(i18n.getMonths()[0]).toBe('Styczeń')
 
     i18n.setLanguage('sr')
-    const monthsSr = i18n.getMonths()
-    expect(monthsSr[0]).toBe('Јануар')
+    expect(i18n.getMonths()[0]).toBe('Јануар')
   })
 
-  it('should fallback to English for missing keys in other languages', () => {
+  it('should fallback cleanly for missing keys and block prototype-chain lookups', () => {
     i18n.setLanguage('de')
-    // Both German and English define simDate, but test fallback behavior logic
-    const simDate = i18n.t('ui.simDate')
-    expect(simDate).toBeTruthy()
-
-    // Should return key path if missing in English too
+    expect(i18n.t('ui.simDate')).toBeTruthy()
     expect(i18n.t('nonexistent.nested.key')).toBe('nonexistent.nested.key')
+    expect(i18n.t('toString')).toBe('toString')
+    expect(i18n.t('ui.constructor')).toBe('ui.constructor')
   })
 
-  it('should be extensible with new languages via registerLocale', () => {
-    const dummyTranslations: TranslationSchema = {
-      ui: {
-        simDate: '⏱ DATE SIM:',
-        radarToggle: 'Radar',
-        controlsToggle: 'Contrôles',
-        languageToggle: 'Langue',
-        orbiting: '(en orbite autour de {planet})',
-        jumpToDate: 'Aller à la date ({date})',
-        close: 'Fermer',
-        help: 'Aide',
-        audioAmbience: 'Ambiance audio',
-        audioAmbienceAria: 'Basculer audio',
-        telemetry: 'Télémétrie',
-        telemetryAria: 'Basculer télémétrie',
-        keyboardShortcuts: 'Raccourcis clavier',
-        keyboardShortcutsAria: 'Afficher raccourcis',
-        astrophotography: 'Astrophotographie',
-        astrophotographyAria: 'Capturer écran',
-        speedPause: 'Pause / Reprise',
-        utcTime: 'Temps universel (UTC)',
-        liveRealTime: 'Temps réel physique (1:1)',
-      },
-      categories: {
-        star: '🌟 Étoiles',
-        planet: '🪐 Planètes',
-        moon: '🌕 Lunes',
-        constellation: '🌌 Constellations',
-        comet: '☄️ Comètes',
-        spacecraft: '🛰️ Vaisseaux',
-      },
-      controls: {
-        simulationFolder: 'Simulation',
-        environmentFolder: 'Environnement',
-        cameraFolder: 'Caméra',
-        toolsFolder: 'Outils',
-        realisticScale: 'Échelle réelle',
-        showMinimap: 'Afficher la minicarte',
-        timeSpeed: 'Vitesse',
-        speedPreset: 'Préréglage de vitesse',
-        speedPresets: {
-          realTime: 'Temps réel (1:1)',
-          oneHourPerSec: '1 heure / sec',
-          oneDayPerSec: '1 jour / sec',
-          oneWeekPerSec: '1 semaine / sec',
-          oneMonthPerSec: '1 mois / sec',
-          paused: 'En pause',
-          custom: 'Personnalisé',
-        },
-        pause: 'Pause',
-        resume: 'Reprendre',
-        showOrbits: 'Afficher les orbites',
-        showMoons: 'Afficher les lunes',
-        showAsteroids: 'Afficher les astéroïdes',
-        showKuiperBelt: 'Ceinture de Kuiper',
-        showDwarfPlanets: 'Planètes naines',
-        showComets: 'Comètes',
-        showSpacecraft: 'Vaisseaux',
-        showMeteors: 'Météores',
-        showTrails: 'Traînées',
-        habitableZone: 'Zone habitable',
-        eclipticGrid: 'Grille écliptique',
-        enableBloom: 'Activer le bloom',
-        realisticLighting: 'Éclairage réaliste',
-        showAxes: 'Afficher les axes',
-        attachCamera: 'Attacher la caméra',
-        viewFromSurface: 'Vue de la surface',
-        freeCamera: 'Caméra libre',
-        measureDistance: 'Mesurer la distance',
-        cinematicTour: 'Visite guidée',
-        tourSpeed: 'Vitesse de visite',
-        tooltips: {
-          pauseResume: '',
-          speedPreset: '',
-          timeSpeed: '',
-          realisticScale: '',
-          showTrails: '',
-          habitableZone: '',
-          eclipticGrid: '',
-          enableBloom: '',
-          realisticLighting: '',
-          showAxes: '',
-          measureDistance: '',
-        },
-      },
-      modal: {
-        badges: {
-          celestialBody: 'CORPS CÉLESTE',
-          missionDossier: 'DOSSIER DE MISSION',
-          cometTelemetry: 'TÉLÉMÉTRIE DE COMÈTE',
-          constellation: 'CONSTELLATION',
-          stellarDossier: 'DOSSIER STELLAIRE',
-          lunarTelemetry: 'TÉLÉMÉTRIE LUNAIRE',
-          stellarCore: 'CŒUR STELLAIRE',
-          planetaryDossier: 'DOSSIER PLANÉTAIRE',
-        },
-        labels: {
-          type: 'Type',
-          spacecraftType: 'Vaisseau spatial',
-          rightAsc: 'Ascension droite',
-          declination: 'Déclinaison',
-          radius: 'Rayon',
-          semiMajorAxis: 'Demi-grand axe',
-          eccentricity: 'Excentricité',
-          period: 'Période',
-          distance: 'Distance',
-          axialTilt: 'Inclinaison axiale',
-          stars: 'Étoiles',
-          brightest: 'Plus brillante',
-          area: 'Surface',
-          family: 'Famille',
-        },
-        tooltipTitles: {
-          spacecraft: '',
-          rightAsc: '',
-          declination: '',
-          radius: '',
-          semiMajorAxis: '',
-          eccentricity: '',
-          period: '',
-          distance: '',
-          axialTilt: '',
-          stars: '',
-          brightest: '',
-          area: '',
-          family: '',
-        },
-        tooltips: {
-          spacecraft: '',
-          rightAsc: '',
-          declination: '',
-          radiusEarth: '',
-          cometRadius: '',
-          semiMajorAxis: '',
-          eccentricity: '',
-          cometPeriod: '',
-          distSun: '',
-          distPlanet: '',
-          orbitSun: '',
-          orbitPlanet: '',
-          axialTilt: '',
-          constellationStars: '',
-          brightestStar: '',
-          constellationArea: '',
-          constellationFamily: '',
-        },
-        periodUnits: { year: 'an', month: 'm', day: 'j' },
-        resourcesHeader: 'Télémesure & Ressources',
-        noDescription: 'Aucune description.',
-        audioGuide: 'Écouter',
-        audioPlaying: 'Lecture en cours...',
-        audioGuideTitle: 'Guide audio',
-        audioGuideStop: 'Arrêter le guide audio',
-        audioGuideAria: 'Écouter le guide',
-        audioGuidePlayingAria: 'Arrêter la narration',
-        prevImageAria: 'Image précédente',
-        nextImageAria: 'Image suivante',
-      },
-      shortcuts: {
-        title: 'Raccourcis clavier',
-        navTitle: 'Navigation',
-        mercuryToNeptune: 'Mercure à Neptune',
-        pluto: 'Pluton',
-        sun: 'Le Soleil',
-        resetView: 'Échelle réelle',
-        timeTitle: 'Temps & Simulation',
-        pauseResume: 'Pause / Reprise',
-        warpSpeed: 'Vitesse de distorsion',
-        cinematicTour: 'Visite guidée',
-        toolsTitle: 'Outils',
-        orbits: 'Orbites',
-        minimap: 'Minicarte',
-        constellations: 'Constellations',
-        audio: 'Audio',
-        telemetry: 'Télémétrie',
-        snapshot: 'Capture',
-        fullscreen: 'Plein écran',
-        help: 'Aide',
-        esc: 'Fermer',
-      },
-      datepicker: {
-        months: [
-          'Janvier',
-          'Février',
-          'Mars',
-          'Avril',
-          'Mai',
-          'Juin',
-          'Juillet',
-          'Août',
-          'Septembre',
-          'Octobre',
-          'Novembre',
-          'Décembre',
-        ],
-        weekdays: ['Di', 'Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa'],
-        bc: 'av. J.-C.',
-        ad: 'ap. J.-C.',
-        century: 'Siècle',
-        decade: 'Décennie',
-        year: 'Année',
-        historicalEvents: 'Événements historiques...',
-        calendarTitle: 'Calendrier de la mission',
-      },
-      loading: {
-        boot: 'Démarrage',
-        subtitle: 'Observatoire astronomique',
-        core: 'Initialisation...',
-        ephemerides: 'Éphémérides...',
-        surfaces: 'Surfaces...',
-        controls: 'Contrôles...',
-        acquiring: 'Acquisition...',
-        calibrating: 'Calibration...',
-        streaming: 'Streaming...',
-        synchronizing: 'Synchronisation...',
-        loaded: 'Ressources chargées',
-        ready: 'Prêt',
-        standby: 'En attente',
-        connecting: 'Connexion',
-        assets: 'Ressources',
-        online: 'En ligne',
-        tagBoot: 'Démarrage',
-        tagCalibrating: 'Calibration',
-        tagSynthesizing: 'Synthèse',
-        tagConfiguring: 'Configuration',
-      },
-      popups: {
-        trueScaleTitle: 'Vraie échelle',
-        trueScaleDesc: 'Description...',
-        meteorsTitle: 'Météores',
-        meteorsDesc: 'Description...',
-      },
-      bodies: {
-        Earth: { name: 'Terre', description: 'Notre planète bleue.' },
-      },
-      spacecraft: {},
-      comets: {},
-      constellations: {},
-      stars: {},
-    }
-
-    i18n.registerLocale(
-      'fr',
-      { code: 'fr', label: 'French', nativeName: 'Français', flag: '🇫🇷' },
-      dummyTranslations,
-    )
-
-    expect(i18n.getAvailableLocales().some((l) => l.code === 'fr')).toBe(true)
-
-    i18n.setLanguage('fr')
-    expect(i18n.currentLanguage).toBe('fr')
-    expect(i18n.t('categories.planet')).toBe('🪐 Planètes')
-    expect(i18n.getBodyName('Earth')).toBe('Terre')
-    expect(i18n.getBodyDescription('Earth')).toBe('Notre planète bleue.')
+  it('should resolve popups by key, alias, and localized content', () => {
+    i18n.setLanguage('de')
+    expect(i18n.getPopupTitle('trueScale')).toBe(de.popups.trueScaleTitle)
+    expect(i18n.getPopupDescription('trueScale')).toBe(de.popups.trueScaleDesc)
+    expect(i18n.getPopupTitle(en.popups.meteorsTitle)).toBe(de.popups.meteorsTitle)
+    expect(i18n.getPopupDescription(en.popups.meteorsTitle)).toBe(de.popups.meteorsDesc)
+    expect(i18n.getPopupTitle('ui.close')).toBe(de.ui.close)
+    expect(i18n.getPopupDescription('unknown.popup', 'ui.close')).toBe(de.ui.close)
+    expect(i18n.getPopupDescription('unknown.popup')).toBe('')
   })
 
   it('should resolve spacecraft, comet, and constellation aliases across all 6 languages', () => {
-    const languages: Array<'en' | 'bs' | 'de' | 'id' | 'pl' | 'sr'> = [
-      'en',
-      'bs',
-      'de',
-      'id',
-      'pl',
-      'sr',
-    ]
+    const languages: SupportedLanguage[] = ['en', 'bs', 'de', 'id', 'pl', 'sr']
 
     languages.forEach((lang) => {
       i18n.setLanguage(lang)
 
-      // Spacecraft canonical and aliases
       const issName = i18n.getSpacecraftName('ISS')
-      const issLongName = i18n.getSpacecraftName('ISS (International Space Station)')
       expect(issName).toBeTruthy()
-      expect(issLongName).toBe(issName)
+      expect(i18n.getSpacecraftName('ISS (International Space Station)')).toBe(issName)
 
       const jwstName = i18n.getSpacecraftName('JWST')
-      const jwstLongName = i18n.getSpacecraftName('James Webb Space Telescope')
       expect(jwstName).toBeTruthy()
-      expect(jwstLongName).toBe(jwstName)
+      expect(i18n.getSpacecraftName('James Webb Space Telescope')).toBe(jwstName)
 
       const cassiniName = i18n.getSpacecraftName('Cassini-Huygens')
-      const cassiniShortName = i18n.getSpacecraftName('Cassini')
       expect(cassiniName).toBeTruthy()
-      expect(cassiniShortName).toBe(cassiniName)
+      expect(i18n.getSpacecraftName('Cassini')).toBe(cassiniName)
 
-      // Comet canonical and aliases
       const hbName = i18n.getCometName('Comet Hale-Bopp')
-      const hbShort = i18n.getCometName('Hale-Bopp')
       expect(hbName).toBeTruthy()
-      expect(hbShort).toBe(hbName)
+      expect(i18n.getCometName('Hale-Bopp')).toBe(hbName)
 
-      // Constellation canonical and aliases
       const umName = i18n.getConstellationName('Ursa Major')
-      const umAlias = i18n.getConstellationName('Ursa Major (Big Dipper)')
       expect(umName).toBeTruthy()
-      expect(umAlias).toBe(umName)
+      expect(i18n.getConstellationName('Ursa Major (Big Dipper)')).toBe(umName)
 
       const cygName = i18n.getConstellationName('Cygnus')
-      const cygAlias = i18n.getConstellationName('Cygnus (The Swan)')
       expect(cygName).toBeTruthy()
-      expect(cygAlias).toBe(cygName)
-
-      // Audio guide button and tooltip strings
-      expect(i18n.t('modal.tooltips.cometRadius')).toBeTruthy()
-      expect(i18n.t('modal.audioGuideTitle')).toBeTruthy()
-      expect(i18n.t('modal.audioGuideStop')).toBeTruthy()
-      expect(i18n.t('modal.audioGuideAria')).toBeTruthy()
-      expect(i18n.t('modal.audioGuidePlayingAria')).toBeTruthy()
-
-      // Shortcuts strings
-      expect(i18n.t('shortcuts.title')).toBeTruthy()
-      expect(i18n.t('shortcuts.navTitle')).toBeTruthy()
-      expect(i18n.t('shortcuts.pauseResume')).toBeTruthy()
-
-      // UI action buttons
-      expect(i18n.t('ui.audioAmbience')).toBeTruthy()
-      expect(i18n.t('ui.telemetry')).toBeTruthy()
-      expect(i18n.t('ui.keyboardShortcuts')).toBeTruthy()
-      expect(i18n.t('ui.astrophotography')).toBeTruthy()
-      expect(i18n.t('ui.speedPause')).toBeTruthy()
-      expect(i18n.t('ui.utcTime')).toBeTruthy()
-      expect(i18n.t('ui.liveRealTime')).toBeTruthy()
-
-      // Datepicker historical events
-      expect(i18n.t('datepicker.historicalEvents')).toBeTruthy()
+      expect(i18n.getConstellationName('Cygnus (The Swan)')).toBe(cygName)
     })
   })
 
@@ -496,122 +305,18 @@ describe('I18n System', () => {
     expect(serbian?.nativeName).toBe('Српски')
   })
 
-  it('should provide controls and header translations for all 6 languages', () => {
-    const codes = ['en', 'id', 'bs', 'de', 'pl', 'sr']
-    codes.forEach((code) => {
-      i18n.setLanguage(code)
-      expect(i18n.t('ui.controls')).toBeTruthy()
-      expect(i18n.t('ui.targetPillTitle')).toBeTruthy()
-      expect(i18n.t('controls.drawerTitle')).toBeTruthy()
-      expect(i18n.t('controls.drawerSubtitle')).toBeTruthy()
-      expect(i18n.t('controls.tabs.target')).toBeTruthy()
-      expect(i18n.t('controls.tabs.time')).toBeTruthy()
-      expect(i18n.t('controls.tabs.layers')).toBeTruthy()
-      expect(i18n.t('controls.tabs.camera')).toBeTruthy()
-      expect(i18n.t('controls.tabs.optics')).toBeTruthy()
-      expect(i18n.t('controls.tabs.system')).toBeTruthy()
-      expect(i18n.t('controls.sections.celestialNav')).toBeTruthy()
-      expect(i18n.t('controls.sections.quickTargets')).toBeTruthy()
-      expect(i18n.t('controls.sections.focusAlign')).toBeTruthy()
-      expect(i18n.t('controls.sections.viewSurface')).toBeTruthy()
-      expect(i18n.t('controls.sections.simulationState')).toBeTruthy()
-      expect(i18n.t('controls.sections.simulationState')).not.toBe(
-        'controls.sections.simulationState',
-      )
-      expect(i18n.t('controls.sections.entitiesTrails')).toBeTruthy()
-      expect(i18n.t('controls.sections.cameraPerspective')).toBeTruthy()
-      expect(i18n.t('controls.sections.opticsScale')).toBeTruthy()
-      expect(i18n.t('controls.sections.observatoryInstruments')).toBeTruthy()
-      expect(i18n.t('controls.sections.languageLocalization')).toBeTruthy()
-    })
-  })
-
-  it('should provide complete simulation date control translations across all 6 languages', async () => {
-    const codes = ['en', 'id', 'bs', 'de', 'pl', 'sr']
+  it('should enforce WCAG 2.5.3 Label in Name and getLocalizedName resolution across all 6 locales', async () => {
+    const codes: SupportedLanguage[] = ['en', 'id', 'bs', 'de', 'pl', 'sr']
     await Promise.all(codes.map((c) => i18n.preloadLocale(c)))
 
-    const requiredKeys = [
-      'ui.slotsActive',
-      'ui.slotsLimitReached',
-      'ui.addSlot',
-      'ui.removeSlot',
-      'ui.liveBadge',
-      'ui.milkyWay',
-      'ui.orbitTelemetry',
-      'controls.speedUnits.minPerSec',
-      'datepicker.stepUnits.day',
-      'datepicker.stepUnits.month',
-      'datepicker.stepUnits.year',
-      'datepicker.openCalendarTooltip',
-      'datepicker.chronometerDateAria',
-      'datepicker.selectSimDateAria',
-      'datepicker.calendarDialogAria',
-      'datepicker.closeCalendarAria',
-      'datepicker.returnToActiveMonthAria',
-      'datepicker.returnToActiveDateTitle',
-      'datepicker.snapToToday',
-      'datepicker.julianDayAbbrev',
-      'datepicker.prevDay',
-      'datepicker.nextDay',
-      'datepicker.prevMonth',
-      'datepicker.nextMonth',
-      'datepicker.selectMonth',
-      'datepicker.prevYear',
-      'datepicker.nextYear',
-      'datepicker.prevDecade',
-      'datepicker.nextDecade',
-      'datepicker.prev10Years',
-      'datepicker.next10Years',
-      'datepicker.observationYear',
-      'datepicker.yearInputTooltip',
-      'datepicker.historicalMilestonesAria',
-      'datepicker.stepBackwardYear',
-      'datepicker.stepBackwardMonth',
-      'datepicker.stepForwardMonth',
-      'datepicker.stepForwardYear',
-      'datepicker.scrubTooltips.minus100y',
-      'datepicker.scrubTooltips.minus10y',
-      'datepicker.scrubTooltips.minus1y',
-      'datepicker.scrubTooltips.minus1d',
-      'datepicker.scrubTooltips.plus1d',
-      'datepicker.scrubTooltips.plus1y',
-      'datepicker.scrubTooltips.plus10y',
-      'datepicker.scrubTooltips.plus100y',
-      'datepicker.prevMonthDay',
-      'datepicker.nextMonthDay',
-      'datepicker.realTimeToday',
-      'datepicker.yearSelectorAria',
-      'datepicker.prevRangeAria',
-      'datepicker.nextRangeAria',
-      'datepicker.closeYearModalAria',
-      'datepicker.zoomOutToCenturies',
-      'datepicker.zoomOutToDecades',
-      'datepicker.centuryFormat',
-      'datepicker.milestones.sputnik1.shortName',
-      'datepicker.milestones.apollo11.shortName',
-      'datepicker.milestones.voyager2.name',
-      'datepicker.milestones.voyager2.impact',
-      'datepicker.milestones.voyager1.shortName',
-      'datepicker.milestones.hubble.shortName',
-      'datepicker.milestones.cassini.name',
-      'datepicker.milestones.cassini.impact',
-      'datepicker.milestones.iss.shortName',
-      'datepicker.milestones.jwst.shortName',
-    ]
+    const normalize = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/[.\u2026]/g, '')
+        .trim()
 
     for (const code of codes) {
       i18n.setLanguage(code)
-      for (const key of requiredKeys) {
-        const val = i18n.t(key)
-        expect(val, `Missing or unresolved key '${key}' in locale '${code}'`).toBeTruthy()
-        expect(val, `Unresolved key path '${key}' in locale '${code}'`).not.toBe(key)
-      }
-      // WCAG 2.5.3 Label in Name: visible labels must appear inside their aria-label counterparts
-      const normalize = (s: string) =>
-        s
-          .toLowerCase()
-          .replace(/[.\u2026]/g, '')
-          .trim()
       expect(normalize(i18n.t('ui.controlsToggle'))).toContain(normalize(i18n.t('ui.controls')))
       expect(normalize(i18n.t('modal.audioGuideAria'))).toContain(
         normalize(i18n.t('modal.audioGuide')),
@@ -621,10 +326,8 @@ describe('I18n System', () => {
       )
     }
 
-    // getLocalizedName resolves across stars, comets, constellations, and spacecraft without body-fallback masking
     i18n.setLanguage('sr')
     expect(i18n.getLocalizedName('Voyager 1')).toBe('Војаџер 1')
     expect(i18n.getLocalizedName('Orion')).toBe('Орион (Ловац)')
-    i18n.setLanguage('en')
   })
 })

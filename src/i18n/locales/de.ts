@@ -549,7 +549,7 @@ export const de: TranslationSchema = {
     Saturn: {
       name: 'Saturn',
       description:
-        'Saturn ist der sechste Planet von der Sonne und der zweitgrößte im Sonnensystem. Er ist weltberühmt für sein atemberaubendes, filigranes Ringsystem aus Eis- und Gesteinsteilchen.',
+        'Saturn ist der sechste Planet von der Sonne und der zweitgrößte im Sonnensystem. Er ist weltberühmt für sein atemberaubendes, filigranes Ringsystem aus Eisteilchen und Gesteinsteilchen.',
     },
     Mimas: {
       name: 'Mimas',

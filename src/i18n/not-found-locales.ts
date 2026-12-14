@@ -1,13 +1,13 @@
 import { APP_STORAGE_KEY } from '../config/app-config'
-import type { SupportedLanguage } from './types'
+import {
+  AVAILABLE_LOCALES,
+  DEFAULT_LOCALE,
+  detectBrowserLanguage,
+  isSupportedLanguage,
+} from './locale-meta'
+import type { BuiltInLocaleInfo, SupportedLanguage } from './types'
 
-export interface NotFoundLocaleMeta {
-  code: SupportedLanguage
-  label: string
-  nativeName: string
-  flag: string
-  flagFile: string
-}
+export type NotFoundLocaleMeta = BuiltInLocaleInfo
 
 export interface NotFoundTranslations {
   pageTitle: string
@@ -28,20 +28,7 @@ export interface NotFoundTranslations {
   orreryAriaLabel: string
 }
 
-export const NOT_FOUND_LOCALES: readonly NotFoundLocaleMeta[] = [
-  {
-    code: 'id',
-    label: 'Indonesian',
-    nativeName: 'Bahasa Indonesia',
-    flag: '🇮🇩',
-    flagFile: 'id.png',
-  },
-  { code: 'bs', label: 'Bosnian', nativeName: 'Bosanski', flag: '🇧🇦', flagFile: 'ba.png' },
-  { code: 'de', label: 'German', nativeName: 'Deutsch', flag: '🇩🇪', flagFile: 'de.png' },
-  { code: 'en', label: 'English', nativeName: 'English', flag: '🇬🇧', flagFile: 'gb.png' },
-  { code: 'pl', label: 'Polish', nativeName: 'Polski', flag: '🇵🇱', flagFile: 'pl.png' },
-  { code: 'sr', label: 'Serbian', nativeName: 'Српски', flag: '🇷🇸', flagFile: 'rs.png' },
-]
+export const NOT_FOUND_LOCALES: readonly NotFoundLocaleMeta[] = AVAILABLE_LOCALES
 
 export const NOT_FOUND_TRANSLATIONS: Record<SupportedLanguage, NotFoundTranslations> = {
   en: {
@@ -160,13 +147,7 @@ export const NOT_FOUND_TRANSLATIONS: Record<SupportedLanguage, NotFoundTranslati
   },
 }
 
-const SUPPORTED_SET = new Set<string>(NOT_FOUND_LOCALES.map((l) => l.code))
-
-export function isSupportedNotFoundLanguage(
-  code: string | null | undefined,
-): code is SupportedLanguage {
-  return typeof code === 'string' && SUPPORTED_SET.has(code)
-}
+export const isSupportedNotFoundLanguage = isSupportedLanguage
 
 export function detectNotFoundLanguage(): SupportedLanguage {
   try {
@@ -187,26 +168,7 @@ export function detectNotFoundLanguage(): SupportedLanguage {
     // Ignore storage errors (private browsing / restricted environments)
   }
 
-  if (typeof navigator !== 'undefined' && navigator.language) {
-    const bl = navigator.language.toLowerCase()
-    if (bl.startsWith('id')) {
-      return 'id'
-    }
-    if (bl.startsWith('bs') || bl.startsWith('hr') || bl.startsWith('sh') || bl.startsWith('cnr')) {
-      return 'bs'
-    }
-    if (bl.startsWith('de')) {
-      return 'de'
-    }
-    if (bl.startsWith('pl')) {
-      return 'pl'
-    }
-    if (bl.startsWith('sr')) {
-      return 'sr'
-    }
-  }
-
-  return 'en'
+  return detectBrowserLanguage()
 }
 
 export function persistNotFoundLanguage(lang: SupportedLanguage): void {
@@ -230,8 +192,5 @@ export function persistNotFoundLanguage(lang: SupportedLanguage): void {
 }
 
 export function getNotFoundLocaleMeta(lang: SupportedLanguage): NotFoundLocaleMeta {
-  return (
-    NOT_FOUND_LOCALES.find((l) => l.code === lang) ??
-    NOT_FOUND_LOCALES.find((l) => l.code === 'en')!
-  )
+  return NOT_FOUND_LOCALES.find((l) => l.code === lang) ?? DEFAULT_LOCALE
 }
