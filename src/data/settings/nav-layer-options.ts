@@ -8,8 +8,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     fallbackTitle: 'Celestial Target Navigation',
     categoryKey: 'controls.tabs.target',
     fallbackCategory: 'Target Ephemeris',
-    summary:
-      'Target, track, and align the camera to planets, moons, and spacecraft with JPL ephemerides.',
   },
   pauseResume: {
     id: 'pauseResume',
@@ -19,8 +17,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.time',
     fallbackCategory: 'Simulation Dynamics',
     kbd: 'Space',
-    summary:
-      'Freezes simulation time across the solar system to inspect exact planetary alignments.',
   },
   speedPresets: {
     id: 'speedPresets',
@@ -29,7 +25,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     fallbackTitle: 'Astronomical Speed Presets',
     categoryKey: 'controls.tabs.time',
     fallbackCategory: 'Simulation Dynamics',
-    summary: 'Calibrated time-warp presets from 1:1 real-time up to 1 month per second.',
   },
   timeSpeed: {
     id: 'timeSpeed',
@@ -39,7 +34,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.time',
     fallbackCategory: 'Simulation Dynamics',
     kbd: '[ / ]',
-    summary: 'Adjust forward simulation speed smoothly in fine 0.005 day/s increments.',
   },
   jumpToDate: {
     id: 'jumpToDate',
@@ -48,8 +42,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     fallbackTitle: 'Observation Date',
     categoryKey: 'controls.tabs.time',
     fallbackCategory: 'Simulation Dynamics',
-    summary:
-      'Calculate authentic planetary coordinates for any historical or future date across millennia.',
   },
   ephemeris: {
     id: 'ephemeris',
@@ -58,8 +50,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     fallbackTitle: 'Ephemeris',
     categoryKey: 'datepicker.chronometerTitle',
     fallbackCategory: 'Astronavigation Chronometer',
-    summary:
-      'A reference table of calculated celestial coordinates used to determine exact positions of the Sun, Moon, planets, comets, and spacecraft at any historical or future date.',
   },
   showOrbits: {
     id: 'showOrbits',
@@ -69,7 +59,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.layers',
     fallbackCategory: 'Celestial Layer',
     kbd: 'O',
-    summary: 'Toggles elliptical Keplerian orbital trajectory paths for all celestial bodies.',
   },
   showMoons: {
     id: 'showMoons',
@@ -79,8 +68,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.layers',
     fallbackCategory: 'Celestial Layer',
     kbd: 'N',
-    summary:
-      'Displays 3D models and orbital positions for natural satellites orbiting host worlds.',
   },
   showConstellations: {
     id: 'showConstellations',
@@ -90,8 +77,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.layers',
     fallbackCategory: 'Celestial Layer',
     kbd: 'C',
-    summary:
-      'Displays classical celestial constellations and stellar asterism lines on the night sky sphere.',
   },
   showAsteroids: {
     id: 'showAsteroids',
@@ -101,7 +86,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.layers',
     fallbackCategory: 'Celestial Layer',
     kbd: 'E',
-    summary: 'Renders the main asteroid belt between Mars and Jupiter with Kirkwood gaps.',
   },
   showKuiperBelt: {
     id: 'showKuiperBelt',
@@ -111,8 +95,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.layers',
     fallbackCategory: 'Celestial Layer',
     kbd: 'U',
-    summary:
-      'Visualizes the outer disc of icy bodies, dwarf planets, and comets extending past Neptune.',
   },
   showDwarfPlanets: {
     id: 'showDwarfPlanets',
@@ -122,7 +104,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.layers',
     fallbackCategory: 'Celestial Layer',
     kbd: 'W',
-    summary: 'Toggles dwarf planets including Ceres, Pluto, Eris, Haumea, and Makemake.',
   },
   showComets: {
     id: 'showComets',
@@ -132,7 +113,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.layers',
     fallbackCategory: 'Celestial Layer',
     kbd: 'Q',
-    summary: 'Renders periodic comets with dynamic solar-wind ion and dust tails.',
   },
   showSpacecraft: {
     id: 'showSpacecraft',
@@ -142,8 +122,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.layers',
     fallbackCategory: 'Celestial Layer',
     kbd: 'J',
-    summary:
-      'Visualizes historic explorer trajectories including Voyager 1, Cassini, and New Horizons.',
   },
   showMeteors: {
     id: 'showMeteors',
@@ -153,8 +131,6 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.layers',
     fallbackCategory: 'Celestial Layer',
     kbd: 'Y',
-    summary:
-      "Renders atmospheric shooting star radiants streaking across Earth's upper atmosphere.",
   },
   showTrails: {
     id: 'showTrails',
@@ -164,7 +140,5 @@ export const NAV_LAYER_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.layers',
     fallbackCategory: 'Celestial Layer',
     kbd: 'I',
-    summary:
-      'Draws dynamic velocity trails behind moving worlds highlighting orbital speed differentials.',
   },
 }

@@ -20,13 +20,10 @@ export type {
 } from './setting-options-data'
 export {
   buildTelemetryDetailListHtml,
-  EPHEMERIS_TIME_DETAILS,
   getEphemerisTimeDetails,
   getSettingOptionInfo,
   getTelemetryMetricDetails,
   SETTING_OPTIONS_INFO,
-  SETTING_SUMMARIES,
-  TELEMETRY_METRIC_DETAILS,
 } from './setting-options-data'
 export type {
   CelestialBodyData,

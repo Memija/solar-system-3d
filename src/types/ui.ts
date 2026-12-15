@@ -127,7 +127,7 @@ export interface SettingOptionInfo {
   categoryKey: string
   fallbackCategory: string
   kbd?: string
-  summary: string
+  summary?: string
 }
 
 export interface ResolvedSettingOptionInfo {

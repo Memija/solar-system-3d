@@ -9,8 +9,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.camera',
     fallbackCategory: 'Camera Perspective',
     kbd: 'A',
-    summary:
-      'Locks camera tracking onto the target body while allowing full 3D orbital inspection.',
   },
   surfaceView: {
     id: 'surfaceView',
@@ -20,8 +18,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.camera',
     fallbackCategory: 'Camera Perspective',
     kbd: 'V',
-    summary:
-      'Places the observer on the equator of the target world looking outward at the horizon.',
   },
   freeCamera: {
     id: 'freeCamera',
@@ -31,7 +27,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.camera',
     fallbackCategory: 'Camera Perspective',
     kbd: 'D',
-    summary: 'Detaches the camera for unconstrained six-degrees-of-freedom flight across space.',
   },
   cinematicTour: {
     id: 'cinematicTour',
@@ -41,8 +36,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.camera',
     fallbackCategory: 'Camera Perspective',
     kbd: 'T',
-    summary:
-      'Automated cinematic tour visiting solar system highlights sequentially with smooth flybys.',
   },
   tourSpeed: {
     id: 'tourSpeed',
@@ -51,7 +44,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     fallbackTitle: 'Tour Dwell Interval',
     categoryKey: 'controls.tabs.camera',
     fallbackCategory: 'Camera Perspective',
-    summary: 'Adjusts the dwell duration spent orbiting each celestial body during the grand tour.',
   },
   realisticDistances: {
     id: 'realisticDistances',
@@ -61,7 +53,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.optics',
     fallbackCategory: 'Optics & Scale',
     kbd: 'R',
-    summary: 'Switches between artistic viewable spacing and true 1:1 astronomical physical scale.',
   },
   showHabitableZone: {
     id: 'showHabitableZone',
@@ -71,8 +62,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.optics',
     fallbackCategory: 'Optics & Scale',
     kbd: 'Z',
-    summary:
-      'Visualizes the circumstellar Goldilocks zone where liquid water can exist on planets.',
   },
   showEclipticGrid: {
     id: 'showEclipticGrid',
@@ -82,8 +71,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.optics',
     fallbackCategory: 'Optics & Scale',
     kbd: 'G',
-    summary:
-      "Displays the fundamental reference plane defined by Earth's orbital plane around the Sun.",
   },
   enableBloom: {
     id: 'enableBloom',
@@ -93,7 +80,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.optics',
     fallbackCategory: 'Optics & Scale',
     kbd: 'B',
-    summary: 'Toggles HDR atmospheric glow, solar flare radiance, and emissive surface bloom.',
   },
   realisticLighting: {
     id: 'realisticLighting',
@@ -103,8 +89,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.optics',
     fallbackCategory: 'Optics & Scale',
     kbd: 'L',
-    summary:
-      'Simulates true inverse-square solar radiation falloff with realistic planetary shadows.',
   },
   showAxes: {
     id: 'showAxes',
@@ -114,8 +98,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.optics',
     fallbackCategory: 'Optics & Scale',
     kbd: 'X',
-    summary:
-      'Overlays 3D Cartesian coordinate axes (X: Red, Y: Green, Z: Blue) centered on the Sun.',
   },
   minimap: {
     id: 'minimap',
@@ -125,8 +107,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.system',
     fallbackCategory: 'System Instrument',
     kbd: 'M',
-    summary:
-      'Toggles the top-down tactical radar display in the lower-right corner showing nearby bodies.',
   },
   telemetry: {
     id: 'telemetry',
@@ -136,8 +116,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.system',
     fallbackCategory: 'System Instrument',
     kbd: 'P',
-    summary:
-      'Displays real-time graphics performance metrics including FPS (Frames Per Second), draw calls, and GPU (Graphics Processing Unit) load.',
   },
   measureMode: {
     id: 'measureMode',
@@ -146,8 +124,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     fallbackTitle: 'Distance Measuring Tool',
     categoryKey: 'controls.tabs.system',
     fallbackCategory: 'System Instrument',
-    summary:
-      'Measures real-time astronomical distances in AU and million km between any two selected celestial bodies.',
   },
   audio: {
     id: 'audio',
@@ -157,8 +133,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.system',
     fallbackCategory: 'System Instrument',
     kbd: 'S',
-    summary:
-      'Procedural deep-space ambience and interface cues. Space itself is silent; this is an artistic sonification.',
   },
   fullscreen: {
     id: 'fullscreen',
@@ -168,7 +142,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.system',
     fallbackCategory: 'System Instrument',
     kbd: 'F',
-    summary: 'Expands the observatory to fill the entire screen for an immersive view.',
   },
   snapshot: {
     id: 'snapshot',
@@ -178,7 +151,6 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.system',
     fallbackCategory: 'System Instrument',
     kbd: 'K',
-    summary: 'Captures the current view as an image file.',
   },
   shortcuts: {
     id: 'shortcuts',
@@ -188,6 +160,5 @@ export const CAMERA_SYSTEM_OPTIONS_INFO: Record<string, SettingOptionInfo> = {
     categoryKey: 'controls.tabs.system',
     fallbackCategory: 'System Instrument',
     kbd: '?',
-    summary: 'Lists every keyboard shortcut available in the observatory.',
   },
 }

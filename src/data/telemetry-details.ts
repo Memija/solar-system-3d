@@ -1,15 +1,11 @@
-import { i18n, isSupportedLanguage } from '../i18n'
-import type { SupportedLanguage } from '../i18n/types'
+import { i18n } from '../i18n'
 import type {
   EphemerisTimeDetails,
   TelemetryMetricDetailItem,
   TelemetryMetricDetails,
   TelemetryMetricKey,
 } from '../types'
-import { EPHEMERIS_TIME_DETAILS } from './telemetry/ephemeris-time-details'
-import { TELEMETRY_METRIC_DETAILS } from './telemetry/telemetry-metric-details'
 
-export { EPHEMERIS_TIME_DETAILS, TELEMETRY_METRIC_DETAILS }
 export type {
   EphemerisTimeDetails,
   TelemetryMetricDetailItem,
@@ -17,22 +13,50 @@ export type {
   TelemetryMetricKey,
 }
 
-function resolveTelemetryLanguage(): SupportedLanguage {
-  const currentLang = i18n.currentLanguage
-  return isSupportedLanguage(currentLang) ? currentLang : 'en'
+const TELEMETRY_METRIC_ORDER: readonly TelemetryMetricKey[] = [
+  'fps',
+  'ms',
+  'calls',
+  'tris',
+  'tex',
+  'mem',
+]
+
+const TELEMETRY_METRIC_BADGES: Record<TelemetryMetricKey, string> = {
+  fps: 'FPS',
+  ms: 'ms',
+  calls: 'Calls',
+  tris: 'Tris',
+  tex: 'Tex',
+  mem: 'Mem',
 }
 
 export function getEphemerisTimeDetails(): EphemerisTimeDetails {
-  return EPHEMERIS_TIME_DETAILS[resolveTelemetryLanguage()]
+  return {
+    jdBadge: i18n.t('ephemerisTime.jdBadge'),
+    jdTitle: i18n.t('ephemerisTime.jdTitle'),
+    jdDesc: i18n.t('ephemerisTime.jdDesc'),
+    j2000Badge: i18n.t('ephemerisTime.j2000Badge'),
+    j2000Title: i18n.t('ephemerisTime.j2000Title'),
+    j2000Desc: i18n.t('ephemerisTime.j2000Desc'),
+  }
 }
 
 export function getTelemetryMetricDetails(): TelemetryMetricDetails {
-  return TELEMETRY_METRIC_DETAILS[resolveTelemetryLanguage()]
+  return TELEMETRY_METRIC_ORDER.reduce((acc, key) => {
+    acc[key] = {
+      key,
+      badge: TELEMETRY_METRIC_BADGES[key],
+      title: i18n.t(`telemetryMetrics.${key}.title`),
+      desc: i18n.t(`telemetryMetrics.${key}.desc`),
+    }
+    return acc
+  }, {} as TelemetryMetricDetails)
 }
 
 export function buildTelemetryDetailListHtml(): string {
   const details = getTelemetryMetricDetails()
-  const items = [details.fps, details.ms, details.calls, details.tris, details.tex, details.mem]
+  const items = TELEMETRY_METRIC_ORDER.map((key) => details[key])
   return `
         <div class="ephemeris-detail-list telemetry-detail-list">
             ${items

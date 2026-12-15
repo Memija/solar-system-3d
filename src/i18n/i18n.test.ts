@@ -71,7 +71,7 @@ describe('I18n System', () => {
           )
           if (code === 'de') {
             expect(value, `Truncated German compound at de.${keyPath}`).not.toMatch(
-              /[A-Za-zÄÖÜäöüß]-\s+(und|oder|bzw|sowie)\b/,
+              /[A-Za-zÄÖÜäöüß]-(?:,|\s+(?:und|oder|bzw|sowie)\b)/,
             )
           }
         }

@@ -6,6 +6,13 @@ import type {
 import type { DatepickerTranslations, MilestoneTranslation } from './schema/datepicker-types'
 import type { ModalTranslations } from './schema/modal-types'
 import type {
+  EphemerisTimeTranslations,
+  SettingOptionId,
+  SettingSummaryTranslations,
+  TelemetryMetricCopyItem,
+  TelemetryMetricsTranslations,
+} from './schema/observatory-info-types'
+import type {
   CategoryTranslations,
   LoadingTranslations,
   PopupsTranslations,
@@ -17,13 +24,18 @@ export type {
   CategoryTranslations,
   ControlsTranslations,
   DatepickerTranslations,
+  EphemerisTimeTranslations,
   JourneyTranslations,
   LoadingTranslations,
   MeasurementTranslations,
   MilestoneTranslation,
   ModalTranslations,
   PopupsTranslations,
+  SettingOptionId,
+  SettingSummaryTranslations,
   ShortcutsTranslations,
+  TelemetryMetricCopyItem,
+  TelemetryMetricsTranslations,
   UiTranslations,
 }
 
@@ -61,6 +73,9 @@ export interface TranslationSchema {
   loading: LoadingTranslations
   measurement: MeasurementTranslations
   journey: JourneyTranslations
+  settingSummaries: SettingSummaryTranslations
+  ephemerisTime: EphemerisTimeTranslations
+  telemetryMetrics: TelemetryMetricsTranslations
   bodies: Record<string, ItemTranslation>
   spacecraft: Record<string, ItemTranslation>
   comets: Record<string, ItemTranslation>
