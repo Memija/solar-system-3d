@@ -1,32 +1,25 @@
 import type { UserPreferences } from '../types'
 
-export interface AppConfig {
-  name: string
-  version: string
-  storageKey: string
-}
-
 export const APP_STORAGE_KEY = 'solar-system-3d'
-
-export const APP_CONFIG: AppConfig = {
-  name: 'Solar System 3D',
-  version: '1.0.0',
-  storageKey: APP_STORAGE_KEY,
-}
+export const LEGACY_LANGUAGE_STORAGE_KEY = 'solar_system_language'
 
 export const MAX_HEADER_SLOTS = 8
 
-export const DEFAULT_HEADER_SLOTS: readonly string[] = [
+export const LOCKED_HEADER_SLOTS: readonly string[] = Object.freeze([
   'cinematicTour',
   'measureMode',
+])
+
+export const DEFAULT_HEADER_SLOTS: readonly string[] = Object.freeze([
+  ...LOCKED_HEADER_SLOTS,
   'minimap',
   'snapshot',
   'audio',
   'telemetry',
   'shortcuts',
-]
+])
 
-export const DEFAULT_PREFERENCES: Readonly<UserPreferences> = {
+export const DEFAULT_PREFERENCES: Readonly<UserPreferences> = Object.freeze({
   telemetry: true,
   measureMode: false,
   language: 'en',
@@ -51,9 +44,10 @@ export const DEFAULT_PREFERENCES: Readonly<UserPreferences> = {
   maxFps: 0,
   adaptiveResolution: true,
   headerSlots: [...DEFAULT_HEADER_SLOTS],
-}
+})
+Object.freeze(DEFAULT_PREFERENCES.headerSlots)
 
-export const PREWARM_WORLD_TEXTURES: readonly string[] = [
+export const PREWARM_WORLD_TEXTURES: readonly string[] = Object.freeze([
   'Mercury',
   'Venus',
   'Mars',
@@ -61,4 +55,4 @@ export const PREWARM_WORLD_TEXTURES: readonly string[] = [
   'Saturn',
   'Uranus',
   'Neptune',
-]
+])

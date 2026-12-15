@@ -2,13 +2,17 @@
  * Pure preference validation, legacy localStorage migration, and header-slot normalization.
  */
 
-import { DEFAULT_HEADER_SLOTS, DEFAULT_PREFERENCES, MAX_HEADER_SLOTS } from '../config/app-config'
+import {
+  DEFAULT_HEADER_SLOTS,
+  DEFAULT_PREFERENCES,
+  LEGACY_LANGUAGE_STORAGE_KEY,
+  LOCKED_HEADER_SLOTS,
+  MAX_HEADER_SLOTS,
+} from '../config/app-config'
 import type { UserPreferences } from '../types'
 
-const LOCKED_HEADER_SLOTS = ['cinematicTour', 'measureMode'] as const
-
 const LEGACY_KEYS = {
-  language: 'solar_system_language',
+  language: LEGACY_LANGUAGE_STORAGE_KEY,
   audio: 'solar_system_audio_enabled',
   lighting: 'solar_system_realistic_lighting_v1',
 } as const

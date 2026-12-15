@@ -1,4 +1,4 @@
-import { APP_STORAGE_KEY } from '../config/app-config'
+import { APP_STORAGE_KEY, LEGACY_LANGUAGE_STORAGE_KEY } from '../config/app-config'
 import {
   AVAILABLE_LOCALES,
   DEFAULT_LOCALE,
@@ -159,7 +159,7 @@ export function detectNotFoundLanguage(): SupportedLanguage {
           return parsed.language
         }
       }
-      const legacy = window.localStorage.getItem('solar_system_language')
+      const legacy = window.localStorage.getItem(LEGACY_LANGUAGE_STORAGE_KEY)
       if (isSupportedNotFoundLanguage(legacy)) {
         return legacy
       }
