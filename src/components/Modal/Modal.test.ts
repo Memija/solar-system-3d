@@ -610,4 +610,32 @@ describe('Modal Localization & Audio Guide', () => {
     infoBtn.click()
     expect(modal.tooltipElement.style.display).toBe('none')
   })
+
+  it('uses localized display names for single-image and multi-image gallery alt attributes', () => {
+    const iss = SpacecraftDataList.find((s) => s.name === 'ISS (International Space Station)')!
+    i18n.setLanguage('de')
+    modal.show(iss)
+
+    const singleImg = modal.contentElement.querySelector<HTMLImageElement>('.gallery-img')
+    expect(singleImg?.alt).toBe('Internationale Raumstation (ISS)')
+
+    i18n.setLanguage('sr')
+    modal.show({
+      name: 'Earth',
+      radius: 2,
+      distance: 130,
+      period: 1,
+      color: 0x38bdf8,
+      imageUrl: 'images/a.webp',
+      images: ['images/a.webp', 'images/b.webp'],
+    })
+
+    const multiImgs = modal.contentElement.querySelectorAll<HTMLImageElement>('.gallery-img')
+    expect(multiImgs).toHaveLength(2)
+    expect(multiImgs[0].alt).toBe('Земља (1/2)')
+    expect(multiImgs[1].alt).toBe('Земља (2/2)')
+    expect(multiImgs[0].alt).not.toContain('visual')
+
+    i18n.setLanguage('en')
+  })
 })

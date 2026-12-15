@@ -45,7 +45,6 @@ export interface OrbitalBodyData extends CelestialDisplayMeta {
 export type MoonData = OrbitalBodyData
 
 export interface CelestialBodyData extends OrbitalBodyData {
-  description: string
   imageUrl: string
   moons?: MoonData[]
   ra?: number

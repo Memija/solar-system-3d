@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { i18n } from '../i18n'
+import { en } from '../i18n/locales/en'
 import { MajorConstellations } from './constellation-data'
 
 describe('ConstellationData', () => {
@@ -13,6 +14,8 @@ describe('ConstellationData', () => {
       expect(c.area).toBeGreaterThan(0)
       expect(c.brightestStar).toBeTruthy()
       expect(c.family).toBeTruthy()
+      expect(en.constellations[c.name]?.name.trim().length).toBeGreaterThan(0)
+      expect(en.constellations[c.name]?.description.trim().length).toBeGreaterThan(0)
 
       // All star coordinates must be astronomically valid
       c.stars.forEach((star) => {

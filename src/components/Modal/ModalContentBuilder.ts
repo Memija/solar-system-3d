@@ -28,18 +28,24 @@ interface StatChipDescriptor {
   subValue?: string
 }
 
-export function buildGalleryHtml<TModal>(data: ModalInputData<TModal>): string {
+export function buildGalleryHtml<TModal>(
+  data: ModalInputData<TModal>,
+  displayName?: string,
+): string {
+  const altBase = displayName || data.name
   if (data.images && data.images.length > 0) {
+    const total = data.images.length
     const imagesHtml = data.images
-      .map(
-        (img: string, index: number) => `
-          <img src="${formatImageUrl(img)}" alt="${escapeAttr(data.name)} visual ${index + 1}" class="gallery-img" data-index="${index}">
-        `,
-      )
+      .map((img: string, index: number) => {
+        const altText = total > 1 ? `${altBase} (${index + 1}/${total})` : altBase
+        return `
+          <img src="${formatImageUrl(img)}" alt="${escapeAttr(altText)}" class="gallery-img" data-index="${index}">
+        `
+      })
       .join('')
 
     const navHtml =
-      data.images.length > 1
+      total > 1
         ? `
           <button type="button" class="gallery-btn prev-btn" aria-label="${escapeAttr(i18n.t('modal.prevImageAria') || 'Previous image')}"><span aria-hidden="true">❮</span></button>
           <button type="button" class="gallery-btn next-btn" aria-label="${escapeAttr(i18n.t('modal.nextImageAria') || 'Next image')}"><span aria-hidden="true">❯</span></button>
@@ -49,7 +55,7 @@ export function buildGalleryHtml<TModal>(data: ModalInputData<TModal>): string {
     return `<div class="gallery-container">${imagesHtml}${navHtml}</div>`
   }
   if (data.imageUrl) {
-    return `<div class="gallery-container"><img src="${formatImageUrl(data.imageUrl)}" alt="${escapeAttr(data.name)}" class="gallery-img"></div>`
+    return `<div class="gallery-container"><img src="${formatImageUrl(data.imageUrl)}" alt="${escapeAttr(altBase)}" class="gallery-img"></div>`
   }
   return ''
 }

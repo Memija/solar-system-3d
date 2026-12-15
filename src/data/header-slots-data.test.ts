@@ -1,8 +1,10 @@
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { i18n } from '../i18n'
 import { PreferencesManager } from '../store/preferences-manager'
 import type { HeaderSlotUIContext } from '../types'
+import { createSceneToggleSlot } from './header-slots/slot-helpers'
 import { AVAILABLE_HEADER_SLOTS, stripShortcutFromLabel } from './header-slots-data'
 
 function createMockUI(): HeaderSlotUIContext {
@@ -194,5 +196,153 @@ describe('header-slots-data', () => {
     const audioIcon = byId('audio').icon
     expect(typeof audioIcon === 'function' ? audioIcon(ui) : audioIcon).toContain('<svg')
     expect(byId('shortcuts').getState!(ui)).toBe(true)
+  })
+
+  it('defines unique slot IDs, DOM IDs, and valid i18n labelKeys across all slots', () => {
+    const ids = new Set<string>()
+    const domIds = new Set<string>()
+    i18n.setLanguage('en')
+
+    for (const slot of AVAILABLE_HEADER_SLOTS) {
+      expect(ids.has(slot.id), `Duplicate slot id: ${slot.id}`).toBe(false)
+      ids.add(slot.id)
+      if (slot.domId) {
+        expect(domIds.has(slot.domId), `Duplicate domId: ${slot.domId}`).toBe(false)
+        domIds.add(slot.domId)
+      }
+      const translated = i18n.t(slot.labelKey)
+      expect(translated, `Unresolved labelKey ${slot.labelKey}`).not.toBe(slot.labelKey)
+      expect(translated.trim().length).toBeGreaterThan(0)
+    }
+  })
+
+  it('covers attachCamera edge cases, meteors hook, fullscreen enter/exit, and scene-toggle this binding', () => {
+    const ui = createMockUI()
+    const byId = (id: string) => AVAILABLE_HEADER_SLOTS.find((s) => s.id === id)!
+
+    // attachCamera returns early when cameraTarget is empty
+    ui.cameraTarget = ''
+    byId('attachCamera').action(ui)
+    expect(ui.sceneManager!.focusOnBody).not.toHaveBeenCalled()
+
+    // attachCamera prefers focusCurrentTarget when present
+    ui.cameraTarget = 'Mars'
+    ui.focusCurrentTarget = vi.fn()
+    byId('attachCamera').action(ui)
+    expect(ui.focusCurrentTarget).toHaveBeenCalledWith('Mars')
+
+    // attachCamera focuses constellation when matched in constellationMeshes
+    ui.focusCurrentTarget = undefined
+    const constGroup = new THREE.Group()
+    constGroup.userData = { name: 'Orion' }
+    ui.sceneManager!.constellationManager!.constellationMeshes = [constGroup]
+    ui.sceneManager!.focusOnConstellation = vi.fn()
+    ui.cameraTarget = 'Orion'
+    byId('attachCamera').action(ui)
+    expect(ui.sceneManager!.focusOnConstellation).toHaveBeenCalledWith('Orion')
+
+    // showMeteors prefers setMeteorsVisible when provided
+    ui.setMeteorsVisible = vi.fn()
+    byId('showMeteors').action(ui)
+    expect(ui.setMeteorsVisible).toHaveBeenCalledWith(true)
+
+    // fullscreen enter and exit branches
+    const reqFs = vi.fn(() => Promise.reject(new Error('blocked')))
+    const exitFs = vi.fn(() => Promise.reject(new Error('blocked')))
+    const origReq = document.documentElement.requestFullscreen
+    const origExit = document.exitFullscreen
+    const origFsEl = Object.getOwnPropertyDescriptor(document, 'fullscreenElement')
+
+    try {
+      document.documentElement.requestFullscreen = reqFs
+      document.exitFullscreen = exitFs
+
+      Object.defineProperty(document, 'fullscreenElement', { value: null, configurable: true })
+      expect(byId('fullscreen').getState!(ui)).toBe(false)
+      byId('fullscreen').action(ui)
+      expect(reqFs).toHaveBeenCalledTimes(1)
+
+      Object.defineProperty(document, 'fullscreenElement', {
+        value: document.documentElement,
+        configurable: true,
+      })
+      expect(byId('fullscreen').getState!(ui)).toBe(true)
+      byId('fullscreen').action(ui)
+      expect(exitFs).toHaveBeenCalledTimes(1)
+    } finally {
+      document.documentElement.requestFullscreen = origReq
+      document.exitFullscreen = origExit
+      if (origFsEl) {
+        Object.defineProperty(document, 'fullscreenElement', origFsEl)
+      } else {
+        Object.defineProperty(document, 'fullscreenElement', { value: null, configurable: true })
+      }
+    }
+
+    // createSceneToggleSlot preserves `this` binding on sceneManager methods
+    const statefulScene = {
+      showOrbits: true,
+      toggleOrbits(this: { showOrbits: boolean }, next: boolean) {
+        this.showOrbits = next
+      },
+    }
+    const slot = createSceneToggleSlot({
+      id: 'showOrbits',
+      category: 'layers',
+      labelKey: 'controls.showOrbits',
+      iconName: 'orbits',
+      shortcut: 'O',
+      stateKey: 'showOrbits',
+      toggleKey: 'toggleOrbits',
+    })
+    slot.action({ sceneManager: statefulScene })
+    expect(statefulScene.showOrbits).toBe(false)
+  })
+
+  it('safely handles empty UI context and fallback branches without throwing', () => {
+    const emptyUi: HeaderSlotUIContext = {}
+    for (const slot of AVAILABLE_HEADER_SLOTS) {
+      if (typeof slot.icon === 'function') {
+        expect(slot.icon(emptyUi)).toContain('<svg')
+      }
+      if (slot.getState) {
+        expect(typeof slot.getState(emptyUi)).toBe('boolean')
+      }
+      expect(() => slot.action(emptyUi)).not.toThrow()
+    }
+
+    const byId = (id: string) => AVAILABLE_HEADER_SLOTS.find((s) => s.id === id)!
+
+    // cinematicTour defaults to 'Mercury' when tourTargets is absent
+    const tourUi: HeaderSlotUIContext = {
+      sceneManager: { tourMode: false, focusOnBody: vi.fn() },
+    }
+    byId('cinematicTour').action(tourUi)
+    expect(tourUi.sceneManager!.focusOnBody).toHaveBeenCalledWith('Mercury')
+
+    // realisticDistances closes popup when titleElement matches trueScaleTitle
+    const titleEl = document.createElement('div')
+    titleEl.textContent = i18n.t('popups.trueScaleTitle')
+    const distUi: HeaderSlotUIContext = {
+      sceneManager: {
+        realisticDistances: true,
+        toggleRealisticDistances: vi.fn(),
+      },
+      modal: {
+        isOpen: true,
+        isShowingPopup: () => false,
+        titleElement: titleEl,
+        hide: vi.fn(),
+      },
+    }
+    byId('realisticDistances').action(distUi)
+    expect(distUi.modal!.hide).toHaveBeenCalledTimes(1)
+
+    // constellations getState falls back to constellationManager.isVisible then true
+    expect(
+      byId('constellations').getState!({
+        sceneManager: { constellationManager: { isVisible: false } },
+      }),
+    ).toBe(false)
   })
 })

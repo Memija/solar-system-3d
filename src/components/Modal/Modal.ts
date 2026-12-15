@@ -322,7 +322,7 @@ export class Modal {
       }
     }
 
-    const galleryHtml = buildGalleryHtml(data)
+    const galleryHtml = buildGalleryHtml(data, displayName)
     const linksHtml = buildLinksHtml(data)
     const extraInfo = buildExtraInfoHtml(data, this.getSimDate?.())
 

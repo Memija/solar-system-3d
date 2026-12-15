@@ -3,8 +3,6 @@ import type { ConstellationData } from '../types'
 export const MajorConstellations: ConstellationData[] = [
   {
     name: 'Ursa Major (Big Dipper)',
-    description:
-      "Ursa Major is a constellation in the northern sky, whose associated mythology likely dates back into prehistory. Its Latin name means 'greater (or larger) bear', referring to and contrasting with nearby Ursa Minor, the lesser bear.",
     imageUrl: 'images/800px-Ursa_Major_IAU.svg.webp',
     images: ['images/800px-Ursa_Major_IAU.svg.webp', 'images/heic0406a.webp'],
     links: [{ title: 'Wikipedia: Ursa Major', url: 'https://en.wikipedia.org/wiki/Ursa_Major' }],
@@ -33,8 +31,6 @@ export const MajorConstellations: ConstellationData[] = [
   },
   {
     name: 'Ursa Minor (Little Dipper)',
-    description:
-      'Ursa Minor is a constellation in the Northern Sky. Like the Great Bear, the tail of the Little Bear may also be seen as the handle of a ladle, hence the North American name, Little Dipper.',
     imageUrl: 'images/800px-Ursa_Minor_IAU.svg.webp',
     images: ['images/800px-Ursa_Minor_IAU.svg.webp'],
     links: [{ title: 'Wikipedia: Ursa Minor', url: 'https://en.wikipedia.org/wiki/Ursa_Minor' }],
@@ -63,8 +59,6 @@ export const MajorConstellations: ConstellationData[] = [
   },
   {
     name: 'Orion',
-    description:
-      'Orion is a prominent constellation located on the celestial equator and visible throughout the world. It is one of the most conspicuous and recognizable constellations in the night sky.',
     imageUrl: 'images/800px-Orion_IAU.svg.webp',
     images: ['images/800px-Orion_IAU.svg.webp', 'images/heic0601a.webp'],
     links: [
@@ -96,8 +90,6 @@ export const MajorConstellations: ConstellationData[] = [
   },
   {
     name: 'Cassiopeia',
-    description:
-      'Cassiopeia is a constellation in the northern sky, named after the vain queen Cassiopeia in Greek mythology, who boasted about her unrivalled beauty.',
     imageUrl: 'images/800px-Cassiopeia_IAU.svg.webp',
     images: ['images/800px-Cassiopeia_IAU.svg.webp'],
     links: [
@@ -126,8 +118,6 @@ export const MajorConstellations: ConstellationData[] = [
   },
   {
     name: 'Cygnus (The Swan)',
-    description:
-      'Cygnus is a northern constellation on the plane of the Milky Way, deriving its name from the Latinized Greek word for swan. It is one of the most recognizable constellations of the northern summer and autumn.',
     imageUrl: 'images/800px-Cygnus_IAU.svg.webp',
     images: ['images/800px-Cygnus_IAU.svg.webp'],
     links: [
@@ -153,8 +143,6 @@ export const MajorConstellations: ConstellationData[] = [
   },
   {
     name: 'Scorpius',
-    description:
-      'Scorpius is one of the constellations of the zodiac. Its name is Latin for scorpion. It lies between Libra to the west and Sagittarius to the east. It is a large constellation located in the southern hemisphere near the center of the Milky Way.',
     imageUrl: 'images/800px-Scorpius_IAU.svg.webp',
     images: ['images/800px-Scorpius_IAU.svg.webp'],
     links: [{ title: 'Wikipedia: Scorpius', url: 'https://en.wikipedia.org/wiki/Scorpius' }],
@@ -180,8 +168,6 @@ export const MajorConstellations: ConstellationData[] = [
   },
   {
     name: 'Crux (Southern Cross)',
-    description:
-      "Crux is a constellation in the southern sky that is centred on four bright stars in a cross-shaped asterism known as the Southern Cross. It lies on the southern end of the Milky Way's visible band.",
     imageUrl: 'images/800px-Crux_IAU.svg.webp',
     images: ['images/800px-Crux_IAU.svg.webp'],
     links: [{ title: 'Wikipedia: Crux', url: 'https://en.wikipedia.org/wiki/Crux' }],
@@ -202,8 +188,6 @@ export const MajorConstellations: ConstellationData[] = [
   },
   {
     name: 'Leo',
-    description:
-      'Leo is one of the constellations of the zodiac, lying between Cancer the crab to the west and Virgo the maiden to the east. Its name is Latin for lion.',
     imageUrl: 'images/800px-Leo_IAU.svg.webp',
     images: ['images/800px-Leo_IAU.svg.webp'],
     links: [{ title: 'Wikipedia: Leo', url: 'https://en.wikipedia.org/wiki/Leo_(constellation)' }],
@@ -226,8 +210,6 @@ export const MajorConstellations: ConstellationData[] = [
   },
   {
     name: 'Gemini',
-    description:
-      'Gemini is one of the constellations of the zodiac. Its name is Latin for twins, and it is associated with the mythological twins Castor and Pollux.',
     imageUrl: 'images/800px-Gemini_IAU.svg.webp',
     images: ['images/800px-Gemini_IAU.svg.webp'],
     links: [
@@ -249,8 +231,6 @@ export const MajorConstellations: ConstellationData[] = [
   },
   {
     name: 'Taurus',
-    description:
-      "Taurus is one of the constellations of the zodiac and is located in the northern hemisphere. Taurus is a large and prominent constellation in the northern hemisphere's winter sky.",
     imageUrl: 'images/800px-Taurus_IAU.svg.webp',
     images: ['images/800px-Taurus_IAU.svg.webp'],
     links: [
@@ -272,8 +252,6 @@ export const MajorConstellations: ConstellationData[] = [
   },
   {
     name: 'Canis Major',
-    description:
-      "Canis Major is a constellation in the southern celestial hemisphere. In the second century, it was included in Ptolemy's 48 constellations, and is counted among the 88 modern constellations.",
     imageUrl: 'images/800px-Canis_Major_IAU.svg.webp',
     images: ['images/800px-Canis_Major_IAU.svg.webp'],
     links: [{ title: 'Wikipedia: Canis Major', url: 'https://en.wikipedia.org/wiki/Canis_Major' }],

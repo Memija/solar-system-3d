@@ -5,6 +5,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
+import { en } from '../i18n/locales/en'
 import { MajorConstellations } from './constellation-data'
 import { CometDataList, SolarSystemData, SpacecraftDataList } from './solar-system-data'
 
@@ -144,5 +145,86 @@ describe('SolarSystemData', () => {
         })
       }
     })
+  })
+
+  it('should define valid orbital bounds, dates, unique names, and HTTPS links across catalogs', () => {
+    const bodyNames = new Set<string>()
+    for (const body of SolarSystemData) {
+      expect(bodyNames.has(body.name), `Duplicate body name: ${body.name}`).toBe(false)
+      bodyNames.add(body.name)
+      expect(body.radius).toBeGreaterThan(0)
+      expect(body.eccentricity).toBeGreaterThanOrEqual(0)
+      expect(body.eccentricity).toBeLessThan(1)
+      if (body.name !== 'Sun') {
+        expect(body.distanceAU).toBeGreaterThan(0)
+        expect(body.period).toBeGreaterThan(0)
+      }
+      body.links?.forEach((link) => {
+        expect(link.url).toMatch(/^https:\/\//)
+      })
+      body.moons?.forEach((moon) => {
+        expect(moon.radius).toBeGreaterThan(0)
+        expect(moon.period).toBeGreaterThan(0)
+        expect(moon.eccentricity).toBeGreaterThanOrEqual(0)
+        expect(moon.eccentricity).toBeLessThan(1)
+      })
+    }
+
+    const cometNames = new Set<string>()
+    for (const comet of CometDataList) {
+      expect(cometNames.has(comet.name)).toBe(false)
+      cometNames.add(comet.name)
+      expect(comet.eccentricity).toBeGreaterThanOrEqual(0)
+      expect(comet.eccentricity).toBeLessThan(1)
+      expect(comet.period).toBeGreaterThan(0)
+      comet.links?.forEach((link) => {
+        expect(link.url).toMatch(/^https:\/\//)
+      })
+    }
+
+    const spacecraftNames = new Set<string>()
+    for (const craft of SpacecraftDataList) {
+      expect(spacecraftNames.has(craft.name)).toBe(false)
+      spacecraftNames.add(craft.name)
+      expect(craft.launchDate).toBeDefined()
+      expect(Number.isFinite(Date.parse(craft.launchDate!))).toBe(true)
+      if (craft.endDate) {
+        expect(Date.parse(craft.endDate)).toBeGreaterThan(Date.parse(craft.launchDate!))
+      }
+      craft.links?.forEach((link) => {
+        expect(link.url).toMatch(/^https:\/\//)
+      })
+    }
+  })
+
+  it('should provide localized English names and descriptions in i18n for every catalog item', () => {
+    for (const body of SolarSystemData) {
+      expect(
+        en.bodies[body.name]?.name.trim().length,
+        `Missing en.bodies.${body.name}`,
+      ).toBeGreaterThan(0)
+      expect(en.bodies[body.name]?.description.trim().length).toBeGreaterThan(0)
+      for (const moon of body.moons ?? []) {
+        expect(
+          en.bodies[moon.name]?.name.trim().length,
+          `Missing en.bodies.${moon.name}`,
+        ).toBeGreaterThan(0)
+        expect(en.bodies[moon.name]?.description.trim().length).toBeGreaterThan(0)
+      }
+    }
+    for (const comet of CometDataList) {
+      expect(
+        en.comets[comet.name]?.name.trim().length,
+        `Missing en.comets.${comet.name}`,
+      ).toBeGreaterThan(0)
+      expect(en.comets[comet.name]?.description.trim().length).toBeGreaterThan(0)
+    }
+    for (const craft of SpacecraftDataList) {
+      expect(
+        en.spacecraft[craft.name]?.name.trim().length,
+        `Missing en.spacecraft.${craft.name}`,
+      ).toBeGreaterThan(0)
+      expect(en.spacecraft[craft.name]?.description.trim().length).toBeGreaterThan(0)
+    }
   })
 })
