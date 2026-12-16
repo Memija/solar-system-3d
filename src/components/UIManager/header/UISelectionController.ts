@@ -1,15 +1,20 @@
-import { i18n } from '../../i18n'
-import type { CelestialModalData } from '../../types'
-import { stripLeadingEmoji } from '../../utils/ui'
-import type { SceneManager } from '../Scene/SceneManager'
+import { i18n } from '../../../i18n'
+import type { CelestialModalData } from '../../../types'
+import { stripLeadingEmoji } from '../../../utils/ui'
+import type { SceneManager } from '../../Scene/SceneManager'
+import { findCelestialDataByName } from '../UIModalFactory'
 import { updateTargetPillDisplay } from './UIHeaderBuilder'
-import { findCelestialDataByName } from './UIModalFactory'
+import {
+  CELESTIAL_CATEGORY_KEYS,
+  collectBodyOptions,
+  resolveTargetType,
+  toModalData,
+} from './UISelectionOptions'
 
 export interface UISelectionControllerHost {
   sceneManager: SceneManager
   cameraTarget: string
   selectedBody: CelestialModalData | null
-  ignoreNextBodyChange: boolean
   targetPill: HTMLElement | null
   controlCenter: { updateActiveTargetChips: (name: string) => void } | null
   setTourMode: (enabled: boolean, detachOnExit?: boolean) => void
@@ -19,64 +24,6 @@ export interface UISelectionControllerHost {
   focusOrSurfaceTarget: (targetName: string) => void
   syncSwitchesAndSlots: () => void
   syncSimDateAfterFocus: (nextSimDate: Date) => void
-}
-
-function toModalData(userData: Record<string, unknown> | undefined): CelestialModalData | null {
-  if (userData && typeof userData.name === 'string') {
-    return userData as unknown as CelestialModalData
-  }
-  return null
-}
-
-function collectBodyOptions(
-  sm: SceneManager,
-  selectedType: string,
-): Array<{ val: string; text: string }> {
-  const options: Array<{ val: string; text: string }> = []
-  if (selectedType === 'Star') {
-    if (sm.planets.find((p) => p.data.name === 'Sun')) {
-      options.push({ val: 'Sun', text: i18n.getBodyName('Sun') })
-    }
-    sm.starMeshes.forEach((mesh) => {
-      const starName = mesh.userData?.name
-      if (typeof starName === 'string' && starName) {
-        options.push({ val: starName, text: i18n.getStarName(starName) })
-      }
-    })
-  } else if (selectedType === 'Planet') {
-    sm.planets.forEach((planet) => {
-      if (planet.data.name !== 'Sun') {
-        options.push({ val: planet.data.name, text: i18n.getBodyName(planet.data.name) })
-      }
-    })
-  } else if (selectedType === 'Moon') {
-    sm.planets.forEach((planet) => {
-      planet.moons?.forEach((moon) => {
-        const moonName = i18n.getBodyName(moon.data.name)
-        const planetName = i18n.getBodyName(planet.data.name)
-        options.push({
-          val: moon.data.name,
-          text: `${moonName} ${i18n.t('ui.orbiting', { planet: planetName })}`,
-        })
-      })
-    })
-  } else if (selectedType === 'Constellation') {
-    sm.constellationManager?.constellationMeshes.forEach((group) => {
-      const name = group.userData?.name
-      if (typeof name === 'string' && name) {
-        options.push({ val: name, text: i18n.getConstellationName(name) })
-      }
-    })
-  } else if (selectedType === 'Comet') {
-    sm.comets.forEach((comet) => {
-      options.push({ val: comet.data.name, text: i18n.getCometName(comet.data.name) })
-    })
-  } else if (selectedType === 'Spacecraft') {
-    sm.spacecrafts.forEach((sc) => {
-      options.push({ val: sc.data.name, text: i18n.getSpacecraftName(sc.data.name) })
-    })
-  }
-  return options
 }
 
 /**
@@ -90,6 +37,7 @@ export class UISelectionController {
 
   private reselectArmedOpen: boolean = false
   private handledByPointerDown: boolean = false
+  private ignoreNextBodyChange: boolean = false
   private lastHandledInTickValue: string | null = null
 
   constructor(host: UISelectionControllerHost) {
@@ -123,18 +71,10 @@ export class UISelectionController {
   public populateTypeOptions(): void {
     const currentVal = this.typeSelect.value || 'Planet'
     this.typeSelect.innerHTML = ''
-    const categories = [
-      { value: 'Star', label: i18n.t('categories.star') },
-      { value: 'Planet', label: i18n.t('categories.planet') },
-      { value: 'Moon', label: i18n.t('categories.moon') },
-      { value: 'Constellation', label: i18n.t('categories.constellation') },
-      { value: 'Comet', label: i18n.t('categories.comet') },
-      { value: 'Spacecraft', label: i18n.t('categories.spacecraft') },
-    ]
-    categories.forEach((entry) => {
+    CELESTIAL_CATEGORY_KEYS.forEach(([value, labelKey]) => {
       const option = document.createElement('option')
-      option.value = entry.value
-      option.textContent = stripLeadingEmoji(entry.label)
+      option.value = value
+      option.textContent = stripLeadingEmoji(i18n.t(labelKey))
       this.typeSelect.appendChild(option)
     })
     this.typeSelect.value = currentVal
@@ -249,7 +189,7 @@ export class UISelectionController {
 
   private triggerBodySelection(fromFallback: boolean = false): void {
     this.cleanupBodyReselectMirror()
-    if (this.host.ignoreNextBodyChange) {
+    if (this.ignoreNextBodyChange) {
       return
     }
 
@@ -329,42 +269,16 @@ export class UISelectionController {
     this.host.syncSwitchesAndSlots()
   }
 
-  private resolveTargetType(targetName: string, explicitType?: string): string {
-    if (explicitType) {
-      return explicitType
-    }
-    const sm = this.host.sceneManager
-    if (targetName === 'Sun' || sm.starMeshes.some((m) => m.userData?.name === targetName)) {
-      return 'Star'
-    }
-    if (sm.planets.find((p) => p.data.name === targetName)) {
-      return 'Planet'
-    }
-    if (sm.planets.some((p) => p.moons.find((m) => m.data.name === targetName))) {
-      return 'Moon'
-    }
-    if (sm.constellationManager?.constellationMeshes.some((g) => g.userData?.name === targetName)) {
-      return 'Constellation'
-    }
-    if (sm.comets.find((c) => c.data.name === targetName)) {
-      return 'Comet'
-    }
-    if (sm.spacecrafts.find((s) => s.data.name === targetName)) {
-      return 'Spacecraft'
-    }
-    return 'Planet'
-  }
-
   public syncDropdownSelection(targetName: string, targetType?: string): void {
     this.host.cameraTarget = targetName
     const typeSelect =
       (document.getElementById('typeSelect') as HTMLSelectElement | null) ?? this.typeSelect
     const bodySelect =
       (document.getElementById('bodySelect') as HTMLSelectElement | null) ?? this.bodySelect
-    const determinedType = this.resolveTargetType(targetName, targetType)
+    const determinedType = resolveTargetType(this.host.sceneManager, targetName, targetType)
 
     if (typeSelect && bodySelect) {
-      this.host.ignoreNextBodyChange = true
+      this.ignoreNextBodyChange = true
       try {
         bodySelect.querySelector('option[data-reselect-mirror]')?.remove()
         if (typeSelect.value !== determinedType) {
@@ -373,7 +287,7 @@ export class UISelectionController {
         }
         bodySelect.value = targetName
       } finally {
-        this.host.ignoreNextBodyChange = false
+        this.ignoreNextBodyChange = false
       }
     }
 

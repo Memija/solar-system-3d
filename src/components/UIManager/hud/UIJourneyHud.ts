@@ -1,10 +1,10 @@
-import { i18n } from '../../i18n'
-import { svgIcon } from '../../utils/ui'
+import { i18n } from '../../../i18n'
+import { svgIcon } from '../../../utils/ui'
 import type {
   SceneManager,
   SpacecraftJourneyPhase,
   SpacecraftJourneyState,
-} from '../Scene/SceneManager'
+} from '../../Scene/SceneManager'
 
 export interface UIJourneyHudHost {
   sceneManager: SceneManager

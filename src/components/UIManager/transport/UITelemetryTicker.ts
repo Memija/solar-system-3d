@@ -1,6 +1,6 @@
-import { i18n } from '../../i18n'
+import { i18n } from '../../../i18n'
 
-const ORBITAL_VELOCITIES: ReadonlyArray<readonly [string, number, string]> = [
+const ORBITAL_VELOCITIES: ReadonlyArray<readonly [string, number, string, string?]> = [
   ['Mercury', 47.4, 'Mercury'],
   ['Venus', 35.0, 'Venus'],
   ['Earth', 29.8, 'Earth'],
@@ -11,32 +11,37 @@ const ORBITAL_VELOCITIES: ReadonlyArray<readonly [string, number, string]> = [
   ['Neptune', 5.4, 'Neptune'],
   ['Pluto', 4.7, 'Pluto'],
   ['Moon', 1.0, 'Moon'],
-  ['ISS', 7.7, 'ISS'],
-  ['Hubble', 7.6, 'Hubble'],
-  ['Voyager', 17.0, 'Voyager 1'],
-  ['James Webb', 1.1, 'JWST'],
-  ['Cassini', 18.0, 'Cassini'],
-  ['Halley', 54.6, 'Halley'],
+  ['ISS', 7.7, 'ISS', 'Spacecraft'],
+  ['Hubble', 7.6, 'Hubble Space Telescope', 'Spacecraft'],
+  ['Voyager 2', 15.4, 'Voyager 2', 'Spacecraft'],
+  ['Voyager', 17.0, 'Voyager 1', 'Spacecraft'],
+  ['James Webb', 1.1, 'JWST', 'Spacecraft'],
+  ['JWST', 1.1, 'JWST', 'Spacecraft'],
+  ['Cassini', 18.0, 'Cassini', 'Spacecraft'],
+  ['Halley', 54.6, "Halley's Comet", 'Comet'],
+  ['Hale-Bopp', 44.0, 'Hale-Bopp', 'Comet'],
 ]
 
 export function getOrbitalVelocity(bodyName: string): { speedKmS: number; label: string } {
-  if (bodyName === 'Sun') {
+  const cleanName = bodyName.trim()
+  if (!cleanName) {
+    return { speedKmS: 29.8, label: i18n.getLocalizedName('Earth') || 'Earth' }
+  }
+  if (cleanName === 'Sun') {
     const mwVal = i18n.t('ui.milkyWay')
     const mwText = mwVal && mwVal !== 'ui.milkyWay' ? mwVal : 'Milky Way'
     return { speedKmS: 220, label: `${i18n.getBodyName('Sun') || 'Sun'} (${mwText})` }
   }
   for (let i = 0; i < ORBITAL_VELOCITIES.length; i++) {
-    const [matchKey, speedKmS, locKey] = ORBITAL_VELOCITIES[i]
-    if (bodyName.includes(matchKey) || matchKey.includes(bodyName)) {
-      const localized =
-        i18n.getBodyName(locKey) ||
-        i18n.getSpacecraftName(locKey) ||
-        i18n.getCometName(locKey) ||
-        locKey
-      return { speedKmS, label: localized }
+    const [matchKey, speedKmS, locKey, categoryHint] = ORBITAL_VELOCITIES[i]
+    if (cleanName.includes(matchKey) || matchKey.includes(cleanName)) {
+      return {
+        speedKmS,
+        label: i18n.getLocalizedName(locKey, categoryHint) || locKey,
+      }
     }
   }
-  return { speedKmS: 29.8, label: i18n.getBodyName(bodyName) || bodyName || 'Earth' }
+  return { speedKmS: 29.8, label: i18n.getLocalizedName(cleanName) || cleanName }
 }
 
 /**
@@ -96,6 +101,18 @@ export class UITelemetryTicker {
     this.lastRealtimeDateMs = dateMs
   }
 
+  private formatOrbitTelemetryText(distanceKm: number): string {
+    const distFormatted =
+      distanceKm >= 1000
+        ? `${i18n.formatNumber(Math.round(distanceKm))} km`
+        : `${i18n.formatNumber(distanceKm, {
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1,
+          })} km`
+    const orbitVal = i18n.t('ui.orbitTelemetry', { dist: distFormatted })
+    return orbitVal && orbitVal !== 'ui.orbitTelemetry' ? orbitVal : `Orbit: +${distFormatted}`
+  }
+
   public update(
     isRealTime: boolean,
     simDate: Date | null | undefined,
@@ -150,16 +167,7 @@ export class UITelemetryTicker {
     if (shouldRefreshDist) {
       this.lastTickerDistStep = distStep
       this.lastTickerFormatMs = timestamp
-      const distFormatted =
-        this.realtimeDistanceKm >= 1000
-          ? `${i18n.formatNumber(distStep)} km`
-          : `${i18n.formatNumber(this.realtimeDistanceKm, {
-              minimumFractionDigits: 1,
-              maximumFractionDigits: 1,
-            })} km`
-      const orbitVal = i18n.t('ui.orbitTelemetry', { dist: distFormatted })
-      this.distEl.textContent =
-        orbitVal && orbitVal !== 'ui.orbitTelemetry' ? orbitVal : `Orbit: +${distFormatted}`
+      this.distEl.textContent = this.formatOrbitTelemetryText(this.realtimeDistanceKm)
     }
   }
 
@@ -168,17 +176,8 @@ export class UITelemetryTicker {
       return
     }
     const vel = getOrbitalVelocity(focusedBodyName || 'Earth')
-    const distFormatted =
-      this.realtimeDistanceKm >= 1000
-        ? `${i18n.formatNumber(Math.round(this.realtimeDistanceKm))} km`
-        : `${i18n.formatNumber(this.realtimeDistanceKm, {
-            minimumFractionDigits: 1,
-            maximumFractionDigits: 1,
-          })} km`
     this.bodyEl.textContent = vel.label
     this.speedEl.textContent = `${i18n.formatNumber(vel.speedKmS, { maximumFractionDigits: 2 })} km/s`
-    const orbitVal = i18n.t('ui.orbitTelemetry', { dist: distFormatted })
-    this.distEl.textContent =
-      orbitVal && orbitVal !== 'ui.orbitTelemetry' ? orbitVal : `Orbit: +${distFormatted}`
+    this.distEl.textContent = this.formatOrbitTelemetryText(this.realtimeDistanceKm)
   }
 }

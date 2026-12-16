@@ -1,4 +1,4 @@
-import { AVAILABLE_LOCALES, getLocaleFlagUrl, i18n } from '../../i18n'
+import { AVAILABLE_LOCALES, getLocaleFlagUrl, i18n } from '../../../i18n'
 
 export interface UILanguageSwitcherHandle {
   container: HTMLElement
@@ -117,6 +117,11 @@ export function createLanguageSwitcher(
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
           selectLang(event)
+        } else if (event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          close()
+          langBtn.focus()
         }
       })
       langDropdown.appendChild(item)

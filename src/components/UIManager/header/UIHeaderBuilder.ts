@@ -1,7 +1,7 @@
-import { i18n } from '../../i18n'
-import type { HeaderSlotUIContext } from '../../types'
-import { svgIcon } from '../../utils/ui'
-import { HeaderSlotsManager } from '../Header'
+import { i18n } from '../../../i18n'
+import type { HeaderSlotUIContext } from '../../../types'
+import { svgIcon } from '../../../utils/ui'
+import { HeaderSlotsManager } from '../../Header'
 import type { UILanguageSwitcherHandle } from './UILanguageSwitcher'
 import { createLanguageSwitcher } from './UILanguageSwitcher'
 
@@ -46,6 +46,7 @@ export function getTargetIcon(name: string, type?: string): string {
     name.includes('Voyager') ||
     name.includes('Hubble') ||
     name.includes('Webb') ||
+    name.includes('Cassini') ||
     name === 'JWST' ||
     name === 'Sputnik 1' ||
     name === 'Apollo 11'
@@ -102,11 +103,14 @@ export function buildObservatoryHeader(options: UIHeaderBuildOptions): UIHeaderE
   menuContainer.className = 'selection-menu-container observatory-header-bar'
   menuContainer.style.zIndex = '1600'
 
-  const brand = document.createElement('div')
+  const formatBrandTitle = (): string => `Solar System — ${i18n.t('loading.subtitle')}`
+
+  const brand = document.createElement('button')
+  brand.type = 'button'
   brand.className = 'obs-brand'
-  brand.title = 'Solar System — Deep Space Astronomical Observatory'
+  brand.title = formatBrandTitle()
   brand.innerHTML =
-    '<span class="brand-sparkle">✦</span><span>Solar System</span><span class="brand-live-dot"></span>'
+    '<span class="brand-sparkle" aria-hidden="true">✦</span><span>Solar System</span><span class="brand-live-dot" aria-hidden="true"></span>'
   brand.onclick = () => {
     options.onBrandClick()
   }
@@ -203,6 +207,7 @@ export function buildObservatoryHeader(options: UIHeaderBuildOptions): UIHeaderE
     controlsBtn,
     languageSwitcher,
     updateTranslations: (currentTarget: string): void => {
+      brand.title = formatBrandTitle()
       languageSwitcher.updateTranslations()
       HeaderSlotsManager.updateSlotStates(headerSlotsContainer, options.headerSlotContext)
 

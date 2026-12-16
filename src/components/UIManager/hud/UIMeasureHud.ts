@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 
-import { i18n } from '../../i18n'
-import { PreferencesManager } from '../../store'
-import { svgIcon } from '../../utils/ui'
-import type { SceneManager } from '../Scene/SceneManager'
+import { i18n } from '../../../i18n'
+import { PreferencesManager } from '../../../store'
+import { svgIcon } from '../../../utils/ui'
+import type { SceneManager } from '../../Scene/SceneManager'
+import { escapeHtml } from '../UIModalFactory'
 
 interface MeasureTargetLike {
   data?: { name?: string }
@@ -242,14 +243,14 @@ export class UIMeasureHud {
       const prompt =
         i18n.t('measurement.selectSecondPrompt', { name: nameA }) ||
         `Selected: ${nameA}. Click a second body`
-      content.innerHTML = `<span class="measure-hud-hint">${prompt}</span>`
+      content.innerHTML = `<span class="measure-hud-hint">${escapeHtml(prompt)}</span>`
       if (clearBtn) {
         clearBtn.style.display = 'inline-block'
       }
     } else {
       const prompt =
         i18n.t('measurement.selectFirstPrompt') || 'Click a celestial body to begin measuring'
-      content.innerHTML = `<span class="measure-hud-hint">${prompt}</span>`
+      content.innerHTML = `<span class="measure-hud-hint">${escapeHtml(prompt)}</span>`
       if (clearBtn) {
         clearBtn.style.display = 'none'
       }
@@ -288,7 +289,9 @@ export class UIMeasureHud {
         mkmEl.textContent = nextMkm
       }
     } else {
-      content.innerHTML = `<span class="measure-hud-result" data-target-a="${nameA}" data-target-b="${nameB}"><span class="measure-body">${nameA}</span> ↔ <span class="measure-body">${nameB}</span>: <strong class="measure-val">${distanceAU} ${unitAU}</strong> <span class="measure-mkm">(${distanceMkm} ${unitMkm})</span></span>`
+      const safeA = escapeHtml(nameA)
+      const safeB = escapeHtml(nameB)
+      content.innerHTML = `<span class="measure-hud-result" data-target-a="${safeA}" data-target-b="${safeB}"><span class="measure-body">${safeA}</span> ↔ <span class="measure-body">${safeB}</span>: <strong class="measure-val">${escapeHtml(distanceAU)} ${escapeHtml(unitAU)}</strong> <span class="measure-mkm">(${escapeHtml(distanceMkm)} ${escapeHtml(unitMkm)})</span></span>`
     }
   }
 

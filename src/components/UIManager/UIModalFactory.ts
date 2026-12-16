@@ -194,3 +194,132 @@ export function createHeaderSlotsModal(uiContainer: HTMLElement, onHide: () => v
   modal.modalElement.classList.add('obs-dialog-modal', 'obs-header-slots-modal')
   return modal
 }
+
+export interface UIModalRegistryHost {
+  uiContainer: HTMLElement
+  sceneManager: SceneManager
+  onShortcutsHide: () => void
+  getSlotAddButton: () => HTMLButtonElement | null
+}
+
+/**
+ * Owns lazy instantiation, mobile viewport framing sync, header trigger state sync,
+ * and disposal for the four observatory modals (primary dossier, event, shortcuts, header slots).
+ */
+export class UIModalRegistry {
+  private readonly host: UIModalRegistryHost
+  private _primary: Modal | null = null
+  private _event: Modal | null = null
+  private _shortcuts: Modal | null = null
+  private _headerSlots: Modal | null = null
+
+  constructor(host: UIModalRegistryHost) {
+    this.host = host
+  }
+
+  public get primary(): Modal | null {
+    return this._primary
+  }
+
+  public get event(): Modal | null {
+    return this._event
+  }
+
+  public get shortcuts(): Modal | null {
+    return this._shortcuts
+  }
+
+  public get headerSlots(): Modal | null {
+    return this._headerSlots
+  }
+
+  public getPrimary(): Modal {
+    if (!this._primary) {
+      this._primary = createPrimaryModal(
+        this.host.uiContainer,
+        () => this.host.sceneManager?.simDate,
+        {
+          onShow: () => this.syncMobileFraming(),
+          onHide: () => this.syncMobileFraming(),
+          onSheetStateChange: () => this.syncMobileFraming(),
+        },
+      )
+    }
+    return this._primary
+  }
+
+  public getEvent(): Modal {
+    if (!this._event) {
+      this._event = createEventModal(this.host.uiContainer)
+    }
+    return this._event
+  }
+
+  public getShortcuts(): Modal {
+    if (!this._shortcuts) {
+      this._shortcuts = createShortcutsModal(this.host.uiContainer, () =>
+        this.host.onShortcutsHide(),
+      )
+    }
+    return this._shortcuts
+  }
+
+  public getHeaderSlots(): Modal {
+    if (!this._headerSlots) {
+      this._headerSlots = createHeaderSlotsModal(this.host.uiContainer, () =>
+        this.syncHeaderSlotsTriggerState(),
+      )
+    }
+    return this._headerSlots
+  }
+
+  public getActiveOverlays(): {
+    shortcutsModal: Modal | null
+    headerSlotsModal: Modal | null
+    eventModal: Modal | null
+    primaryModal: Modal | null
+  } {
+    return {
+      shortcutsModal: this._shortcuts,
+      headerSlotsModal: this._headerSlots,
+      eventModal: this._event,
+      primaryModal: this._primary,
+    }
+  }
+
+  public showPrimary(data: CelestialModalData | CustomModalData): void {
+    this._event?.hide()
+    this.getPrimary().show(data)
+    this.syncMobileFraming()
+  }
+
+  public syncMobileFraming(): void {
+    const isCardOpen = Boolean(this._primary?.isOpen)
+    const offset = isCardOpen
+      ? computeMobileCardCameraOffset(this.host.uiContainer, this._primary?.modalElement ?? null)
+      : { x: 0, y: 0 }
+    this.host.sceneManager?.setViewportFramingOffset?.(offset.x, offset.y)
+  }
+
+  public syncHeaderSlotsTriggerState(): void {
+    const isOpen = Boolean(this._headerSlots?.isOpen)
+    const btn =
+      this.host.getSlotAddButton() ||
+      this.host.uiContainer?.querySelector<HTMLButtonElement>('#hudSlotAddBtn')
+    if (btn) {
+      btn.classList.toggle('active', isOpen)
+      btn.setAttribute('aria-expanded', String(isOpen))
+    }
+  }
+
+  public dispose(): void {
+    this._shortcuts?.dispose()
+    this._headerSlots?.dispose()
+    this._primary?.dispose()
+    this._event?.dispose()
+    this._shortcuts = null
+    this._headerSlots = null
+    this._primary = null
+    this._event = null
+  }
+}

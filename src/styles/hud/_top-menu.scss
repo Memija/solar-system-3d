@@ -258,20 +258,3 @@ select:not(.custom-datepicker-select):not(.obs-header-select) {
     color: #64748b !important;
   }
 }
-
-.hud-info-panel {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  padding: 15px;
-  background: $glass-bg;
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  border: 1px solid $glass-border;
-  border-radius: 12px;
-  color: #fff;
-  display: none;
-  pointer-events: none;
-  box-shadow: $glass-shadow;
-  z-index: $z-ui;
-}

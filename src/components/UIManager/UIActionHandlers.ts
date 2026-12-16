@@ -11,11 +11,11 @@ import type { Minimap } from '../Minimap'
 import type { CustomModalData, Modal } from '../Modal'
 import { isLazyModalOpen } from '../Modal'
 import type { SceneManager } from '../Scene/SceneManager'
-import type { UIHeaderElements } from './UIHeaderBuilder'
-import type { UIJourneyHud } from './UIJourneyHud'
+import type { UIHeaderElements } from './header/UIHeaderBuilder'
+import type { UISelectionController } from './header/UISelectionController'
+import type { UIJourneyHud } from './hud/UIJourneyHud'
+import type { UITransportDeck } from './transport/UITransportDeck'
 import { getFocusedBodyName, isFastOrbiterData, showEventImpactModal } from './UIModalFactory'
-import type { UISelectionController } from './UISelectionController'
-import type { UITransportDeck } from './UITransportDeck'
 
 export interface UIActionHost {
   sceneManager: SceneManager
@@ -78,6 +78,28 @@ export function applyTourMode(
   host.syncSwitchesAndSlots()
 }
 
+function syncTogglePopupModal(
+  host: UIActionHost,
+  enabled: boolean,
+  titleKey: string,
+  descKey: string,
+): void {
+  if (enabled) {
+    host.modal?.show({
+      titleKey,
+      descKey,
+      name: i18n.t(titleKey),
+      description: i18n.t(descKey),
+    })
+  } else if (
+    host.modal?.isOpen &&
+    (host.modal.isShowingPopup(titleKey) ||
+      host.modal.titleElement?.textContent === i18n.t(titleKey))
+  ) {
+    host.modal.hide()
+  }
+}
+
 export function applyRealisticDistances(host: UIActionHost, enabled: boolean): void {
   const sm = host.sceneManager
   if (!sm) {
@@ -88,20 +110,7 @@ export function applyRealisticDistances(host: UIActionHost, enabled: boolean): v
   } else {
     sm.realisticDistances = enabled
   }
-  if (enabled) {
-    host.modal?.show({
-      titleKey: 'popups.trueScaleTitle',
-      descKey: 'popups.trueScaleDesc',
-      name: i18n.t('popups.trueScaleTitle'),
-      description: i18n.t('popups.trueScaleDesc'),
-    })
-  } else if (
-    host.modal?.isOpen &&
-    (host.modal.isShowingPopup('popups.trueScaleTitle') ||
-      host.modal.titleElement?.textContent === i18n.t('popups.trueScaleTitle'))
-  ) {
-    host.modal.hide()
-  }
+  syncTogglePopupModal(host, enabled, 'popups.trueScaleTitle', 'popups.trueScaleDesc')
   host.syncSwitchesAndSlots()
 }
 
@@ -173,19 +182,8 @@ export function applyMeteorsVisible(host: UIActionHost, enabled: boolean): void 
   if (enabled) {
     sm.focusOnBody?.('Earth')
     host.syncDropdownSelection('Earth', 'Planet')
-    host.modal?.show({
-      titleKey: 'popups.meteorsTitle',
-      descKey: 'popups.meteorsDesc',
-      name: i18n.t('popups.meteorsTitle'),
-      description: i18n.t('popups.meteorsDesc'),
-    })
-  } else if (
-    host.modal?.isOpen &&
-    (host.modal.isShowingPopup('popups.meteorsTitle') ||
-      host.modal.titleElement?.textContent === i18n.t('popups.meteorsTitle'))
-  ) {
-    host.modal.hide()
   }
+  syncTogglePopupModal(host, enabled, 'popups.meteorsTitle', 'popups.meteorsDesc')
   host.syncSwitchesAndSlots()
 }
 

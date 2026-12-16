@@ -1,9 +1,13 @@
-import { i18n } from '../../i18n'
-import { stripLeadingEmoji, svgIcon } from '../../utils/ui'
-import { CustomDatePicker } from '../DatePicker'
-import { SceneManager } from '../Scene/SceneManager'
-import { getFocusedBodyName } from './UIModalFactory'
+import { i18n } from '../../../i18n'
+import type { CustomDatePicker } from '../../DatePicker'
+import { SceneManager } from '../../Scene/SceneManager'
+import { getFocusedBodyName } from '../UIModalFactory'
 import { UITelemetryTicker } from './UITelemetryTicker'
+import {
+  buildDateLabelInnerHtml,
+  buildTransportDeckDom,
+  resolveLiveBadgeLabel,
+} from './UITransportDeckBuilder'
 
 export const UI_SPEED_TIERS: readonly number[] = [
   0,
@@ -61,135 +65,35 @@ export class UITransportDeck {
     this.host = host
     this.telemetryTicker = new UITelemetryTicker()
 
-    const panel = document.createElement('div')
-    panel.className = 'date-panel-hud obs-mission-clock'
-    panel.style.zIndex = '1000'
-    panel.style.pointerEvents = 'auto'
-    this.panel = panel
-
-    const mainRow = document.createElement('div')
-    mainRow.className = 'date-panel-main-row'
-
-    const label = document.createElement('button')
-    label.type = 'button'
-    label.className = 'sim-date-label'
-    label.title = i18n.t('datepicker.calendarTitle') || 'Open Mission Calendar'
-    const simDateText = stripLeadingEmoji(i18n.t('ui.simDate') || '')
-    label.innerHTML = `<span class="date-clock-icon">${svgIcon('clock')}</span> <span class="date-label-text">${simDateText}</span>`
-    label.onclick = (event: MouseEvent) => {
-      event.preventDefault()
-      event.stopPropagation()
-      this.customDatePicker?.togglePopup()
-    }
-    this.dateLabel = label
-    mainRow.appendChild(label)
-
-    const initialDate = host.sceneManager.simDate || new Date()
-    this.customDatePicker = new CustomDatePicker(
-      initialDate,
-      (newDate: Date) => host.applySimDateChange(newDate, false),
-      () => {
+    const initialScale = host.sceneManager?.timeScale ?? SceneManager.DEFAULT_TIME_SCALE
+    const elements = buildTransportDeckDom({
+      initialDate: host.sceneManager.simDate || new Date(),
+      initialScale,
+      initialSpeedLabel: this.getFormattedSpeed(initialScale),
+      onDateChange: (newDate) => host.applySimDateChange(newDate, false),
+      onDatePickerOpen: () => {
         host.dismissOverlaysForDatePicker?.()
         host.pauseSimulationPreservingSpeed()
       },
-      { onSnapToLive: () => this.handleSnapToLive(), lazyPopup: true },
-    )
-    mainRow.appendChild(this.customDatePicker.domElement)
+      onSnapToLive: () => this.handleSnapToLive(),
+      onSlowDown: () => host.slowDown(),
+      onTogglePause: () => host.togglePause(),
+      onSpeedUp: () => host.speedUp(),
+    })
 
-    const timeBadge = document.createElement('div')
-    timeBadge.className = 'sim-time-badge'
-    timeBadge.title = i18n.t('ui.utcTime')
-    const timeNumsEl = document.createElement('span')
-    timeNumsEl.className = 'time-nums'
-    const timeTzEl = document.createElement('span')
-    timeTzEl.className = 'time-tz'
-    timeTzEl.textContent = 'UTC'
-    timeBadge.appendChild(timeNumsEl)
-    timeBadge.appendChild(document.createTextNode(' '))
-    timeBadge.appendChild(timeTzEl)
-    mainRow.appendChild(timeBadge)
-    this.timeBadge = timeBadge
-    this.timeNumsEl = timeNumsEl
+    this.panel = elements.panel
+    this.dateLabel = elements.dateLabel
+    this.customDatePicker = elements.customDatePicker
+    this.timeBadge = elements.timeBadge
+    this.timeNumsEl = elements.timeNumsEl
+    this.transportDeck = elements.transportDeck
+    this.slowDownBtn = elements.slowDownBtn
+    this.speedBadge = elements.speedBadge
+    this.speedUpBtn = elements.speedUpBtn
+    this.liveIndicator = elements.liveIndicator
+    this.liveTextEl = elements.liveTextEl
 
-    const transportDeck = document.createElement('div')
-    transportDeck.className = 'sim-transport-deck'
-    transportDeck.setAttribute('role', 'group')
-    transportDeck.setAttribute(
-      'aria-label',
-      i18n.t('controls.sections.simulationSpeed') || 'Simulation Speed',
-    )
-    this.transportDeck = transportDeck
-
-    const slowDownBtn = document.createElement('button')
-    slowDownBtn.type = 'button'
-    slowDownBtn.id = 'simSlowDownBtn'
-    slowDownBtn.className = 'sim-transport-btn sim-speed-down-btn'
-    const slowDownTitle = i18n.t('ui.speedSlowDown') || 'Slow Down Simulation ([ / -)'
-    slowDownBtn.title = slowDownTitle
-    slowDownBtn.setAttribute('aria-label', slowDownTitle)
-    slowDownBtn.innerHTML = svgIcon('rewind', 'obs-svg-icon transport-svg-icon')
-    slowDownBtn.onclick = (event: MouseEvent) => {
-      event.stopPropagation()
-      host.slowDown()
-    }
-    this.slowDownBtn = slowDownBtn
-    transportDeck.appendChild(slowDownBtn)
-
-    const speedBadge = document.createElement('button')
-    speedBadge.type = 'button'
-    speedBadge.className = 'sim-speed-badge'
-    speedBadge.title = i18n.t('ui.speedPause')
-    speedBadge.setAttribute('aria-label', i18n.t('ui.speedPause'))
-    const isPaused = host.sceneManager?.timeScale === 0
-    const initialScale = host.sceneManager?.timeScale ?? SceneManager.DEFAULT_TIME_SCALE
-    const isInitialRealTime = !isPaused && initialScale <= SceneManager.SPEED_PRESETS.realTime * 1.5
-    const pausedLabel = i18n.t('controls.speedPresets.paused') || 'Paused'
-    speedBadge.innerHTML = isPaused
-      ? `<span class="speed-glyph" aria-hidden="true">⏸</span> <span class="speed-text">${pausedLabel}</span>`
-      : `<span class="speed-glyph" aria-hidden="true">▶</span> <span class="speed-text">${this.getFormattedSpeed(initialScale)}</span>`
-    if (isPaused) {
-      speedBadge.classList.add('paused')
-    }
-    speedBadge.onclick = () => host.togglePause()
-    this.speedBadge = speedBadge
-    transportDeck.appendChild(speedBadge)
-
-    const speedUpBtn = document.createElement('button')
-    speedUpBtn.type = 'button'
-    speedUpBtn.id = 'simSpeedUpBtn'
-    speedUpBtn.className = 'sim-transport-btn sim-speed-up-btn'
-    const speedUpTitle = i18n.t('ui.speedSpeedUp') || 'Speed Up Simulation (] / +)'
-    speedUpBtn.title = speedUpTitle
-    speedUpBtn.setAttribute('aria-label', speedUpTitle)
-    speedUpBtn.innerHTML = svgIcon('fast-forward', 'obs-svg-icon transport-svg-icon')
-    speedUpBtn.onclick = (event: MouseEvent) => {
-      event.stopPropagation()
-      host.speedUp()
-    }
-    this.speedUpBtn = speedUpBtn
-    transportDeck.appendChild(speedUpBtn)
-
-    mainRow.appendChild(transportDeck)
-
-    const liveIndicator = document.createElement('div')
-    liveIndicator.className = 'sim-live-indicator'
-    liveIndicator.title = i18n.t('ui.liveRealTime')
-    const liveDotEl = document.createElement('span')
-    liveDotEl.className = 'live-pulse-dot'
-    const liveTextEl = document.createElement('span')
-    liveTextEl.className = 'live-text'
-    const liveBadgeVal = i18n.t('ui.liveBadge')
-    liveTextEl.textContent =
-      liveBadgeVal && liveBadgeVal !== 'ui.liveBadge' ? liveBadgeVal : 'Live 1:1'
-    liveIndicator.appendChild(liveDotEl)
-    liveIndicator.appendChild(liveTextEl)
-    liveIndicator.style.display = isInitialRealTime ? 'inline-flex' : 'none'
-    mainRow.appendChild(liveIndicator)
-    this.liveIndicator = liveIndicator
-    this.liveTextEl = liveTextEl
-
-    panel.appendChild(mainRow)
-    host.uiContainer.appendChild(panel)
+    host.uiContainer.appendChild(this.panel)
     host.uiContainer.appendChild(this.telemetryTicker.element)
 
     this.syncTransportState()
@@ -395,25 +299,17 @@ export class UITransportDeck {
     this.speedUpBtn.title = speedUpTitle
     this.speedUpBtn.setAttribute('aria-label', speedUpTitle)
 
-    const speedPauseTitle = i18n.t('ui.speedPause')
-    this.speedBadge.title = speedPauseTitle
-    this.speedBadge.setAttribute('aria-label', speedPauseTitle)
-
     this.resetSyncState()
     this.syncTransportState()
 
     this.timeBadge.title = i18n.t('ui.utcTime')
     this.liveIndicator.title = i18n.t('ui.liveRealTime')
-
-    const liveBadgeVal = i18n.t('ui.liveBadge')
-    this.liveTextEl.textContent =
-      liveBadgeVal && liveBadgeVal !== 'ui.liveBadge' ? liveBadgeVal : 'Live 1:1'
+    this.liveTextEl.textContent = resolveLiveBadgeLabel()
 
     this.telemetryTicker.updateTranslations(getFocusedBodyName(this.host.sceneManager) || 'Earth')
 
     this.dateLabel.title = i18n.t('datepicker.calendarTitle') || 'Open Mission Calendar'
-    const simDateText = stripLeadingEmoji(i18n.t('ui.simDate') || '')
-    this.dateLabel.innerHTML = `<span class="date-clock-icon">${svgIcon('clock')}</span> <span class="date-label-text">${simDateText}</span>`
+    this.dateLabel.innerHTML = buildDateLabelInnerHtml()
   }
 
   public dispose(): void {
