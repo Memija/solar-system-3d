@@ -5,7 +5,7 @@ import {
   createCrinkledFoilCylinder,
   createSpacecraftMaterial,
   type SpacecraftModelContext,
-} from './SpacecraftMaterials'
+} from './SpacecraftGeometryHelpers'
 
 export function buildCassiniModel(
   ctx: SpacecraftModelContext,

@@ -1,18 +1,17 @@
 import * as THREE from 'three'
 
-import type { SpacecraftData } from '../../../types'
+import type { SpacecraftData } from '../../../../types'
 import { buildApolloModel } from './SpacecraftApolloModel'
 import { buildCassiniModel } from './SpacecraftCassiniModel'
-import { buildIssModel } from './SpacecraftIssModel'
 import {
-  getDefaultModelScale,
-  getRawModelRadius,
   getSharedBeaconGeometry,
   type PbrBucket,
   type SpacecraftModelContext,
-} from './SpacecraftMaterials'
+} from './SpacecraftGeometryHelpers'
+import { buildHubbleModel } from './SpacecraftHubbleModel'
+import { buildIssModel } from './SpacecraftIssModel'
+import { buildJwstModel } from './SpacecraftJwstModel'
 import { buildSputnikModel } from './SpacecraftSputnikModel'
-import { buildHubbleModel, buildJwstModel } from './SpacecraftTelescopeModels'
 import { buildVoyagerModel } from './SpacecraftVoyagerModel'
 
 interface BakedBucketGeometry {
@@ -27,6 +26,12 @@ interface BucketMaterialSpec {
   metalness: number
   emissive: number
   emissiveIntensity: number
+}
+
+interface BeaconTransformSpec {
+  readonly match: string
+  readonly position: readonly [number, number, number]
+  readonly scale: number
 }
 
 export interface BuiltSpacecraftModel {
@@ -45,33 +50,26 @@ const BUCKET_MATERIAL_CONFIG: Record<PbrBucket, BucketMaterialSpec> = {
   dark: { roughness: 0.58, metalness: 0.26, emissive: 0x0b0f18, emissiveIntensity: 0.16 },
 }
 
-export { getDefaultModelScale, getRawModelRadius }
+const BEACON_TRANSFORMS: readonly BeaconTransformSpec[] = [
+  { match: 'Apollo', position: [-0.08, 0.22, 0], scale: 0.55 },
+  { match: 'Sputnik', position: [0.06, 0.17, 0], scale: 0.42 },
+  { match: 'ISS', position: [0, 0.15, 0], scale: 0.45 },
+  { match: 'Hubble', position: [0, 0.29, 0], scale: 0.42 },
+  { match: 'James Webb', position: [0, 0.34, 0], scale: 0.45 },
+  { match: 'Cassini', position: [0, 0.34, 0], scale: 0.45 },
+  { match: 'Voyager', position: [0, 0.28, 0.06], scale: 0.4 },
+]
 
 function configureBeaconTransform(name: string, beaconMesh: THREE.Mesh): void {
-  if (name.includes('Apollo')) {
-    beaconMesh.position.set(-0.08, 0.22, 0)
-    beaconMesh.scale.setScalar(0.55)
-  } else if (name.includes('Sputnik')) {
-    beaconMesh.position.set(0.06, 0.17, 0)
-    beaconMesh.scale.setScalar(0.42)
-  } else if (name.includes('ISS')) {
-    beaconMesh.position.set(0, 0.15, 0)
-    beaconMesh.scale.setScalar(0.45)
-  } else if (name.includes('Hubble')) {
-    beaconMesh.position.set(0, 0.29, 0)
-    beaconMesh.scale.setScalar(0.42)
-  } else if (name.includes('James Webb')) {
-    beaconMesh.position.set(0, 0.34, 0)
-    beaconMesh.scale.setScalar(0.45)
-  } else if (name.includes('Cassini')) {
-    beaconMesh.position.set(0, 0.34, 0)
-    beaconMesh.scale.setScalar(0.45)
-  } else if (name.includes('Voyager')) {
-    beaconMesh.position.set(0, 0.28, 0.06)
-    beaconMesh.scale.setScalar(0.4)
-  } else {
-    beaconMesh.position.set(0, 0.25, 0)
+  for (let i = 0; i < BEACON_TRANSFORMS.length; i++) {
+    const spec = BEACON_TRANSFORMS[i]
+    if (name.includes(spec.match)) {
+      beaconMesh.position.set(spec.position[0], spec.position[1], spec.position[2])
+      beaconMesh.scale.setScalar(spec.scale)
+      return
+    }
   }
+  beaconMesh.position.set(0, 0.25, 0)
 }
 
 function classifyBucket(mat: THREE.MeshStandardMaterial): PbrBucket {

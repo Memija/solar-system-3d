@@ -1,1 +1,2 @@
-export * from './Spacecraft'
+export type { SpacecraftOptions } from './Spacecraft'
+export { Spacecraft } from './Spacecraft'

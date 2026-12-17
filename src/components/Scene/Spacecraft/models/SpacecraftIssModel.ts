@@ -4,7 +4,7 @@ import {
   addSpacecraftStrut,
   createSpacecraftMaterial,
   type SpacecraftModelContext,
-} from './SpacecraftMaterials'
+} from './SpacecraftGeometryHelpers'
 
 interface IssPalette {
   hullWhite: THREE.MeshStandardMaterial

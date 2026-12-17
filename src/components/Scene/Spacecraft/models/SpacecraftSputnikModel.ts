@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-import { createSpacecraftMaterial, type SpacecraftModelContext } from './SpacecraftMaterials'
+import { createSpacecraftMaterial, type SpacecraftModelContext } from './SpacecraftGeometryHelpers'
 
 export function buildSputnikModel(
   ctx: SpacecraftModelContext,

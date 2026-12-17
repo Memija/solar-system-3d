@@ -505,4 +505,89 @@ describe('Spacecraft', () => {
     expect(onModelBuilt).toHaveBeenCalledTimes(1)
     craft.dispose()
   })
+
+  it('supports orbit toggles, shadow casting, journey highlights, LOD, rebuildOrbit, and idempotent disposal', () => {
+    const envMap = new THREE.Texture()
+    const onModelBuilt = vi.fn()
+    const craft = new Spacecraft(
+      {
+        name: 'Cassini',
+        targetBody: 'Saturn',
+        distance: 18,
+        distanceAU: 0.008,
+        eccentricity: 0.25,
+        inclination: 15,
+        period: 0.1,
+        baseLongitude: 0.5,
+        launchDate: '1997-10-15T08:43:00Z',
+        endDate: '2017-09-15T11:55:00Z',
+        color: 0xffffff,
+      },
+      parentGroup,
+      {
+        lazyModel: true,
+        getEnvironmentMap: () => envMap,
+        onModelBuilt,
+      },
+    )
+
+    // Shadow casting triggers lazy build and applies envMap
+    craft.setShadowCasting(true)
+    expect(onModelBuilt).toHaveBeenCalledTimes(1)
+    expect(craft.subMeshes.some((m) => m.castShadow)).toBe(true)
+
+    // Orbit toggle & journey highlight
+    craft.toggleOrbit(false)
+    expect(craft.orbitLine?.visible).toBe(false)
+    craft.toggleOrbit(true)
+    expect(craft.orbitLine?.visible).toBe(true)
+    craft.setJourneyHighlight(true)
+    expect(craft.journeyHighlight).toBe(true)
+    craft.setJourneyHighlight(false)
+    expect(craft.journeyHighlight).toBe(false)
+
+    // Angle & journey override helpers
+    const angle = craft.computeAngleAtDate(Date.UTC(2005, 0, 1))
+    expect(angle).toBeGreaterThanOrEqual(0)
+    expect(angle).toBeLessThan(Math.PI * 2)
+    craft.setJourneyOrbitalOverride(1.25, 0.5)
+    expect(craft.journeyAngleOverride).toBe(1.25)
+    expect(craft.journeyLaunchAscent).toBe(0.5)
+
+    // Visibility & LOD toggles
+    craft.setSpacecraftVisible(false)
+    expect(craft.mesh.visible).toBe(false)
+    craft.updateLOD(new THREE.Vector3(0, 0, 10), false)
+    expect(craft.mesh.visible).toBe(false)
+    craft.setSpacecraftVisible(true)
+    craft.updateLOD(new THREE.Vector3(0, 0, 10), false)
+    expect(craft.mesh.visible).toBe(true)
+
+    // Rebuild orbit for realistic scale & idempotent disposal
+    craft.rebuildOrbit(true, 1.2)
+    expect(craft.realisticDistances).toBe(true)
+    craft.dispose()
+    expect(craft.orbitLine).toBeNull()
+    expect(craft.transitLine).toBeNull()
+    expect(() => craft.dispose()).not.toThrow()
+
+    // Escaping Voyager rebuildOrbit updates escapeLine safely
+    const voyager = new Spacecraft(
+      {
+        name: 'Voyager 1',
+        distance: 150,
+        period: 0,
+        escaping: true,
+        launchDate: '1977-09-05T12:56:00Z',
+        color: 0xffffff,
+      },
+      parentGroup,
+      { lazyModel: true },
+    )
+    voyager.orbitGroup.position.set(220, 40, -180)
+    voyager.rebuildOrbit(true, 1.0)
+    expect(voyager.escapeLine).not.toBeNull()
+    voyager.dispose()
+    envMap.dispose()
+  })
 })

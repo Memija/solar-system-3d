@@ -1,4 +1,4 @@
-type BuildSpacecraftModelFn = typeof import('./SpacecraftModelFactory').buildSpacecraftModel
+type BuildSpacecraftModelFn = typeof import('./models/SpacecraftModelFactory').buildSpacecraftModel
 
 let cachedModelBuilder: BuildSpacecraftModelFn | null = null
 let modelFactoryPromise: Promise<BuildSpacecraftModelFn> | null = null
@@ -12,7 +12,7 @@ export function loadSpacecraftModelFactory(): Promise<BuildSpacecraftModelFn> {
     return Promise.resolve(cachedModelBuilder)
   }
   if (!modelFactoryPromise) {
-    modelFactoryPromise = import('./SpacecraftModelFactory')
+    modelFactoryPromise = import('./models/SpacecraftModelFactory')
       .then((mod) => {
         cachedModelBuilder = mod.buildSpacecraftModel
         return cachedModelBuilder

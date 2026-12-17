@@ -1,11 +1,24 @@
 import * as THREE from 'three'
 
-import type { SpacecraftData } from '../../../types'
-import { solveKepler } from '../../../utils/astronomy/math-utils'
-import { markLineBatchable } from '../../../utils/rendering/line-batcher'
-import { YEAR_MS } from './SpacecraftVoyagerTrajectory'
+import type { SpacecraftData } from '../../../../types'
+import { solveKepler } from '../../../../utils/astronomy/math-utils'
+import { markLineBatchable } from '../../../../utils/rendering/line-batcher'
 
+export const TAU = Math.PI * 2
+export const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
+export const AU_SCENE_UNITS = 130
+export const ORBIT_SPEED_MULTIPLIER = 0.5
+export const EARTH_YEAR_SIM_SECONDS = TAU / ORBIT_SPEED_MULTIPLIER
 export const TRANSIT_LINE_SAMPLES = 64
+
+export const SPACECRAFT_LINE_OPACITY = {
+  orbit: 0.58,
+  orbitHighlight: 0.85,
+  escape: 0.56,
+  escapeHighlight: 0.88,
+  transit: 0.72,
+  transitHighlight: 0.9,
+} as const
 
 export interface MissionMilestones {
   arrivalTimestamp: number | null
@@ -27,6 +40,11 @@ export interface OrbitalAngleStepInput {
   isAfterEnd: boolean
 }
 
+export interface OrbitalAngleStepResult {
+  angle: number
+  speed: number
+}
+
 export interface OrbitalLocalPositionInput {
   name: string
   semiMajorAxis: number
@@ -38,6 +56,34 @@ export interface OrbitalLocalPositionInput {
   endTimestamp: number | null
   journeyLaunchAscent: number | null
   simMs: number
+}
+
+export interface OrbitalLocalPositionResult {
+  a: number
+  x: number
+  z: number
+}
+
+/** Normalizes any radian angle into `[0, 2π)`. */
+export function normalizeAngle(rad: number): number {
+  return ((rad % TAU) + TAU) % TAU
+}
+
+/** Wraps an angular delta into `[-2π, 0]` for counter-clockwise prograde heliocentric sweeps. */
+export function unwrapProgradeDelta(delta: number): number {
+  let d = delta
+  while (d > 0) {
+    d -= TAU
+  }
+  while (d < -TAU) {
+    d += TAU
+  }
+  return d
+}
+
+/** Cubic Hermite smoothstep on `[0, 1]`. */
+export function smoothstep(t: number): number {
+  return t * t * (3 - 2 * t)
 }
 
 export function resolveMissionMilestones(name: string): MissionMilestones {
@@ -73,7 +119,7 @@ export function computeVisualOrbitSemiMajorAxis(
   if (!realisticDistances || !data.distanceAU) {
     return data.distance
   }
-  const rawA = data.distanceAU * 130
+  const rawA = data.distanceAU * AU_SCENE_UNITS
   if (!parentCelestialBody) {
     return rawA
   }
@@ -97,7 +143,7 @@ export function createOrbitLine(
   const b = semiMajorAxis * Math.sqrt(1 - eccentricity * eccentricity)
 
   for (let i = 0; i <= segments; i++) {
-    const E = (i / segments) * Math.PI * 2
+    const E = (i / segments) * TAU
     positions[i * 3] = semiMajorAxis * (Math.cos(E) - eccentricity)
     positions[i * 3 + 1] = 0
     positions[i * 3 + 2] = -b * Math.sin(E)
@@ -107,7 +153,7 @@ export function createOrbitLine(
   const material = new THREE.LineBasicMaterial({
     color: 0x5ea8d6,
     transparent: true,
-    opacity: 0.58,
+    opacity: SPACECRAFT_LINE_OPACITY.orbit,
     depthWrite: false,
   })
 
@@ -128,7 +174,7 @@ export function createTransitLine(): THREE.Line {
   const material = new THREE.LineBasicMaterial({
     color: 0x38bdf8,
     transparent: true,
-    opacity: 0.78,
+    opacity: SPACECRAFT_LINE_OPACITY.transit,
     depthWrite: false,
   })
   const transitLine = new THREE.Line(geometry, material)
@@ -149,28 +195,24 @@ export function computeSpacecraftAngleAtDate(
   if (period === 0 || launchTimestamp === null) {
     return baseLongitude
   }
-  const speed = (1 / period) * 0.5
+  const speed = (1 / period) * ORBIT_SPEED_MULTIPLIER
   const yearsSinceLaunch = (dateMs - launchTimestamp) / YEAR_MS
-  const earthYearInSimSeconds = (2 * Math.PI) / 0.5
-  const effectiveSimTimePassed = yearsSinceLaunch * earthYearInSimSeconds
-  return (
-    (((baseLongitude + speed * effectiveSimTimePassed) % (Math.PI * 2)) + Math.PI * 2) %
-    (Math.PI * 2)
-  )
+  return normalizeAngle(baseLongitude + speed * yearsSinceLaunch * EARTH_YEAR_SIM_SECONDS)
 }
 
-export function computeOrbitalAngleStep(input: OrbitalAngleStepInput): {
-  angle: number
-  speed: number
-} {
-  const speedMultiplier = 0.5
-  const speed = (1 / input.period) * speedMultiplier
+export function computeOrbitalAngleStep(
+  input: OrbitalAngleStepInput,
+  out: OrbitalAngleStepResult = { angle: 0, speed: 0 },
+): OrbitalAngleStepResult {
+  const speed = (1 / input.period) * ORBIT_SPEED_MULTIPLIER
+  out.speed = speed
 
   if (input.journeyAngleOverride !== null && !input.isOutsideMissionWindow) {
-    return { angle: input.journeyAngleOverride, speed }
+    out.angle = input.journeyAngleOverride
+    return out
   }
   if (input.simTimePassed !== undefined && input.simDate && input.launchTimestamp !== null) {
-    // Freeze retired or pre-launch focused previews at their mission boundary epoch so they do not actively orbit outside their historical lifespan
+    // Freeze retired or pre-launch focused previews at their mission boundary epoch
     const effectiveMs =
       input.isAfterEnd && input.endTimestamp !== null
         ? input.endTimestamp
@@ -178,32 +220,26 @@ export function computeOrbitalAngleStep(input: OrbitalAngleStepInput): {
           ? input.launchTimestamp
           : input.simDate.getTime()
     const yearsSinceLaunch = (effectiveMs - input.launchTimestamp) / YEAR_MS
-    const earthYearInSimSeconds = (2 * Math.PI) / 0.5
-    const effectiveSimTimePassed = yearsSinceLaunch * earthYearInSimSeconds
-    const angle =
-      (((input.baseLongitude + speed * effectiveSimTimePassed) % (Math.PI * 2)) + Math.PI * 2) %
-      (Math.PI * 2)
-    return { angle, speed }
+    out.angle = normalizeAngle(
+      input.baseLongitude + speed * yearsSinceLaunch * EARTH_YEAR_SIM_SECONDS,
+    )
+    return out
   }
   if (input.simTimePassed !== undefined) {
-    const angle =
-      (((input.baseLongitude + speed * input.simTimePassed) % (Math.PI * 2)) + Math.PI * 2) %
-      (Math.PI * 2)
-    return { angle, speed }
+    out.angle = normalizeAngle(input.baseLongitude + speed * input.simTimePassed)
+    return out
   }
-  const angle =
-    (((input.currentAngle + speed * input.deltaTime) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
-  return { angle, speed }
+  out.angle = normalizeAngle(input.currentAngle + speed * input.deltaTime)
+  return out
 }
 
-export function computeOrbitalLocalPosition(input: OrbitalLocalPositionInput): {
-  a: number
-  x: number
-  z: number
-} {
+export function computeOrbitalLocalPosition(
+  input: OrbitalLocalPositionInput,
+  out: OrbitalLocalPositionResult = { a: 0, x: 0, z: 0 },
+): OrbitalLocalPositionResult {
   let a = input.semiMajorAxis
 
-  // Smooth low-Earth launch ascent ramp during initial phase of Earth-orbiter journeys (ISS, Hubble, Sputnik 1)
+  // Smooth low-Earth launch ascent ramp during initial phase of Earth-orbiter journeys
   if (
     input.journeyLaunchAscent !== null &&
     input.journeyLaunchAscent < 1 &&
@@ -216,7 +252,7 @@ export function computeOrbitalLocalPosition(input: OrbitalLocalPositionInput): {
     a = rLaunch + (a - rLaunch) * easeAsc
   }
 
-  // Subtle atmospheric orbital decay for Sputnik 1 during its final 4 days before reentry (1958-01-04)
+  // Subtle atmospheric orbital decay for Sputnik 1 during its final 4 days before reentry
   if (
     !input.isOutsideMissionWindow &&
     !input.realisticDistances &&
@@ -235,16 +271,15 @@ export function computeOrbitalLocalPosition(input: OrbitalLocalPositionInput): {
   const e = input.realisticDistances && input.eccentricity ? input.eccentricity : 0
   const b = a * Math.sqrt(1 - e * e)
 
-  let x = 0
-  let z = 0
+  out.a = a
   if (e > 0) {
     const E = solveKepler(input.angle, e)
-    x = a * (Math.cos(E) - e)
-    z = -b * Math.sin(E)
+    out.x = a * (Math.cos(E) - e)
+    out.z = -b * Math.sin(E)
   } else {
-    x = Math.cos(input.angle) * a
-    z = -Math.sin(input.angle) * a
+    out.x = Math.cos(input.angle) * a
+    out.z = -Math.sin(input.angle) * a
   }
 
-  return { a, x, z }
+  return out
 }

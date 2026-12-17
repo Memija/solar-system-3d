@@ -7,21 +7,21 @@ export interface SpacecraftModelContext {
   materials: THREE.Material[]
 }
 
-export interface CrinkledFoilOptions {
-  topR: number
-  bottomR: number
-  height: number
-  radialSegs: number
-  heightSegs: number
-  paletteHex: number[]
-  crinkleAmp?: number
-  minRadius?: number
-  freqX?: number
-  freqY?: number
-  freqZ?: number
-  jitterBase?: number
-  jitterRange?: number
+interface SpacecraftVisualSpec {
+  readonly match: string
+  readonly defaultScale: number
+  readonly rawRadius: number
 }
+
+const SPACECRAFT_VISUAL_SPECS: readonly SpacecraftVisualSpec[] = [
+  { match: 'ISS', defaultScale: 0.5, rawRadius: 0.4 },
+  { match: 'Hubble', defaultScale: 0.5, rawRadius: 0.3 },
+  { match: 'Sputnik', defaultScale: 1.5, rawRadius: 0.34 },
+  { match: 'Apollo', defaultScale: 1.5, rawRadius: 0.42 },
+  { match: 'James Webb', defaultScale: 1.5, rawRadius: 0.46 },
+  { match: 'Cassini', defaultScale: 1.5, rawRadius: 0.46 },
+  { match: 'Voyager', defaultScale: 2.0, rawRadius: 0.54 },
+]
 
 const BUCKET_ENV_INTENSITY: Record<PbrBucket, number> = {
   chrome: 1.05,
@@ -31,51 +31,24 @@ const BUCKET_ENV_INTENSITY: Record<PbrBucket, number> = {
   matte: 0.24,
 }
 
-let sharedBeaconGeo: THREE.SphereGeometry | null = null
 let sharedActiveMarkerTex: THREE.Texture | null = null
 let sharedInactiveMarkerTex: THREE.Texture | null = null
 
+function findVisualSpec(name: string): SpacecraftVisualSpec | undefined {
+  for (let i = 0; i < SPACECRAFT_VISUAL_SPECS.length; i++) {
+    if (name.includes(SPACECRAFT_VISUAL_SPECS[i].match)) {
+      return SPACECRAFT_VISUAL_SPECS[i]
+    }
+  }
+  return undefined
+}
+
 export function getDefaultModelScale(name: string): number {
-  if (name.includes('ISS') || name.includes('Hubble')) {
-    return 0.5
-  }
-  if (name.includes('Voyager')) {
-    return 2.0
-  }
-  if (
-    name.includes('James Webb') ||
-    name.includes('Cassini') ||
-    name.includes('Sputnik') ||
-    name.includes('Apollo')
-  ) {
-    return 1.5
-  }
-  return 1.0
+  return findVisualSpec(name)?.defaultScale ?? 1.0
 }
 
 export function getRawModelRadius(name: string): number {
-  if (name.includes('ISS')) {
-    return 0.4
-  }
-  if (name.includes('Hubble')) {
-    return 0.3
-  }
-  if (name.includes('Sputnik')) {
-    return 0.34
-  }
-  if (name.includes('Apollo')) {
-    return 0.42
-  }
-  if (name.includes('James Webb')) {
-    return 0.46
-  }
-  if (name.includes('Cassini')) {
-    return 0.46
-  }
-  if (name.includes('Voyager')) {
-    return 0.54
-  }
-  return 0.24
+  return findVisualSpec(name)?.rawRadius ?? 0.24
 }
 
 export function isMeshStandardMaterial(mat: THREE.Material): mat is THREE.MeshStandardMaterial {
@@ -116,99 +89,6 @@ export function disposeMeshHierarchy(root: THREE.Object3D): void {
       disposeMaterial(mesh.material)
     }
   })
-}
-
-export function createSpacecraftMaterial(
-  ctx: SpacecraftModelContext,
-  hex: number,
-  bucket: PbrBucket,
-  roughness = 0.34,
-  metalness = 0.55,
-): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ color: hex, roughness, metalness })
-  mat.userData.pbrBucket = bucket
-  ctx.materials.push(mat)
-  return mat
-}
-
-export function addSpacecraftStrut(
-  target: THREE.Object3D,
-  p1: THREE.Vector3,
-  p2: THREE.Vector3,
-  radius: number,
-  mat: THREE.Material,
-  radialSegs = 6,
-): void {
-  const dir = new THREE.Vector3().subVectors(p2, p1)
-  const len = dir.length()
-  if (len < 1e-5) {
-    return
-  }
-  const geo = new THREE.CylinderGeometry(radius, radius, len, radialSegs)
-  const strut = new THREE.Mesh(geo, mat)
-  strut.position.copy(p1).addScaledVector(dir, 0.5)
-  strut.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize())
-  target.add(strut)
-}
-
-export function createCrinkledFoilCylinder(options: CrinkledFoilOptions): THREE.BufferGeometry {
-  const {
-    topR,
-    bottomR,
-    height,
-    radialSegs,
-    heightSegs,
-    paletteHex,
-    crinkleAmp = 0.022,
-    minRadius = Math.min(topR, bottomR) * 0.5,
-    freqX = 78,
-    freqY = 92,
-    freqZ = 68,
-    jitterBase = 0.95,
-    jitterRange = 0.1,
-  } = options
-
-  const geo = new THREE.CylinderGeometry(
-    topR,
-    bottomR,
-    height,
-    radialSegs,
-    heightSegs,
-  ).toNonIndexed()
-  const pos = geo.getAttribute('position') as THREE.BufferAttribute
-  const cols = new Float32Array(pos.count * 3)
-  const palette = paletteHex.map((h) => new THREE.Color(h))
-
-  for (let t = 0; t < pos.count; t += 3) {
-    const hash = Math.abs(Math.sin(t * 12.9898 + 4.1414) * 43758.5453)
-    const c = palette[Math.floor(hash * palette.length) % palette.length]
-    const jitter = jitterBase + (hash - Math.floor(hash)) * jitterRange
-    for (let k = 0; k < 3; k++) {
-      const idx = t + k
-      const vx = pos.getX(idx)
-      const vy = pos.getY(idx)
-      const vz = pos.getZ(idx)
-      if (Math.hypot(vx, vz) > minRadius) {
-        const crinkle = 1.0 + Math.sin(vx * freqX + vy * freqY + vz * freqZ) * crinkleAmp
-        pos.setXYZ(idx, vx * crinkle, vy, vz * crinkle)
-      }
-      cols[idx * 3] = Math.min(1, c.r * jitter)
-      cols[idx * 3 + 1] = Math.min(1, c.g * jitter)
-      cols[idx * 3 + 2] = Math.min(1, c.b * jitter)
-    }
-  }
-
-  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3))
-  geo.computeVertexNormals()
-  return geo
-}
-
-export function getSharedBeaconGeometry(): THREE.SphereGeometry {
-  if (!sharedBeaconGeo) {
-    sharedBeaconGeo = new THREE.SphereGeometry(0.04, 8, 8)
-    sharedBeaconGeo.userData.shared = true
-  }
-  return sharedBeaconGeo
 }
 
 function createCanvasMarkerTexture(active: boolean): THREE.CanvasTexture | null {
@@ -310,6 +190,13 @@ export function getSharedMarkerTexture(active: boolean): THREE.Texture {
   return tex
 }
 
+export function resetSharedMarkerTexturesForTest(): void {
+  sharedActiveMarkerTex?.dispose()
+  sharedInactiveMarkerTex?.dispose()
+  sharedActiveMarkerTex = null
+  sharedInactiveMarkerTex = null
+}
+
 export function createSpacecraftMarkerSprite(isActive: boolean, visible: boolean): THREE.Sprite {
   const spriteMat = new THREE.SpriteMaterial({
     map: getSharedMarkerTexture(isActive),
@@ -379,16 +266,15 @@ export function syncSpacecraftMaterialColors(materials: THREE.Material[], isActi
   }
 }
 
-export function stepSpacecraftBeacon(options: {
-  beaconMesh: THREE.Mesh | null
-  beaconMaterial: THREE.MeshBasicMaterial | null
-  visible: boolean
-  isActive: boolean
-  beaconTimer: number
-  step: number
-}): number {
-  const { beaconMesh, beaconMaterial, visible, isActive, step } = options
-  let timer = options.beaconTimer
+export function stepSpacecraftBeacon(
+  beaconMesh: THREE.Mesh | null,
+  beaconMaterial: THREE.MeshBasicMaterial | null,
+  visible: boolean,
+  isActive: boolean,
+  beaconTimer: number,
+  step: number,
+): number {
+  let timer = beaconTimer
   if (!beaconMesh || !beaconMaterial) {
     return timer
   }
