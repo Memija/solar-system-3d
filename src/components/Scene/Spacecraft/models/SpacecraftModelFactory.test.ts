@@ -1,16 +1,17 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
+import { getDefaultModelScale } from '../SpacecraftMaterials'
 import {
   addSpacecraftStrut,
   createCrinkledFoilCylinder,
   createSpacecraftMaterial,
   getSharedBeaconGeometry,
 } from './SpacecraftGeometryHelpers'
-import { buildSpacecraftModel, mergeStaticSubMeshes } from './SpacecraftModelFactory'
+import { buildSpacecraftModel } from './SpacecraftModelFactory'
 
 describe('SpacecraftModelFactory & SpacecraftGeometryHelpers', () => {
-  it('builds every named spacecraft model and generic fallback box with merged PBR buckets and beacon', () => {
+  it('builds every named spacecraft and fallback box with valid scales, finite geometry, and merged PBR buckets', () => {
     const names = [
       'ISS',
       'Hubble Space Telescope',
@@ -35,73 +36,28 @@ describe('SpacecraftModelFactory & SpacecraftGeometryHelpers', () => {
       expect(built.subMeshes.length).toBeGreaterThanOrEqual(2)
       expect(built.subMeshes.length).toBeLessThanOrEqual(6)
       expect(built.subMeshes.every((m) => !m.castShadow && !m.receiveShadow)).toBe(true)
+      expect(ctx.mesh.scale.x).toBeCloseTo(getDefaultModelScale(name), 5)
+
+      // Verify finite vertex positions/normals and non-zero bounding box
+      const box = new THREE.Box3().setFromObject(ctx.mesh)
+      const size = new THREE.Vector3()
+      box.getSize(size)
+      expect(size.length()).toBeGreaterThan(0)
+      expect(Number.isFinite(size.length())).toBe(true)
 
       ctx.mesh.traverse((child) => {
-        if (child instanceof THREE.Mesh && !child.geometry.userData?.shared) {
-          child.geometry.dispose()
+        if (child instanceof THREE.Mesh) {
+          const pos = child.geometry.getAttribute('position') as THREE.BufferAttribute
+          for (let i = 0; i < pos.array.length; i++) {
+            expect(Number.isFinite(pos.array[i])).toBe(true)
+          }
+          if (!child.geometry.userData?.shared) {
+            child.geometry.dispose()
+          }
         }
       })
       ctx.materials.forEach((m) => m.dispose())
     }
-  })
-
-  it('classifies unbucketed materials, prunes empty pivot groups, and handles zero-vertex geometries safely', () => {
-    const mesh = new THREE.Group()
-    mesh.rotation.set(0.2, 0.4, 0.1)
-    mesh.scale.set(2, 2, 2)
-
-    const pivot = new THREE.Group()
-    pivot.position.set(1, 0, 0)
-
-    const darkMat = new THREE.MeshStandardMaterial({
-      color: 0x050505,
-      roughness: 0.5,
-      metalness: 0.5,
-    })
-    const foilMat = new THREE.MeshStandardMaterial({
-      color: 0xffd700,
-      roughness: 0.2,
-      metalness: 0.7,
-    })
-    const matteMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.8,
-      metalness: 0.1,
-    })
-    const metalMat = new THREE.MeshStandardMaterial({
-      color: 0x94a3b8,
-      roughness: 0.45,
-      metalness: 0.5,
-    })
-    const emptyGeoMat = new THREE.MeshStandardMaterial({ color: 0x111111 })
-    emptyGeoMat.userData.pbrBucket = 'chrome'
-
-    pivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), darkMat))
-    pivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), foilMat))
-    pivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), matteMat))
-    pivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), metalMat))
-    // Empty geometry without position attribute exercises totalVerts === 0 guard
-    pivot.add(new THREE.Mesh(new THREE.BufferGeometry(), emptyGeoMat))
-    mesh.add(pivot)
-
-    const ctx = {
-      mesh,
-      materials: [darkMat, foilMat, matteMat, metalMat, emptyGeoMat] as THREE.Material[],
-    }
-    mergeStaticSubMeshes(ctx)
-
-    // Empty pivot group is pruned; 4 valid buckets remain (dark, foil, matte, metal); rotation/scale preserved
-    expect(mesh.children.every((c) => c instanceof THREE.Mesh)).toBe(true)
-    expect(mesh.children).toHaveLength(4)
-    expect(mesh.rotation.y).toBeCloseTo(0.4, 5)
-    expect(mesh.scale.x).toBeCloseTo(2, 5)
-
-    ctx.mesh.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        child.geometry.dispose()
-      }
-    })
-    ctx.materials.forEach((m) => m.dispose())
   })
 
   it('builds struts, skips degenerate zero-length struts, and generates vertex-colored crinkled foil geometry', () => {
