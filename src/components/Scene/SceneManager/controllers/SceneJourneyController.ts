@@ -1,12 +1,18 @@
 import * as THREE from 'three'
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
-import type { CelestialBody } from '../CelestialBody'
-import type { Comet } from '../Comet'
-import type { Spacecraft } from '../Spacecraft'
-import type { SpacecraftParentLike } from './SceneBodyLookup'
+import type { CelestialBody } from '../../CelestialBody'
+import type { Comet } from '../../Comet'
+import type { Spacecraft } from '../../Spacecraft'
+import type { SpacecraftParentLike } from '../astronomy/SceneBodyLookup'
 import {
-  applyJourneyCamera,
+  type CameraTransitionState,
+  DEFAULT_TIME_SCALE,
+  type SceneTarget,
+  type SpacecraftJourneyState,
+} from '../SceneTypes'
+import { applyJourneyCamera } from './SceneJourneyCamera'
+import {
   applyJourneySpacecraftPacing,
   computeJourneyDateMs,
   computeJourneyPhase,
@@ -14,12 +20,6 @@ import {
   createInitialJourneyState,
   getMissionRelevantBodies,
 } from './SceneJourneyMath'
-import {
-  type CameraTransitionState,
-  DEFAULT_TIME_SCALE,
-  type SceneTarget,
-  type SpacecraftJourneyState,
-} from './SceneTypes'
 
 const vPos = new THREE.Vector3()
 
@@ -158,7 +158,7 @@ export function startSceneSpacecraftJourney(
   endDate: Date,
   restoreTimeScale?: number,
 ): boolean {
-  const sc = host.spacecrafts.find((s) => s.data.name === spacecraftName)
+  const sc = host.spacecrafts.find((s) => s.data?.name === spacecraftName)
   if (!sc || Number.isNaN(launchDate.getTime())) {
     return false
   }

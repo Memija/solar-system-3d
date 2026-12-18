@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 
-import { i18n } from '../../../i18n'
-import { EventBus, PreferencesManager } from '../../../store'
-import type { MeasureTargetSummary } from '../../../types'
-import type { CelestialBody } from '../CelestialBody'
-import type { Comet } from '../Comet'
-import type { Spacecraft } from '../Spacecraft'
-import { findSceneTargetByName, resolveTargetWorldPosition } from './SceneBodyLookup'
-import type { AstronomicalPositionTarget, MeasureDistanceInfo, SceneTarget } from './SceneTypes'
+import { i18n } from '../../../../i18n'
+import { EventBus, PreferencesManager } from '../../../../store'
+import type { MeasureTargetSummary } from '../../../../types'
+import type { CelestialBody } from '../../CelestialBody'
+import type { Comet } from '../../Comet'
+import type { Spacecraft } from '../../Spacecraft'
+import { findSceneTargetByName, resolveTargetWorldPosition } from '../astronomy/SceneBodyLookup'
+import type { AstronomicalPositionTarget, MeasureDistanceInfo, SceneTarget } from '../SceneTypes'
 
 const vPosA = new THREE.Vector3()
 const vPosB = new THREE.Vector3()

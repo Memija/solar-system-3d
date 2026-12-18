@@ -1,10 +1,9 @@
 import * as THREE from 'three'
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
-import { TextureGenerator } from '../../../utils/textures/texture-generator'
-import type { CelestialBody } from '../CelestialBody'
-import { findCelestialBodyByName } from './SceneBodyLookup'
-import type { CameraTransitionState, SceneTarget, SpacecraftJourneyState } from './SceneTypes'
+import type { CelestialBody } from '../../CelestialBody'
+import { findCelestialBodyByName, preloadTargetTextures } from '../astronomy/SceneBodyLookup'
+import type { CameraTransitionState, SceneTarget, SpacecraftJourneyState } from '../SceneTypes'
 
 const vLocalPos = new THREE.Vector3()
 const vCamPos = new THREE.Vector3()
@@ -14,6 +13,10 @@ const vLocalUp = new THREE.Vector3()
 const vZenith = new THREE.Vector3()
 const vEast = new THREE.Vector3()
 const vNorthTangent = new THREE.Vector3()
+
+const DEFAULT_SURFACE_PITCH = 0.22 // ~12.6 deg above local horizon
+const MIN_SURFACE_PITCH = -0.35
+const MAX_SURFACE_PITCH = 1.35
 
 export interface SurfaceLookState {
   isSurfaceDragging: boolean
@@ -27,6 +30,14 @@ export interface SurfaceLookBindings {
   onPointerDown: (e: PointerEvent) => void
   onPointerMove: (e: PointerEvent) => void
   onPointerUp: () => void
+}
+
+export interface SurfaceViewCameraParams {
+  target: CelestialBody
+  camera: THREE.PerspectiveCamera
+  controls: OrbitControls
+  realisticDistances: boolean
+  lookState: SurfaceLookState
 }
 
 export interface SurfaceViewHost {
@@ -57,7 +68,7 @@ export function createSurfaceLookState(): SurfaceLookState {
     surfaceLastX: 0,
     surfaceLastY: 0,
     surfaceYaw: 0,
-    surfacePitch: 0.22, // ~12.6 deg above local horizon
+    surfacePitch: DEFAULT_SURFACE_PITCH,
   }
 }
 
@@ -102,7 +113,8 @@ export function attachSurfaceLookControls(params: {
     lookState.surfaceLastX = e.clientX
     lookState.surfaceLastY = e.clientY
     lookState.surfaceYaw -= dx * 0.004
-    lookState.surfacePitch = THREE.MathUtils.clamp(lookState.surfacePitch + dy * 0.003, -0.35, 1.35)
+    const nextPitch = lookState.surfacePitch + dy * 0.003
+    lookState.surfacePitch = Math.max(MIN_SURFACE_PITCH, Math.min(MAX_SURFACE_PITCH, nextPitch))
     markRenderDirty()
   }
 
@@ -119,13 +131,7 @@ export function attachSurfaceLookControls(params: {
   return { onPointerDown, onPointerMove, onPointerUp }
 }
 
-export function updateSurfaceViewCamera(params: {
-  target: CelestialBody
-  camera: THREE.PerspectiveCamera
-  controls: OrbitControls
-  realisticDistances: boolean
-  lookState: SurfaceLookState
-}): void {
+export function updateSurfaceViewCamera(params: SurfaceViewCameraParams): void {
   const { target, camera, controls, realisticDistances, lookState } = params
   if (!target.mesh) {
     return
@@ -183,6 +189,15 @@ export function updateSurfaceViewCamera(params: {
   controls.target.copy(vPlanetPos)
 }
 
+function resetSurfaceViewState(host: SurfaceViewHost, lookState: SurfaceLookState): void {
+  host.surfaceViewBody = null
+  lookState.isSurfaceDragging = false
+  host.camera.up.set(0, 1, 0)
+  if (host.controls) {
+    host.controls.enabled = true
+  }
+}
+
 export function activateSurfaceView(
   host: SurfaceViewHost,
   lookState: SurfaceLookState,
@@ -191,63 +206,45 @@ export function activateSurfaceView(
   host.markRenderDirty()
   // Disallow surface landing on the Sun's gaseous photosphere
   if (!name || name === 'Sun') {
-    host.surfaceViewBody = null
-    lookState.isSurfaceDragging = false
-    host.camera.up.set(0, 1, 0)
-    if (host.controls) {
-      host.controls.enabled = true
-    }
+    resetSurfaceViewState(host, lookState)
     return false
   }
 
   const target = findCelestialBodyByName(host.planets, name)
-
-  if (target && target.mesh) {
-    if (host.spacecraftJourney) {
-      host.stopSpacecraftJourney(true)
-    }
-    host.tourMode = false
-    if (target.data?.isDwarfPlanet && !host.showDwarfPlanets) {
-      host.toggleDwarfPlanets?.(true)
-    }
-    if (target.isMoon && !host.showMoons) {
-      host.toggleMoons?.(true)
-    }
-    TextureGenerator.ensureDeferredLoaded?.(target.data.name, () => {
-      host.markRenderDirty()
-    })
-    if (target.data.name === 'Earth') {
-      TextureGenerator.ensureDeferredLoaded?.('EarthClouds', () => {
-        host.markRenderDirty()
-      })
-    }
-    host.clearSpacecraftFocusedPreviews()
-    host.surfaceViewBody = target
-    lookState.surfaceYaw = 0
-    lookState.surfacePitch = 0.22
-    host.focusedBody = null
-    host.previousBodyPosition = null
-    host.focusedStar = null
-    host.focusedConstellation = null
-    host.cameraTransition = null
-    host.controls.enabled = false
-    host.controls.autoRotate = false
-
-    updateSurfaceViewCamera({
-      target,
-      camera: host.camera,
-      controls: host.controls,
-      realisticDistances: host.realisticDistances,
-      lookState,
-    })
-    return true
+  if (!target || !target.mesh) {
+    resetSurfaceViewState(host, lookState)
+    return false
   }
 
-  host.surfaceViewBody = null
-  lookState.isSurfaceDragging = false
-  host.camera.up.set(0, 1, 0)
-  if (host.controls) {
-    host.controls.enabled = true
+  if (host.spacecraftJourney) {
+    host.stopSpacecraftJourney(true)
   }
-  return false
+  host.tourMode = false
+  if (target.data?.isDwarfPlanet && !host.showDwarfPlanets) {
+    host.toggleDwarfPlanets?.(true)
+  }
+  if (target.isMoon && !host.showMoons) {
+    host.toggleMoons?.(true)
+  }
+  preloadTargetTextures(target, host.markRenderDirty)
+  host.clearSpacecraftFocusedPreviews()
+  host.surfaceViewBody = target
+  lookState.surfaceYaw = 0
+  lookState.surfacePitch = DEFAULT_SURFACE_PITCH
+  host.focusedBody = null
+  host.previousBodyPosition = null
+  host.focusedStar = null
+  host.focusedConstellation = null
+  host.cameraTransition = null
+  host.controls.enabled = false
+  host.controls.autoRotate = false
+
+  updateSurfaceViewCamera({
+    target,
+    camera: host.camera,
+    controls: host.controls,
+    realisticDistances: host.realisticDistances,
+    lookState,
+  })
+  return true
 }

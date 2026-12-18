@@ -1,10 +1,10 @@
 import type * as THREE from 'three'
 
-import type { CelestialBody } from '../CelestialBody'
-import type { Comet } from '../Comet'
-import type { Spacecraft } from '../Spacecraft'
+import type { CelestialBody } from '../../CelestialBody'
+import type { Comet } from '../../Comet'
+import type { Spacecraft } from '../../Spacecraft'
+import type { SceneTarget } from '../SceneTypes'
 import { getSpacecraftParentBody } from './SceneBodyLookup'
-import type { SceneTarget } from './SceneTypes'
 
 export interface BeltRotationState {
   lastAsteroidBeltRotY: number
@@ -63,6 +63,8 @@ export interface ShadowScheduleParams {
   state: ShadowScheduleState
 }
 
+const TWO_PI = Math.PI * 2
+
 export function syncBeltsState(params: SyncBeltsParams): void {
   const {
     beltState,
@@ -73,9 +75,8 @@ export function syncBeltsState(params: SyncBeltsParams): void {
     simTimePassed,
     forceMatrix,
   } = params
-  const twoPi = Math.PI * 2
   if (asteroidBelt && (forceMatrix || showAsteroids)) {
-    asteroidBelt.rotation.y = (((0.05 * simTimePassed) % twoPi) + twoPi) % twoPi
+    asteroidBelt.rotation.y = (((0.05 * simTimePassed) % TWO_PI) + TWO_PI) % TWO_PI
     if (forceMatrix || Math.abs(asteroidBelt.rotation.y - beltState.lastAsteroidBeltRotY) >= 1e-4) {
       beltState.lastAsteroidBeltRotY = asteroidBelt.rotation.y
       asteroidBelt.updateMatrix?.()
@@ -83,7 +84,7 @@ export function syncBeltsState(params: SyncBeltsParams): void {
     }
   }
   if (kuiperBelt && (forceMatrix || showKuiperBelt)) {
-    kuiperBelt.rotation.y = (((0.01 * simTimePassed) % twoPi) + twoPi) % twoPi
+    kuiperBelt.rotation.y = (((0.01 * simTimePassed) % TWO_PI) + TWO_PI) % TWO_PI
     if (forceMatrix || Math.abs(kuiperBelt.rotation.y - beltState.lastKuiperBeltRotY) >= 1e-4) {
       beltState.lastKuiperBeltRotY = kuiperBelt.rotation.y
       kuiperBelt.updateMatrix?.()
@@ -129,11 +130,15 @@ export function syncSceneEphemerisBodies(params: SyncEphemerisBodiesParams): voi
   spacecrafts.forEach((sc) => {
     sc.update(0, simTimePassed, simDate, 0)
     if (!showSpacecrafts) {
-      if (sc.mesh) {
-        sc.mesh.visible = false
-      }
-      if (sc.orbitLine) {
-        sc.orbitLine.visible = false
+      if (typeof sc.setSpacecraftVisible === 'function') {
+        sc.setSpacecraftVisible(false)
+      } else {
+        if (sc.mesh) {
+          sc.mesh.visible = false
+        }
+        if (sc.orbitLine) {
+          sc.orbitLine.visible = false
+        }
       }
     }
   })

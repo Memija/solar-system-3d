@@ -1,12 +1,12 @@
 import type * as THREE from 'three'
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
-import { PreferencesManager } from '../../../store'
-import type { CelestialBody } from '../CelestialBody'
-import type { Comet } from '../Comet'
-import type { ConstellationManager } from '../Constellations'
-import type { Spacecraft } from '../Spacecraft'
-import type { SceneTarget, SpacecraftJourneyState } from './SceneTypes'
+import { PreferencesManager } from '../../../../store'
+import type { CelestialBody } from '../../CelestialBody'
+import type { Comet } from '../../Comet'
+import type { ConstellationManager } from '../../Constellations'
+import type { Spacecraft } from '../../Spacecraft'
+import { type SceneTarget, SOLAR_LIGHT_INTENSITY, type SpacecraftJourneyState } from '../SceneTypes'
 
 export interface LayerControllerHost {
   planets: CelestialBody[]
@@ -250,10 +250,14 @@ export function toggleSceneRealisticLighting(host: LayerControllerHost, visible:
   host.markRenderDirty()
   PreferencesManager.set('realisticLighting', visible)
   if (host.ambientLight) {
-    host.ambientLight.intensity = visible ? 0.04 : 0.16
+    host.ambientLight.intensity = visible
+      ? SOLAR_LIGHT_INTENSITY.ambientRealistic
+      : SOLAR_LIGHT_INTENSITY.ambientSchematic
   }
   if (host.pointLight) {
-    host.pointLight.intensity = visible ? 3.45 : 3.1
+    host.pointLight.intensity = visible
+      ? SOLAR_LIGHT_INTENSITY.pointRealistic
+      : SOLAR_LIGHT_INTENSITY.pointSchematic
   }
 }
 
@@ -271,15 +275,6 @@ export function toggleSceneRealisticDistances(host: LayerControllerHost, visible
 }
 
 export function updateRealisticSceneSizes(host: LayerControllerHost): void {
-  const sun = host.planets.find((p) => p.data.name === 'Sun')
-  if (sun && sun.labelSprite) {
-    sun.showLabel = host.realisticDistances
-    sun.labelSprite.visible = host.realisticDistances
-    if (host.realisticDistances) {
-      sun.ensureLabelRendered?.()
-    }
-  }
-
   host.planets.forEach((planet) => {
     planet.rebuildOrbit?.(host.realisticDistances, host.realSizeRatio)
     if (planet.labelSprite) {

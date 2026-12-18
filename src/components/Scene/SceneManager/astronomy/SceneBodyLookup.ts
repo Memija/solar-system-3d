@@ -1,10 +1,15 @@
 import type * as THREE from 'three'
 
-import { CometDataList, SolarSystemData, SpacecraftDataList } from '../../../data/solar-system-data'
-import { CelestialBody } from '../CelestialBody'
-import { Comet } from '../Comet'
-import { Spacecraft } from '../Spacecraft'
-import type { SceneTarget } from './SceneTypes'
+import {
+  CometDataList,
+  SolarSystemData,
+  SpacecraftDataList,
+} from '../../../../data/solar-system-data'
+import { TextureGenerator } from '../../../../utils/textures/texture-generator'
+import { CelestialBody } from '../../CelestialBody'
+import { Comet } from '../../Comet'
+import { Spacecraft } from '../../Spacecraft'
+import type { SceneTarget } from '../SceneTypes'
 
 export interface SpacecraftParentLike {
   data?: { name?: string; radius?: number; displayRadius?: number }
@@ -25,17 +30,19 @@ export function findCelestialBodyByName(
   planets: CelestialBody[],
   name: string,
 ): CelestialBody | undefined {
-  let target: CelestialBody | undefined
-
-  const findTarget = (body: CelestialBody) => {
-    if (body.data?.name === name) {
-      target = body
+  for (let i = 0; i < planets.length; i++) {
+    const planet = planets[i]
+    if (planet.data?.name === name) {
+      return planet
     }
-    body.moons?.forEach(findTarget)
+    if (planet.moons && planet.moons.length > 0) {
+      const moonMatch = findCelestialBodyByName(planet.moons, name)
+      if (moonMatch) {
+        return moonMatch
+      }
+    }
   }
-
-  planets.forEach(findTarget)
-  return target
+  return undefined
 }
 
 export function findSceneTargetByName(
@@ -49,6 +56,20 @@ export function findSceneTargetByName(
     return body
   }
   return comets.find((c) => c.data?.name === name) || spacecrafts.find((s) => s.data?.name === name)
+}
+
+export function preloadTargetTextures(target: SceneTarget, markRenderDirty: () => void): void {
+  if ('data' in target && target.data?.name) {
+    TextureGenerator.ensureDeferredLoaded?.(target.data.name, markRenderDirty)
+    if (target.data.name === 'Earth') {
+      TextureGenerator.ensureDeferredLoaded?.('EarthClouds', markRenderDirty)
+    }
+  }
+  if ('moons' in target && Array.isArray(target.moons)) {
+    target.moons.forEach((m) => {
+      TextureGenerator.ensureDeferredLoaded?.(m.data.name, markRenderDirty)
+    })
+  }
 }
 
 export function getSpacecraftParentBody(
@@ -143,19 +164,11 @@ export function clearSpacecraftFocusedPreviews(
 }
 
 export function createScenePlanets(scene: THREE.Scene): CelestialBody[] {
-  const planets: CelestialBody[] = []
-  SolarSystemData.forEach((data) => {
-    planets.push(new CelestialBody(data, scene))
-  })
-  return planets
+  return SolarSystemData.map((data) => new CelestialBody(data, scene))
 }
 
 export function createSceneComets(scene: THREE.Scene): Comet[] {
-  const comets: Comet[] = []
-  CometDataList.forEach((data) => {
-    comets.push(new Comet(data, scene))
-  })
-  return comets
+  return CometDataList.map((data) => new Comet(data, scene))
 }
 
 export function createSceneSpacecrafts(params: CreateSpacecraftsParams): Spacecraft[] {
@@ -167,21 +180,8 @@ export function createSceneSpacecrafts(params: CreateSpacecraftsParams): Spacecr
     let parentObject: THREE.Object3D = scene
     let matchedTargetBody: CelestialBody | undefined
 
-    // Escaping interstellar probes (Voyager 1 & 2) are parented heliocentrically to the scene
-    // rather than remaining stuck orbiting schematic Earth.
     if (data.targetBody && !data.escaping) {
-      let targetBody = planets.find((p) => p.data.name === data.targetBody)
-
-      if (!targetBody) {
-        for (const planet of planets) {
-          const moon = planet.moons.find((m) => m.data.name === data.targetBody)
-          if (moon) {
-            targetBody = moon
-            break
-          }
-        }
-      }
-
+      const targetBody = findCelestialBodyByName(planets, data.targetBody)
       if (targetBody) {
         targetBody.hasAttachedChildren = true
         matchedTargetBody = targetBody

@@ -11,17 +11,18 @@ import type { CelestialBody } from '../CelestialBody'
 import type { Comet } from '../Comet'
 import { ConstellationManager } from '../Constellations'
 import type { Spacecraft } from '../Spacecraft'
-import * as Astronomy from './SceneAstronomy'
-import * as BodyLookup from './SceneBodyLookup'
-import * as CameraCtrl from './SceneCameraController'
-import * as CameraFocus from './SceneCameraFocus'
-import * as Ephemeris from './SceneEphemeris'
-import * as JourneyCtrl from './SceneJourneyController'
-import * as Layers from './SceneLayerController'
+import * as Astronomy from './astronomy/SceneAstronomy'
+import * as BodyLookup from './astronomy/SceneBodyLookup'
+import * as Ephemeris from './astronomy/SceneEphemeris'
+import * as CameraCtrl from './camera/SceneCameraController'
+import * as CameraFocus from './camera/SceneCameraFocus'
+import * as SurfaceView from './camera/SceneSurfaceView'
+import * as JourneyCtrl from './controllers/SceneJourneyController'
+import * as Layers from './controllers/SceneLayerController'
+import * as MeasureCtrl from './controllers/SceneMeasureController'
+import * as RendererSetup from './rendering/SceneRendererSetup'
+import * as ViewportAdapter from './rendering/SceneViewportAdapter'
 import * as Lifecycle from './SceneLifecycle'
-import * as MeasureCtrl from './SceneMeasureController'
-import * as RendererSetup from './SceneRendererSetup'
-import * as SurfaceView from './SceneSurfaceView'
 import * as Types from './SceneTypes'
 import { runSceneUpdateFrame } from './SceneUpdateLoop'
 
@@ -37,6 +38,9 @@ const DEFAULT_TOUR_TARGETS = [
   'Neptune',
   'Pluto',
 ]
+
+// Module-level scratch parameter object reused in hot per-frame syncBelts()
+const scratchSyncBeltsParams: Partial<Ephemeris.SyncBeltsParams> = {}
 
 export class SceneManager {
   public static readonly EARTH_YEAR_SIM_SECONDS = Types.EARTH_YEAR_SIM_SECONDS
@@ -129,39 +133,7 @@ export class SceneManager {
   constructor(container: HTMLElement, bootWebGL: Types.BootWebGLContext | null = null) {
     this.container = container
     this.constellationManager = new ConstellationManager(this.scene)
-    this.rt = {
-      bootWebGL,
-      onResizeBound: () => {},
-      onOrientationChangeBound: () => {},
-      surfaceLookState: SurfaceView.createSurfaceLookState(),
-      surfaceLookBindings: {
-        onPointerDown: () => {},
-        onPointerMove: () => {},
-        onPointerUp: () => {},
-      },
-      starfieldHandle: null,
-      envMapHandle: null,
-      lastFreeZoomTarget: new THREE.Vector3(Infinity, Infinity, Infinity),
-      isInternalJourneySync: false,
-      shadowState: { shadowFrameCounter: 0, lastShadowSimTime: NaN, lastShadowCasterMask: -1 },
-      lastUpdatedSimTime: NaN,
-      lastUpdatedRealisticDistances: false,
-      measureCache: MeasureCtrl.createMeasureCacheState(),
-      adaptiveState: {
-        basePixelRatio: 1,
-        currentPixelRatio: 1,
-        isMobileDevice: false,
-        smoothedFrameMs: 16.67,
-        adaptiveSampleCount: 0,
-        adaptiveCooldownFrames: 0,
-        adaptiveStepUpFrames: 0,
-      },
-      beltState: { lastAsteroidBeltRotY: 0, lastKuiperBeltRotY: 0 },
-      idleAccumulatedTime: 0,
-      lastRenderedCamPos: new THREE.Vector3(Infinity, Infinity, Infinity),
-      lastRenderedCamQuat: new THREE.Quaternion(Infinity, Infinity, Infinity, Infinity),
-      viewportFraming: CameraCtrl.createViewportFramingState(),
-    }
+    this.rt = Lifecycle.createInitialRuntimeState(bootWebGL)
     this.init()
   }
 
@@ -189,29 +161,17 @@ export class SceneManager {
   getSimTimePassed = (): number => Types.getSimTimePassedForDate(this.simDate, this.baseDate)
   /** @internal */
   syncBelts = (simTimePassed: number, forceMatrix: boolean = false): void => {
-    Ephemeris.syncBeltsState({
-      beltState: this.rt.beltState,
-      asteroidBelt: this.asteroidBelt,
-      kuiperBelt: this.kuiperBelt,
-      showAsteroids: this.showAsteroids,
-      showKuiperBelt: this.showKuiperBelt,
-      simTimePassed,
-      forceMatrix,
-    })
+    scratchSyncBeltsParams.beltState = this.rt.beltState
+    scratchSyncBeltsParams.asteroidBelt = this.asteroidBelt
+    scratchSyncBeltsParams.kuiperBelt = this.kuiperBelt
+    scratchSyncBeltsParams.showAsteroids = this.showAsteroids
+    scratchSyncBeltsParams.showKuiperBelt = this.showKuiperBelt
+    scratchSyncBeltsParams.simTimePassed = simTimePassed
+    scratchSyncBeltsParams.forceMatrix = forceMatrix
+    Ephemeris.syncBeltsState(scratchSyncBeltsParams as Ephemeris.SyncBeltsParams)
   }
   /** @internal */
-  refreshAllLODs = (): void => {
-    Ephemeris.refreshSceneLODs({
-      camera: this.camera,
-      planets: this.planets,
-      comets: this.comets,
-      spacecrafts: this.spacecrafts,
-      focusedBody: this.focusedBody,
-      surfaceViewBody: this.surfaceViewBody,
-      showComets: this.showComets,
-      showSpacecrafts: this.showSpacecrafts,
-    })
-  }
+  refreshAllLODs = (): void => Ephemeris.refreshSceneLODs(this)
   /** @internal */
   finalizeEphemerisSync = (): void => Lifecycle.finalizeSceneEphemerisSync(this, this.rt)
   /** @internal */
@@ -237,20 +197,16 @@ export class SceneManager {
 
   setAdaptiveResolution(enabled: boolean): void {
     this.adaptiveResolution = Boolean(enabled)
-    PreferencesManager.set('adaptiveResolution', this.adaptiveResolution)
-    const st = this.rt.adaptiveState
-    if (!this.adaptiveResolution && st.currentPixelRatio !== st.basePixelRatio) {
-      if (
-        RendererSetup.applyAdaptivePixelRatio(
-          st,
-          this.renderer,
-          this.composer,
-          this.bloomPass,
-          st.basePixelRatio,
-        )
-      ) {
-        this.renderDirty = true
-      }
+    if (
+      ViewportAdapter.toggleAdaptiveResolutionPreference({
+        state: this.rt.adaptiveState,
+        enabled: this.adaptiveResolution,
+        renderer: this.renderer,
+        composer: this.composer,
+        bloomPass: this.bloomPass,
+      })
+    ) {
+      this.renderDirty = true
     }
   }
 
@@ -319,24 +275,11 @@ export class SceneManager {
   }
 
   async precompileShaders(): Promise<void> {
-    await RendererSetup.precompileSceneShaders({
-      scene: this.scene,
-      camera: this.camera,
-      renderer: this.renderer,
-      composer: this.composer,
-      controls: this.controls,
-      clock: this.clock,
-      lineBatcher: this.lineBatcher,
-      planets: this.planets,
-      comets: this.comets,
-      spacecrafts: this.spacecrafts,
-      showComets: this.showComets,
-      showSpacecrafts: this.showSpacecrafts,
-    })
+    await RendererSetup.precompileSceneShaders(this)
   }
 
   onWindowResize(): void {
-    RendererSetup.resizeSceneViewport(
+    ViewportAdapter.resizeSceneViewport(
       this.rt.adaptiveState,
       this.camera,
       this.renderer,
@@ -357,16 +300,14 @@ export class SceneManager {
     offsetY: number,
     immediate: boolean = false,
   ): void {
-    const nextX = Number.isFinite(offsetX) ? offsetX : 0
-    const nextY = Number.isFinite(offsetY) ? offsetY : 0
-    const framing = this.rt.viewportFraming
-    framing.targetX = nextX
-    framing.targetY = nextY
-    if (immediate) {
-      framing.currentX = nextX
-      framing.currentY = nextY
-      CameraCtrl.applyCameraViewportFraming(this.camera, framing, 0, Boolean(this.surfaceViewBody))
-    }
+    CameraCtrl.setCameraViewportFramingOffset({
+      camera: this.camera,
+      framing: this.rt.viewportFraming,
+      offsetX,
+      offsetY,
+      immediate,
+      suppressOffset: Boolean(this.surfaceViewBody),
+    })
     this.renderDirty = true
   }
 
@@ -533,9 +474,13 @@ export class SceneManager {
     const focusedName =
       this.focusedBody && 'data' in this.focusedBody ? this.focusedBody.data?.name : undefined
     const rawTarget = targetName || focusedName || 'Solar System'
-    void import('../../../utils/ui/screenshot-exporter').then(({ exportObservatoryScreenshot }) => {
-      exportObservatoryScreenshot(this.renderer, this.composer, rawTarget, this.simDate)
-    })
+    void import('../../../utils/ui/screenshot-exporter')
+      .then(({ exportObservatoryScreenshot }) => {
+        exportObservatoryScreenshot(this.renderer, this.composer, rawTarget, this.simDate)
+      })
+      .catch((err) => {
+        console.warn('Failed to load screenshot exporter:', err)
+      })
   }
 
   dispose(): void {

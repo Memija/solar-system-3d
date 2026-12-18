@@ -1,38 +1,18 @@
 import * as THREE from 'three'
 
-import { TextureGenerator } from '../../../utils/textures/texture-generator'
-import type { CelestialBody } from '../CelestialBody'
-import type { Spacecraft } from '../Spacecraft'
+import type { Spacecraft } from '../../Spacecraft'
 import {
   findSceneTargetByName,
   getSpacecraftFallbackName,
   getTargetVisualMetrics,
+  preloadTargetTextures,
   type SpacecraftParentLike,
-} from './SceneBodyLookup'
+} from '../astronomy/SceneBodyLookup'
 import type { CameraControllerHost } from './SceneCameraController'
-import type { SceneTarget } from './SceneTypes'
+
+export { updateCameraZoomLimits } from './SceneZoomLimits'
 
 const vPos = new THREE.Vector3()
-
-function preloadTargetTextures(host: CameraControllerHost, target: SceneTarget): void {
-  if ('data' in target && target.data?.name) {
-    TextureGenerator.ensureDeferredLoaded?.(target.data.name, () => {
-      host.markRenderDirty()
-    })
-    if (target.data.name === 'Earth') {
-      TextureGenerator.ensureDeferredLoaded?.('EarthClouds', () => {
-        host.markRenderDirty()
-      })
-    }
-  }
-  if ('moons' in target && Array.isArray(target.moons)) {
-    target.moons.forEach((m) => {
-      TextureGenerator.ensureDeferredLoaded?.(m.data.name, () => {
-        host.markRenderDirty()
-      })
-    })
-  }
-}
 
 export function focusCameraOnBody(
   host: CameraControllerHost,
@@ -90,7 +70,7 @@ export function focusCameraOnBody(
   if ('ensureModelBuilt' in target) {
     target.ensureModelBuilt?.()
   }
-  preloadTargetTextures(host, target)
+  preloadTargetTextures(target, host.markRenderDirty)
   if ('ensureTransformUpToDate' in target) {
     target.ensureTransformUpToDate?.()
   }
@@ -297,108 +277,4 @@ export function focusCameraOnConstellation(
   host.controls.enabled = true
   host.controls.minDistance = Math.max(distance * 0.1, 100)
   host.controls.maxDistance = Math.max(distance * 3, 100000)
-}
-
-function getClosestBodyRadiusAt(planets: CelestialBody[], pos: THREE.Vector3): number {
-  let closestRadius = 0
-  let minDistanceSq = 10000
-
-  const checkBody = (body: CelestialBody) => {
-    if (body.mesh) {
-      body.mesh.getWorldPosition(vPos)
-      const dSq = pos.distanceToSquared(vPos)
-      if (dSq < minDistanceSq) {
-        minDistanceSq = dSq
-        const scale = body.tiltGroup ? body.tiltGroup.scale.x : 1.0
-        closestRadius = body.data.radius * scale
-      }
-    }
-    body.moons.forEach(checkBody)
-  }
-
-  planets.forEach(checkBody)
-  return closestRadius
-}
-
-export function updateCameraZoomLimits(host: CameraControllerHost): void {
-  if (!host.controls) {
-    return
-  }
-
-  if (host.cameraTransition || (host.spacecraftJourney && !host.spacecraftJourney.isComplete)) {
-    host.controls.minDistance = 0.0005
-    host.controls.maxDistance = 100000
-    return
-  }
-
-  if (host.focusedConstellation) {
-    host.controls.minDistance = Math.max(host.constellationDistance * 0.1, 100)
-    host.controls.maxDistance = Math.max(host.constellationDistance * 3, 100000)
-    return
-  }
-
-  if (host.focusedStar) {
-    host.controls.minDistance = 200
-    host.controls.maxDistance = 20000
-    return
-  }
-
-  if (host.focusedBody && host.focusedBody.mesh) {
-    const target = host.focusedBody
-    const isSun = target.data?.name === 'Sun'
-    const hasCustomVisualRadius = typeof (target as Spacecraft).getVisualRadius === 'function'
-    const scale =
-      'tiltGroup' in target && target.tiltGroup
-        ? target.tiltGroup.scale.x
-        : target.mesh?.scale?.x || 1.0
-    const rawRadius =
-      'data' in target && target.data && 'radius' in target.data ? target.data.radius : 0.5
-    const visualRadius = hasCustomVisualRadius
-      ? (target as Spacecraft).getVisualRadius()
-      : rawRadius * scale
-
-    const nearPlane = host.camera?.near ?? 0.0001
-    const minFloor = hasCustomVisualRadius
-      ? Math.max(nearPlane * 2.5, visualRadius * 0.35)
-      : host.realisticDistances
-        ? nearPlane * 2.5
-        : 0.4
-    const surfaceMargin = Math.max(visualRadius * 0.25, nearPlane * 2, minFloor)
-    const minDistance = visualRadius + surfaceMargin
-
-    let maxDistance: number
-    if (isSun) {
-      maxDistance = host.realisticDistances ? 25000 : 5000
-    } else if ('tailParticles' in target) {
-      maxDistance = host.realisticDistances ? 4000 : 1000
-    } else if ('targetBody' in target.data && target.data.targetBody) {
-      maxDistance = host.realisticDistances ? 2500 : 600
-    } else if ('isMoon' in target && target.isMoon) {
-      maxDistance = host.realisticDistances ? 3000 : 800
-    } else {
-      maxDistance = host.realisticDistances ? 8000 : 1800
-    }
-
-    host.controls.minDistance = Math.max(minDistance, nearPlane * 2)
-    host.controls.maxDistance = Math.max(maxDistance, host.controls.minDistance * 1.5)
-    return
-  }
-
-  const sun = host.planets.find((p) => p.data.name === 'Sun')
-  const sunScale = sun && sun.tiltGroup ? sun.tiltGroup.scale.x : 1.0
-  const sunRadius = (sun ? sun.data.radius : 25) * sunScale
-
-  const targetPos = host.controls.target
-  const distFromSun = targetPos.length()
-
-  if (distFromSun < sunRadius * 2) {
-    const sunMinFloor = host.realisticDistances ? sunRadius * 1.25 : 30
-    host.controls.minDistance = Math.max(sunRadius * 1.25, sunMinFloor)
-  } else {
-    const closestRadius = getClosestBodyRadiusAt(host.planets, targetPos)
-    const freeFloor = host.realisticDistances ? 0.005 : 1.0
-    host.controls.minDistance = Math.max(closestRadius * 1.25, freeFloor)
-  }
-
-  host.controls.maxDistance = host.realisticDistances ? 25000 : 5000
 }

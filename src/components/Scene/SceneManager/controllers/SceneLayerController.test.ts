@@ -2,13 +2,17 @@ import * as THREE from 'three'
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PreferencesManager } from '../../../store/preferences-manager'
-import type { CelestialBody } from '../CelestialBody'
-import type { Comet } from '../Comet'
-import type { ConstellationManager } from '../Constellations'
-import type { Spacecraft } from '../Spacecraft'
-import { type CameraControllerHost, detachSceneCamera } from './SceneCameraController'
-import { focusCameraOnBody } from './SceneCameraFocus'
+import { PreferencesManager } from '../../../../store/preferences-manager'
+import type { CelestialBody } from '../../CelestialBody'
+import type { Comet } from '../../Comet'
+import type { ConstellationManager } from '../../Constellations'
+import type { Spacecraft } from '../../Spacecraft'
+import { type CameraControllerHost, detachSceneCamera } from '../camera/SceneCameraController'
+import { focusCameraOnBody } from '../camera/SceneCameraFocus'
+import { activateSurfaceView, createSurfaceLookState } from '../camera/SceneSurfaceView'
+import { syncBloomResolution } from '../rendering/ScenePostProcessing'
+import { detectDeviceRenderProfile } from '../rendering/SceneRendererSetup'
+import { daysPerSecondToTimeScale, formatTimeSpeed, timeScaleToDaysPerSecond } from '../SceneTypes'
 import {
   applyBootScenePreferences,
   type LayerControllerHost,
@@ -30,10 +34,6 @@ import {
   toggleSceneTrails,
   updateRealisticSceneSizes,
 } from './SceneLayerController'
-import { syncBloomResolution } from './ScenePostProcessing'
-import { detectDeviceRenderProfile } from './SceneRendererSetup'
-import { activateSurfaceView, createSurfaceLookState } from './SceneSurfaceView'
-import { daysPerSecondToTimeScale, formatTimeSpeed, timeScaleToDaysPerSecond } from './SceneTypes'
 
 function createMockHost(): LayerControllerHost {
   const sun = {
@@ -234,6 +234,7 @@ describe('SceneLayerController & SceneTypes', () => {
     expect(host.pointLight.shadow.camera.far).toBe(10000)
     expect(host.focusOnBody).toHaveBeenCalledWith('Sun', false)
     expect(host.syncEphemeris).toHaveBeenCalled()
+    expect(host.planets[0].ensureLabelRendered).toHaveBeenCalledTimes(1)
 
     host.focusedBody = null
     host.realisticDistances = false

@@ -2,17 +2,32 @@ import * as THREE from 'three'
 
 import { EventBus } from '../../../store'
 import { CelestialBody } from '../CelestialBody'
-import { applyCameraViewportFraming, stepSceneCamera } from './SceneCameraController'
-import { updatePointLightShadowSchedule } from './SceneEphemeris'
-import { finalizeJourneyStepInUpdate, type JourneyControllerHost } from './SceneJourneyController'
+import {
+  type ShadowScheduleParams,
+  updatePointLightShadowSchedule,
+} from './astronomy/SceneEphemeris'
+import {
+  applyCameraViewportFraming,
+  stepSceneCamera,
+  type StepSceneCameraParams,
+} from './camera/SceneCameraController'
+import {
+  finalizeJourneyStepInUpdate,
+  type JourneyControllerHost,
+} from './controllers/SceneJourneyController'
 import {
   applyJourneySpacecraftPacing,
   computeJourneyDateMs,
   computeJourneyVisualDateMs,
-} from './SceneJourneyMath'
+} from './controllers/SceneJourneyMath'
+import { syncLineBatcherWithCamera } from './rendering/SceneRendererSetup'
+import { stepAdaptiveResolution } from './rendering/SceneViewportAdapter'
 import type { SceneLifecycleHost, SceneRuntimeState } from './SceneLifecycle'
-import { stepAdaptiveResolution } from './SceneRendererSetup'
 import { EARTH_YEAR_SIM_SECONDS, YEAR_MS } from './SceneTypes'
+
+// Module-level scratch parameter objects reused each frame to avoid hot-loop GC churn
+const scratchStepCameraParams: Partial<StepSceneCameraParams> = {}
+const scratchShadowScheduleParams: Partial<ShadowScheduleParams> = {}
 
 export interface SceneUpdateHost extends SceneLifecycleHost, JourneyControllerHost {
   clock: THREE.Clock
@@ -124,13 +139,12 @@ export function runSceneUpdateFrame(host: SceneUpdateHost, rt: SceneRuntimeState
     finalizeJourneyStepInUpdate(host, journey, journeyJustCompleted)
   }
 
-  stepSceneCamera({
-    host,
-    lookState: rt.surfaceLookState,
-    lastFreeZoomTarget: rt.lastFreeZoomTarget,
-    rawDelta,
-    journeyPlaying,
-  })
+  scratchStepCameraParams.host = host
+  scratchStepCameraParams.lookState = rt.surfaceLookState
+  scratchStepCameraParams.lastFreeZoomTarget = rt.lastFreeZoomTarget
+  scratchStepCameraParams.rawDelta = rawDelta
+  scratchStepCameraParams.journeyPlaying = journeyPlaying
+  stepSceneCamera(scratchStepCameraParams as StepSceneCameraParams)
 
   const framingChanged = applyCameraViewportFraming(
     host.camera,
@@ -184,27 +198,20 @@ export function runSceneUpdateFrame(host: SceneUpdateHost, rt: SceneRuntimeState
   host.updateMeasurement()
   host.refreshAllLODs()
 
-  updatePointLightShadowSchedule({
-    renderer: host.renderer,
-    planets: host.planets,
-    spacecrafts: host.spacecrafts,
-    focusedBody: host.focusedBody,
-    simTimePassed,
-    state: rt.shadowState,
-  })
+  scratchShadowScheduleParams.renderer = host.renderer
+  scratchShadowScheduleParams.planets = host.planets
+  scratchShadowScheduleParams.spacecrafts = host.spacecrafts
+  scratchShadowScheduleParams.focusedBody = host.focusedBody
+  scratchShadowScheduleParams.simTimePassed = simTimePassed
+  scratchShadowScheduleParams.state = rt.shadowState
+  updatePointLightShadowSchedule(scratchShadowScheduleParams as ShadowScheduleParams)
 
   // Reset renderer stats manually before render so PerformanceMonitor captures full scene calls & triangles
   host.renderer.info?.reset?.()
   // World matrices are updated once here (scene.matrixWorldAutoUpdate is off) so the line batcher
   // sees this frame's transforms before mirroring orbit paths & trails into merged draw calls.
   host.scene.updateMatrixWorld?.()
-  if (host.lineBatcher) {
-    const rebaseDistance = Math.max(
-      1e-4,
-      host.camera.position.distanceTo(host.controls.target) * 0.25,
-    )
-    host.lineBatcher.sync(host.camera.position, rebaseDistance)
-  }
+  syncLineBatcherWithCamera(host.lineBatcher, host.camera, host.controls)
   // Always render through the composer (a disabled bloom pass is simply skipped). Rendering
   // directly to the canvas would require a second set of shader program variants (tone mapping
   // + sRGB output baked in), causing a multi-second compile stall whenever bloom is toggled.

@@ -1,20 +1,59 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
-import type { CelestialBody } from '../CelestialBody'
-import type { Comet } from '../Comet'
-import type { ConstellationManager } from '../Constellations'
-import type { Spacecraft } from '../Spacecraft'
-import { getSpacecraftFallbackName, isUnlaunchedSpacecraft } from './SceneBodyLookup'
-import { applyJourneyCamera } from './SceneJourneyMath'
-import { type SurfaceLookState, updateSurfaceViewCamera } from './SceneSurfaceView'
-import type { CameraTransitionState, SceneTarget, SpacecraftJourneyState } from './SceneTypes'
+import type { CelestialBody } from '../../CelestialBody'
+import type { Comet } from '../../Comet'
+import type { ConstellationManager } from '../../Constellations'
+import type { Spacecraft } from '../../Spacecraft'
+import { getSpacecraftFallbackName, isUnlaunchedSpacecraft } from '../astronomy/SceneBodyLookup'
+import { applyJourneyCamera, type JourneyCameraParams } from '../controllers/SceneJourneyCamera'
+import {
+  type CameraTransitionState,
+  easeInOutCubic,
+  type SceneTarget,
+  type SpacecraftJourneyState,
+} from '../SceneTypes'
+import {
+  type SurfaceLookState,
+  type SurfaceViewCameraParams,
+  updateSurfaceViewCamera,
+} from './SceneSurfaceView'
+
+export {
+  applyCameraViewportFraming,
+  createViewportFramingState,
+  detachSceneCamera,
+  setCameraViewportFramingOffset,
+  type ViewportFramingState,
+} from './SceneCameraViewport'
 
 const vPos = new THREE.Vector3()
 const vDelta = new THREE.Vector3()
 const vOffset = new THREE.Vector3()
 const vOldFocusPos = new THREE.Vector3()
 const vOldTransPos = new THREE.Vector3()
+
+let activeJourneyHost: CameraControllerHost | null = null
+function setActiveJourneyPrevPos(pos: THREE.Vector3): void {
+  if (activeJourneyHost) {
+    activeJourneyHost.previousBodyPosition = pos
+  }
+}
+
+// Module-level scratch parameter objects reused inside hot per-frame stepSceneCamera()
+const scratchSurfaceParams: Partial<SurfaceViewCameraParams> = {}
+const scratchJourneyParams: Partial<JourneyCameraParams> = {
+  setPreviousBodyPosition: setActiveJourneyPrevPos,
+  immediate: false,
+}
+
+export interface StepSceneCameraParams {
+  host: CameraControllerHost
+  lookState: SurfaceLookState
+  lastFreeZoomTarget: THREE.Vector3
+  rawDelta: number
+  journeyPlaying: boolean
+}
 
 export interface CameraControllerHost {
   camera: THREE.PerspectiveCamera
@@ -51,6 +90,14 @@ export interface CameraControllerHost {
   focusOnBody: (name: string, smooth?: boolean) => void
   updateZoomLimits: () => void
   refreshAllLODs: () => void
+}
+
+function updatePreviousBodyPosition(host: CameraControllerHost, nextPos: THREE.Vector3): void {
+  if (host.previousBodyPosition) {
+    host.previousBodyPosition.copy(nextPos)
+  } else {
+    host.previousBodyPosition = nextPos.clone()
+  }
 }
 
 export function rotatePlanarOffsetForJump(
@@ -94,11 +141,7 @@ export function createSceneOrbitControls(host: CameraControllerHost): OrbitContr
       if (host.focusedBody?.mesh) {
         host.focusedBody.mesh.updateWorldMatrix?.(true, false)
         host.focusedBody.mesh.getWorldPosition(vPos)
-        if (host.previousBodyPosition) {
-          host.previousBodyPosition.copy(vPos)
-        } else {
-          host.previousBodyPosition = vPos.clone()
-        }
+        updatePreviousBodyPosition(host, vPos)
       }
     }
     host.markRenderDirty()
@@ -174,14 +217,9 @@ export function adjustCameraAfterDateJump(
     host.cameraTransition.endPos
       .copy(host.cameraTransition.endTarget)
       .add(host.cameraTransition.endOffset)
-    if (host.previousBodyPosition) {
-      host.previousBodyPosition.copy(host.cameraTransition.endTarget)
-    } else {
-      host.previousBodyPosition = host.cameraTransition.endTarget.clone()
-    }
+    updatePreviousBodyPosition(host, host.cameraTransition.endTarget)
     if (host.camera && host.controls) {
-      const p = Math.min(host.cameraTransition.progress, 1)
-      const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2
+      const ease = easeInOutCubic(Math.min(host.cameraTransition.progress, 1))
       host.camera.position.lerpVectors(
         host.cameraTransition.startPos,
         host.cameraTransition.endPos,
@@ -205,11 +243,7 @@ export function adjustCameraAfterDateJump(
       rotatePlanarOffsetForJump(refOldPos, vPos, vOffset)
       host.camera.position.copy(vPos).add(vOffset)
     }
-    if (host.previousBodyPosition) {
-      host.previousBodyPosition.copy(vPos)
-    } else {
-      host.previousBodyPosition = vPos.clone()
-    }
+    updatePreviousBodyPosition(host, vPos)
     if (host.controls) {
       host.controls.target.copy(vPos)
       host.controls.update()
@@ -217,25 +251,18 @@ export function adjustCameraAfterDateJump(
   }
 }
 
-export function stepSceneCamera(params: {
-  host: CameraControllerHost
-  lookState: SurfaceLookState
-  lastFreeZoomTarget: THREE.Vector3
-  rawDelta: number
-  journeyPlaying: boolean
-}): void {
+export function stepSceneCamera(params: StepSceneCameraParams): void {
   const { host, lookState, lastFreeZoomTarget, rawDelta, journeyPlaying } = params
   const journey = host.spacecraftJourney
 
   if (host.surfaceViewBody?.mesh) {
     host.controls.enabled = false
-    updateSurfaceViewCamera({
-      target: host.surfaceViewBody,
-      camera: host.camera,
-      controls: host.controls,
-      realisticDistances: host.realisticDistances,
-      lookState,
-    })
+    scratchSurfaceParams.target = host.surfaceViewBody
+    scratchSurfaceParams.camera = host.camera
+    scratchSurfaceParams.controls = host.controls
+    scratchSurfaceParams.realisticDistances = host.realisticDistances
+    scratchSurfaceParams.lookState = lookState
+    updateSurfaceViewCamera(scratchSurfaceParams as SurfaceViewCameraParams)
     return
   }
 
@@ -245,19 +272,19 @@ export function stepSceneCamera(params: {
     !journey.userTookCamera &&
     host.focusedBody === journey.spacecraft
   ) {
-    applyJourneyCamera({
-      journey,
-      planets: host.planets,
-      camera: host.camera,
-      controls: host.controls,
-      realisticDistances: host.realisticDistances,
-      previousBodyPosition: host.previousBodyPosition,
-      setPreviousBodyPosition: (pos) => {
-        host.previousBodyPosition = pos
-      },
-      rawDelta,
-      immediate: false,
-    })
+    activeJourneyHost = host
+    scratchJourneyParams.journey = journey
+    scratchJourneyParams.planets = host.planets
+    scratchJourneyParams.camera = host.camera
+    scratchJourneyParams.controls = host.controls
+    scratchJourneyParams.realisticDistances = host.realisticDistances
+    scratchJourneyParams.previousBodyPosition = host.previousBodyPosition
+    scratchJourneyParams.rawDelta = rawDelta
+    try {
+      applyJourneyCamera(scratchJourneyParams as JourneyCameraParams)
+    } finally {
+      activeJourneyHost = null
+    }
     host.controls.enabled = true
     host.controls.update()
     return
@@ -278,7 +305,7 @@ export function stepSceneCamera(params: {
   if (host.cameraTransition) {
     host.cameraTransition.progress += rawDelta / host.cameraTransition.duration
     const p = Math.min(host.cameraTransition.progress, 1)
-    const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2
+    const ease = easeInOutCubic(p)
 
     // Track moving celestial bodies live throughout the 1.2s camera flight so high-speed orbits never snap on arrival
     if (host.cameraTransition.targetBody?.mesh && host.cameraTransition.endOffset) {
@@ -287,11 +314,7 @@ export function stepSceneCamera(params: {
       host.cameraTransition.endPos
         .copy(host.cameraTransition.endTarget)
         .add(host.cameraTransition.endOffset)
-      if (host.previousBodyPosition) {
-        host.previousBodyPosition.copy(host.cameraTransition.endTarget)
-      } else {
-        host.previousBodyPosition = host.cameraTransition.endTarget.clone()
-      }
+      updatePreviousBodyPosition(host, host.cameraTransition.endTarget)
     }
 
     host.camera.position.lerpVectors(
@@ -339,107 +362,4 @@ export function stepSceneCamera(params: {
     host.updateZoomLimits()
   }
   host.controls.update()
-}
-
-export function detachSceneCamera(host: CameraControllerHost, lookState: SurfaceLookState): void {
-  if (host.spacecraftJourney) {
-    host.stopSpacecraftJourney(true)
-  }
-  host.tourMode = false
-  host.clearSpacecraftFocusedPreviews()
-  host.focusedBody = null
-  host.surfaceViewBody = null
-  lookState.isSurfaceDragging = false
-  host.previousBodyPosition = null
-  host.focusedStar = null
-  host.focusedConstellation = null
-  host.camera.up.set(0, 1, 0)
-  host.controls.enabled = true
-  host.controls.autoRotate = false
-  host.cameraTransition = null
-  host.markRenderDirty()
-  host.spacecrafts.forEach((sc) => sc.setShadowCasting?.(false))
-  host.updateZoomLimits()
-}
-
-export interface ViewportFramingState {
-  targetX: number
-  targetY: number
-  currentX: number
-  currentY: number
-  appliedWidth: number
-  appliedHeight: number
-}
-
-export function createViewportFramingState(): ViewportFramingState {
-  return {
-    targetX: 0,
-    targetY: 0,
-    currentX: 0,
-    currentY: 0,
-    appliedWidth: 0,
-    appliedHeight: 0,
-  }
-}
-
-/**
- * Smoothly shifts the Three.js PerspectiveCamera projection frustum via `setViewOffset`
- * so focused 3D objects sit centered inside the unobstructed viewport region (e.g. above
- * an open mobile portrait bottom sheet or left of a mobile landscape side sheet).
- *
- * Positive `offsetY` shifts the projected target UPWARD on screen; positive `offsetX`
- * shifts it LEFTWARD on screen. Automatically clears the offset when converged to (0, 0).
- */
-export function applyCameraViewportFraming(
-  camera: THREE.PerspectiveCamera,
-  framing: ViewportFramingState,
-  rawDelta: number,
-  suppressOffset: boolean,
-): boolean {
-  if (
-    !camera ||
-    typeof camera.setViewOffset !== 'function' ||
-    typeof camera.clearViewOffset !== 'function'
-  ) {
-    return false
-  }
-
-  const goalX = suppressOffset ? 0 : framing.targetX
-  const goalY = suppressOffset ? 0 : framing.targetY
-
-  const dx = goalX - framing.currentX
-  const dy = goalY - framing.currentY
-  const isConverging = Math.abs(dx) > 0.25 || Math.abs(dy) > 0.25
-
-  if (isConverging) {
-    const alpha = rawDelta > 0 ? 1 - Math.exp(-rawDelta * 12) : 1
-    framing.currentX += dx * alpha
-    framing.currentY += dy * alpha
-  } else {
-    framing.currentX = goalX
-    framing.currentY = goalY
-  }
-
-  const width = typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : 0
-  const height = typeof window !== 'undefined' && window.innerHeight > 0 ? window.innerHeight : 0
-
-  const hasOffset = Math.abs(framing.currentX) > 0.25 || Math.abs(framing.currentY) > 0.25
-  if (!hasOffset || width <= 0 || height <= 0) {
-    if (camera.view?.enabled) {
-      camera.clearViewOffset()
-      framing.appliedWidth = 0
-      framing.appliedHeight = 0
-      return true
-    }
-    return isConverging
-  }
-
-  const sizeChanged = framing.appliedWidth !== width || framing.appliedHeight !== height
-  if (isConverging || sizeChanged || !camera.view?.enabled) {
-    camera.setViewOffset(width, height, framing.currentX, framing.currentY, width, height)
-    framing.appliedWidth = width
-    framing.appliedHeight = height
-    return true
-  }
-  return false
 }

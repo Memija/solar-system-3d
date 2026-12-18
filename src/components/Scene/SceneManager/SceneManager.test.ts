@@ -573,4 +573,78 @@ describe('SceneManager', () => {
       }
     })
   })
+
+  describe('Facade Controls & Lifecycle', () => {
+    it('forwards layer toggles, FPS/adaptive settings, resize, shader precompile, and journey controls cleanly', async () => {
+      const manager = new SceneManager(container)
+      try {
+        manager.setMaxFps(60.9)
+        expect(manager.maxFps).toBe(60)
+        manager.setMaxFps(-5)
+        expect(manager.maxFps).toBe(0)
+
+        manager.setAdaptiveResolution(false)
+        expect(manager.adaptiveResolution).toBe(false)
+        manager.setAdaptiveResolution(true)
+        expect(manager.adaptiveResolution).toBe(true)
+
+        manager.onWindowResize()
+        expect(manager.isRenderDirty()).toBe(true)
+
+        await expect(manager.precompileShaders()).resolves.toBeUndefined()
+
+        manager.toggleOrbits(false)
+        manager.toggleComets(true)
+        manager.toggleMoons(false)
+        manager.toggleMeteors(true)
+        manager.toggleTrails(true)
+        manager.toggleSpacecrafts(true)
+        manager.toggleAsteroids(false)
+        manager.toggleKuiperBelt(false)
+        manager.toggleDwarfPlanets(false)
+        manager.toggleConstellations(true)
+        manager.toggleHabitableZone(true)
+        manager.toggleEclipticGrid(true)
+        manager.toggleAxes(true)
+        manager.setRealSizeRatio(2.0)
+        expect(manager.realSizeRatio).toBe(2.0)
+
+        const targetDate = new Date(Date.UTC(2030, 0, 1))
+        manager.setSimDate(targetDate)
+        expect(manager.simDate.getTime()).toBe(targetDate.getTime())
+
+        expect(manager.getSpacecraftJourneyState()).toBeNull()
+        expect(
+          manager.startSpacecraftJourney('NonExistent', new Date(Date.UTC(2020, 0, 1)), new Date()),
+        ).toBe(false)
+        manager.setSpacecraftJourneyPaused(true)
+        manager.seekSpacecraftJourney(0.5)
+        manager.replaySpacecraftJourney()
+        manager.stopSpacecraftJourney(true)
+      } finally {
+        manager.dispose()
+      }
+    })
+
+    it('invokes lazy screenshot exporter with target name or focused body fallback', async () => {
+      const manager = new SceneManager(container)
+      const exporterMod = await import('../../../utils/ui/screenshot-exporter')
+      const exportSpy = vi
+        .spyOn(exporterMod, 'exportObservatoryScreenshot')
+        .mockImplementation(() => {})
+      try {
+        manager.captureScreenshot('Saturn')
+        await new Promise((r) => setTimeout(r, 0))
+        expect(exportSpy).toHaveBeenCalledWith(
+          manager.renderer,
+          manager.composer,
+          'Saturn',
+          manager.simDate,
+        )
+      } finally {
+        exportSpy.mockRestore()
+        manager.dispose()
+      }
+    })
+  })
 })

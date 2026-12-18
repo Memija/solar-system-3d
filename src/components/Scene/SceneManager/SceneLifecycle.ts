@@ -21,32 +21,44 @@ import type { Comet } from '../Comet'
 import type { ConstellationManager } from '../Constellations'
 import type { Spacecraft } from '../Spacecraft'
 import {
+  type BeltRotationState,
+  type ShadowScheduleState,
+  syncSceneEphemerisBodies,
+} from './astronomy/SceneEphemeris'
+import {
   adjustCameraAfterDateJump,
   type CameraControllerHost,
   capturePreJumpPositions,
   createSceneOrbitControls,
+  createViewportFramingState,
   type ViewportFramingState,
-} from './SceneCameraController'
+} from './camera/SceneCameraController'
 import {
-  type BeltRotationState,
-  type ShadowScheduleState,
-  syncSceneEphemerisBodies,
-} from './SceneEphemeris'
-import { applyBootScenePreferences, type LayerControllerHost } from './SceneLayerController'
-import type { MeasureCacheState } from './SceneMeasureController'
-import { createPostProcessingPipeline } from './ScenePostProcessing'
+  attachSurfaceLookControls,
+  createSurfaceLookState,
+  type SurfaceLookBindings,
+  type SurfaceLookState,
+} from './camera/SceneSurfaceView'
 import {
-  type AdaptiveResolutionState,
+  applyBootScenePreferences,
+  type LayerControllerHost,
+} from './controllers/SceneLayerController'
+import {
+  createMeasureCacheState,
+  type MeasureCacheState,
+} from './controllers/SceneMeasureController'
+import { createPostProcessingPipeline } from './rendering/ScenePostProcessing'
+import {
   createCameraAndRenderer,
   createSolarLights,
   detectDeviceRenderProfile,
-  disposeSceneResources,
-} from './SceneRendererSetup'
+  syncLineBatcherWithCamera,
+} from './rendering/SceneRendererSetup'
 import {
-  attachSurfaceLookControls,
-  type SurfaceLookBindings,
-  type SurfaceLookState,
-} from './SceneSurfaceView'
+  type AdaptiveResolutionState,
+  createAdaptiveResolutionState,
+  disposeSceneResources,
+} from './rendering/SceneViewportAdapter'
 import {
   type BootWebGLContext,
   EARTH_YEAR_SIM_SECONDS,
@@ -56,8 +68,10 @@ import {
 
 export interface SceneRuntimeState {
   bootWebGL: BootWebGLContext | null
+  disposed: boolean
   onResizeBound: () => void
   onOrientationChangeBound: () => void
+  orientationResizeTimer: ReturnType<typeof setTimeout> | null
   surfaceLookState: SurfaceLookState
   surfaceLookBindings: SurfaceLookBindings
   starfieldHandle: StarfieldHandle | null
@@ -108,6 +122,36 @@ export interface SceneLifecycleHost extends CameraControllerHost, LayerControlle
   updateMeasurement: () => void
   onWindowResize: () => void
   finalizeEphemerisSync: () => void
+}
+
+export function createInitialRuntimeState(bootWebGL: BootWebGLContext | null): SceneRuntimeState {
+  return {
+    bootWebGL,
+    disposed: false,
+    onResizeBound: () => {},
+    onOrientationChangeBound: () => {},
+    orientationResizeTimer: null,
+    surfaceLookState: createSurfaceLookState(),
+    surfaceLookBindings: {
+      onPointerDown: () => {},
+      onPointerMove: () => {},
+      onPointerUp: () => {},
+    },
+    starfieldHandle: null,
+    envMapHandle: null,
+    lastFreeZoomTarget: new THREE.Vector3(Infinity, Infinity, Infinity),
+    isInternalJourneySync: false,
+    shadowState: { shadowFrameCounter: 0, lastShadowSimTime: NaN, lastShadowCasterMask: -1 },
+    lastUpdatedSimTime: NaN,
+    lastUpdatedRealisticDistances: false,
+    measureCache: createMeasureCacheState(),
+    adaptiveState: createAdaptiveResolutionState(),
+    beltState: { lastAsteroidBeltRotY: 0, lastKuiperBeltRotY: 0 },
+    idleAccumulatedTime: 0,
+    lastRenderedCamPos: new THREE.Vector3(Infinity, Infinity, Infinity),
+    lastRenderedCamQuat: new THREE.Quaternion(Infinity, Infinity, Infinity, Infinity),
+    viewportFraming: createViewportFramingState(),
+  }
 }
 
 export function initializeSceneManager(host: SceneLifecycleHost, rt: SceneRuntimeState): void {
@@ -173,7 +217,15 @@ export function initializeSceneManager(host: SceneLifecycleHost, rt: SceneRuntim
   // Resize and orientation handling
   rt.onResizeBound = () => host.onWindowResize()
   rt.onOrientationChangeBound = () => {
-    setTimeout(() => host.onWindowResize(), 150)
+    if (rt.orientationResizeTimer !== null) {
+      clearTimeout(rt.orientationResizeTimer)
+    }
+    rt.orientationResizeTimer = setTimeout(() => {
+      rt.orientationResizeTimer = null
+      if (!rt.disposed) {
+        host.onWindowResize()
+      }
+    }, 150)
   }
   window.addEventListener('resize', rt.onResizeBound)
   window.addEventListener('orientationchange', rt.onOrientationChangeBound)
@@ -198,7 +250,9 @@ export function initializeSceneManager(host: SceneLifecycleHost, rt: SceneRuntim
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     document.fonts.ready
       .then(() => {
-        host.planets.forEach((p) => p.refreshLabel?.())
+        if (!rt.disposed) {
+          host.planets.forEach((p) => p.refreshLabel?.())
+        }
       })
       .catch(() => {})
   }
@@ -211,13 +265,9 @@ export function initializeSceneManager(host: SceneLifecycleHost, rt: SceneRuntim
 export function finalizeSceneEphemerisSync(host: SceneLifecycleHost, rt: SceneRuntimeState): void {
   host.refreshAllLODs()
   host.scene.updateMatrixWorld?.(true)
-  if (host.lineBatcher && host.camera && host.controls) {
+  if (host.lineBatcher) {
     host.lineBatcher.invalidateDynamic?.()
-    const rebaseDistance = Math.max(
-      1e-4,
-      host.camera.position.distanceTo(host.controls.target) * 0.25,
-    )
-    host.lineBatcher.sync(host.camera.position, rebaseDistance)
+    syncLineBatcherWithCamera(host.lineBatcher, host.camera, host.controls)
   }
   rt.shadowState.lastShadowSimTime = NaN
   host.markRenderDirty()
@@ -253,15 +303,11 @@ export function setSceneSimDate(
   host.finalizeEphemerisSync()
 }
 
-export function syncSceneEphemeris(
+function syncBodiesAtSimTime(
   host: SceneLifecycleHost,
   rt: SceneRuntimeState,
-  finalize: boolean = true,
+  simTimePassed: number,
 ): void {
-  const simTimePassed = host.getSimTimePassed()
-  rt.lastUpdatedSimTime = simTimePassed
-  rt.lastUpdatedRealisticDistances = host.realisticDistances
-
   syncSceneEphemerisBodies({
     scene: host.scene,
     planets: host.planets,
@@ -277,6 +323,18 @@ export function syncSceneEphemeris(
     showAsteroids: host.showAsteroids,
     showKuiperBelt: host.showKuiperBelt,
   })
+}
+
+export function syncSceneEphemeris(
+  host: SceneLifecycleHost,
+  rt: SceneRuntimeState,
+  finalize: boolean = true,
+): void {
+  const simTimePassed = host.getSimTimePassed()
+  rt.lastUpdatedSimTime = simTimePassed
+  rt.lastUpdatedRealisticDistances = host.realisticDistances
+
+  syncBodiesAtSimTime(host, rt, simTimePassed)
 
   if (finalize) {
     host.finalizeEphemerisSync()
@@ -293,24 +351,15 @@ export function syncSceneEphemerisAtVisualDate(
   rt.lastUpdatedSimTime = host.getSimTimePassed()
   rt.lastUpdatedRealisticDistances = host.realisticDistances
 
-  syncSceneEphemerisBodies({
-    scene: host.scene,
-    planets: host.planets,
-    comets: host.comets,
-    spacecrafts: host.spacecrafts,
-    showComets: host.showComets,
-    showSpacecrafts: host.showSpacecrafts,
-    simDate: host.simDate,
-    simTimePassed: visualSimTime,
-    beltState: rt.beltState,
-    asteroidBelt: host.asteroidBelt,
-    kuiperBelt: host.kuiperBelt,
-    showAsteroids: host.showAsteroids,
-    showKuiperBelt: host.showKuiperBelt,
-  })
+  syncBodiesAtSimTime(host, rt, visualSimTime)
 }
 
 export function disposeSceneManager(host: SceneLifecycleHost, rt: SceneRuntimeState): void {
+  rt.disposed = true
+  if (rt.orientationResizeTimer !== null) {
+    clearTimeout(rt.orientationResizeTimer)
+    rt.orientationResizeTimer = null
+  }
   if (host.spacecraftJourney) {
     host.spacecraftJourney.spacecraft.setJourneyHighlight?.(false)
     host.spacecraftJourney.spacecraft.setJourneyOrbitalOverride?.(null, null)

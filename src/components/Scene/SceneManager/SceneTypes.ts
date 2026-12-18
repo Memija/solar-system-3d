@@ -65,17 +65,14 @@ export type AstronomicalPositionTarget =
 export const EARTH_YEAR_SIM_SECONDS = (2 * Math.PI) / 0.5
 export const DAYS_PER_YEAR = 365.25
 export const YEAR_MS = DAYS_PER_YEAR * 24 * 60 * 60 * 1000
+export const AU_SCENE_UNITS = 130
 
-export const SPEED_PRESETS = {
-  realTime: ((1 / 86400) * ((2 * Math.PI) / 0.5)) / 365.25,
-  oneHour: ((1 / 24) * ((2 * Math.PI) / 0.5)) / 365.25,
-  oneDay: (1.0 * ((2 * Math.PI) / 0.5)) / 365.25,
-  oneWeek: (7.0 * ((2 * Math.PI) / 0.5)) / 365.25,
-  oneMonth: ((365.25 / 12) * ((2 * Math.PI) / 0.5)) / 365.25,
-}
-
-export const REALISTIC_TIME_SCALE = SPEED_PRESETS.oneDay
-export const DEFAULT_TIME_SCALE = SPEED_PRESETS.realTime
+export const SOLAR_LIGHT_INTENSITY = {
+  ambientRealistic: 0.04,
+  ambientSchematic: 0.16,
+  pointRealistic: 3.45,
+  pointSchematic: 3.1,
+} as const
 
 export function daysPerSecondToTimeScale(daysPerSec: number): number {
   return (daysPerSec * EARTH_YEAR_SIM_SECONDS) / DAYS_PER_YEAR
@@ -85,9 +82,28 @@ export function timeScaleToDaysPerSecond(timeScale: number): number {
   return (timeScale * DAYS_PER_YEAR) / EARTH_YEAR_SIM_SECONDS
 }
 
+export const SPEED_PRESETS = {
+  realTime: daysPerSecondToTimeScale(1 / 86400),
+  oneHour: daysPerSecondToTimeScale(1 / 24),
+  oneDay: daysPerSecondToTimeScale(1.0),
+  oneWeek: daysPerSecondToTimeScale(7.0),
+  oneMonth: daysPerSecondToTimeScale(DAYS_PER_YEAR / 12),
+}
+
+export const REALISTIC_TIME_SCALE = SPEED_PRESETS.oneDay
+export const DEFAULT_TIME_SCALE = SPEED_PRESETS.realTime
+
 export function getSimTimePassedForDate(simDate: Date, baseDate: Date): number {
   const yearsSince2000 = (simDate.getTime() - baseDate.getTime()) / YEAR_MS
   return yearsSince2000 * EARTH_YEAR_SIM_SECONDS
+}
+
+export function easeInOutQuad(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
+}
+
+export function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 }
 
 export function formatTimeSpeed(scale: number): string {
