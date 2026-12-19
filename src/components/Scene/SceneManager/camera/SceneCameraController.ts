@@ -153,29 +153,32 @@ export function createSceneOrbitControls(host: CameraControllerHost): OrbitContr
   return controls
 }
 
+function captureTargetWorldPosition(
+  target: SceneTarget | null | undefined,
+  out: THREE.Vector3,
+): boolean {
+  if (!target?.mesh) {
+    return false
+  }
+  if ('ensureTransformUpToDate' in target) {
+    target.ensureTransformUpToDate?.()
+  }
+  target.mesh.updateWorldMatrix?.(true, false)
+  target.mesh.getWorldPosition(out)
+  return true
+}
+
 export function capturePreJumpPositions(host: CameraControllerHost): {
   hasOldFocusedPos: boolean
   hasOldTransitionPos: boolean
 } {
-  let hasOldFocusedPos = false
-  if (host.focusedBody?.mesh) {
-    if ('ensureTransformUpToDate' in host.focusedBody) {
-      host.focusedBody.ensureTransformUpToDate?.()
-    }
-    host.focusedBody.mesh.updateWorldMatrix?.(true, false)
-    host.focusedBody.mesh.getWorldPosition(vOldFocusPos)
-    hasOldFocusedPos = true
+  return {
+    hasOldFocusedPos: captureTargetWorldPosition(host.focusedBody, vOldFocusPos),
+    hasOldTransitionPos: captureTargetWorldPosition(
+      host.cameraTransition?.targetBody,
+      vOldTransPos,
+    ),
   }
-  let hasOldTransitionPos = false
-  if (host.cameraTransition?.targetBody?.mesh) {
-    if ('ensureTransformUpToDate' in host.cameraTransition.targetBody) {
-      host.cameraTransition.targetBody.ensureTransformUpToDate?.()
-    }
-    host.cameraTransition.targetBody.mesh.updateWorldMatrix?.(true, false)
-    host.cameraTransition.targetBody.mesh.getWorldPosition(vOldTransPos)
-    hasOldTransitionPos = true
-  }
-  return { hasOldFocusedPos, hasOldTransitionPos }
 }
 
 export function adjustCameraAfterDateJump(
@@ -303,7 +306,7 @@ export function stepSceneCamera(params: StepSceneCameraParams): void {
   }
 
   if (host.cameraTransition) {
-    host.cameraTransition.progress += rawDelta / host.cameraTransition.duration
+    host.cameraTransition.progress += rawDelta / Math.max(host.cameraTransition.duration, 1e-4)
     const p = Math.min(host.cameraTransition.progress, 1)
     const ease = easeInOutCubic(p)
 

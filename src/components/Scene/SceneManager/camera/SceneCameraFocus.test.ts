@@ -12,9 +12,7 @@ import {
   focusCameraOnBody,
   focusCameraOnConstellation,
   focusCameraOnStar,
-  updateCameraZoomLimits,
 } from './SceneCameraFocus'
-import { getClosestBodyRadiusAt } from './SceneZoomLimits'
 
 function createFocusHost(): CameraControllerHost {
   const sunMesh = new THREE.Mesh()
@@ -134,7 +132,7 @@ function createFocusHost(): CameraControllerHost {
   }
 }
 
-describe('SceneCameraFocus & SceneZoomLimits', () => {
+describe('SceneCameraFocus', () => {
   it('focuses spacecraft within mission window and falls back to parent body outside mission window', () => {
     const host = createFocusHost()
     host.spacecraftJourney = { spacecraftName: 'Voyager 1' } as unknown as SpacecraftJourneyState
@@ -171,81 +169,30 @@ describe('SceneCameraFocus & SceneZoomLimits', () => {
     const cometDist = host.camera.position.distanceTo(host.comets[0].mesh.position)
     expect(cometDist).toBeGreaterThanOrEqual(40)
 
-    // Focus star immediately (smooth=false) and smoothly
+    // Focus star immediately (smooth=false) and smoothly — clears spacecraft shadow casting
     const star = new THREE.Mesh()
     star.position.set(0, 0, 50000)
     host.spacecraftJourney = { spacecraftName: 'ISS' } as unknown as SpacecraftJourneyState
     focusCameraOnStar(host, star, false)
     expect(host.stopSpacecraftJourney).toHaveBeenCalled()
+    expect(host.spacecrafts[0].setShadowCasting).toHaveBeenLastCalledWith(false)
     expect(host.cameraTransition).toBeNull()
     expect(host.focusedStar).toBe(star)
 
-    // Focus constellation (missing -> no-op; found -> enables constellations and pushes off origin if close)
+    focusCameraOnStar(host, star, true)
+    expect(host.cameraTransition).not.toBeNull()
+
+    // Focus constellation (missing -> no-op; found -> enables constellations, clears shadows, pushes off origin if close)
     focusCameraOnConstellation(host, 'MissingConstellation', false)
     expect(host.focusedConstellation).toBeNull()
 
     focusCameraOnConstellation(host, 'Orion', false)
     expect(host.toggleConstellations).toHaveBeenCalledWith(true)
+    expect(host.spacecrafts[0].setShadowCasting).toHaveBeenLastCalledWith(false)
     expect(host.focusedConstellation).toBe('Orion')
     expect(host.cameraTransition).toBeNull()
-  })
 
-  it('computes zoom limits across transitions, constellations, stars, targets, and free camera', () => {
-    const host = createFocusHost()
-
-    // Null controls guard
-    updateCameraZoomLimits({ ...host, controls: null as unknown as OrbitControls })
-
-    // Transition/journey wide limits
-    host.cameraTransition = {
-      startPos: new THREE.Vector3(),
-      endPos: new THREE.Vector3(),
-      startTarget: new THREE.Vector3(),
-      endTarget: new THREE.Vector3(),
-      progress: 0.2,
-      duration: 1,
-    }
-    updateCameraZoomLimits(host)
-    expect(host.controls.minDistance).toBe(0.0005)
-    expect(host.controls.maxDistance).toBe(100000)
-    host.cameraTransition = null
-
-    // Constellation & star
-    host.focusedConstellation = 'Orion'
-    host.constellationDistance = 5000
-    updateCameraZoomLimits(host)
-    expect(host.controls.minDistance).toBe(500)
-    host.focusedConstellation = null
-
-    host.focusedStar = new THREE.Mesh()
-    updateCameraZoomLimits(host)
-    expect(host.controls.minDistance).toBe(200)
-    host.focusedStar = null
-
-    // Focused body branches: comet, spacecraft, moon, planet (realistic & schematic)
-    host.focusedBody = host.comets[0]
-    updateCameraZoomLimits(host)
-    expect(host.controls.maxDistance).toBe(1000)
-
-    host.focusedBody = host.spacecrafts[0]
-    updateCameraZoomLimits(host)
-    expect(host.controls.maxDistance).toBe(600)
-
-    host.focusedBody = host.planets[1].moons[0]
-    updateCameraZoomLimits(host)
-    expect(host.controls.maxDistance).toBe(800)
-
-    host.realisticDistances = true
-    host.focusedBody = host.planets[1]
-    updateCameraZoomLimits(host)
-    expect(host.controls.maxDistance).toBe(8000)
-
-    // Free camera near a planet far from the Sun uses getClosestBodyRadiusAt
-    host.focusedBody = null
-    host.controls.target.set(131, 0, 0)
-    expect(getClosestBodyRadiusAt(host.planets, host.controls.target)).toBe(2)
-    updateCameraZoomLimits(host)
-    expect(host.controls.minDistance).toBeCloseTo(2.5, 5)
-    expect(host.controls.maxDistance).toBe(25000)
+    focusCameraOnConstellation(host, 'Orion', true)
+    expect(host.cameraTransition).not.toBeNull()
   })
 })

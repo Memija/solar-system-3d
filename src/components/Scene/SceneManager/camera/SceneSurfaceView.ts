@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
 import type { CelestialBody } from '../../CelestialBody'
+import type { Spacecraft } from '../../Spacecraft'
 import { findCelestialBodyByName, preloadTargetTextures } from '../astronomy/SceneBodyLookup'
 import type { CameraTransitionState, SceneTarget, SpacecraftJourneyState } from '../SceneTypes'
 
@@ -29,7 +30,7 @@ export interface SurfaceLookState {
 export interface SurfaceLookBindings {
   onPointerDown: (e: PointerEvent) => void
   onPointerMove: (e: PointerEvent) => void
-  onPointerUp: () => void
+  onPointerUp: (e?: PointerEvent) => void
 }
 
 export interface SurfaceViewCameraParams {
@@ -42,6 +43,7 @@ export interface SurfaceViewCameraParams {
 
 export interface SurfaceViewHost {
   planets: CelestialBody[]
+  spacecrafts?: Spacecraft[]
   camera: THREE.PerspectiveCamera
   controls: OrbitControls
   realisticDistances: boolean
@@ -118,7 +120,15 @@ export function attachSurfaceLookControls(params: {
     markRenderDirty()
   }
 
-  const onPointerUp = () => {
+  const onPointerUp = (e?: PointerEvent) => {
+    if (
+      e &&
+      activePointerId !== null &&
+      typeof e.pointerId === 'number' &&
+      e.pointerId !== activePointerId
+    ) {
+      return
+    }
     activePointerId = null
     lookState.isSurfaceDragging = false
   }
@@ -228,7 +238,9 @@ export function activateSurfaceView(
   }
   preloadTargetTextures(target, host.markRenderDirty)
   host.clearSpacecraftFocusedPreviews()
+  host.spacecrafts?.forEach((sc) => sc.setShadowCasting?.(false))
   host.surfaceViewBody = target
+  lookState.isSurfaceDragging = false
   lookState.surfaceYaw = 0
   lookState.surfacePitch = DEFAULT_SURFACE_PITCH
   host.focusedBody = null

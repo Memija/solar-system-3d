@@ -9,10 +9,44 @@ import {
   type SpacecraftParentLike,
 } from '../astronomy/SceneBodyLookup'
 import type { CameraControllerHost } from './SceneCameraController'
+import { getConstellationZoomLimits, STAR_ZOOM_LIMITS } from './SceneZoomLimits'
 
 export { updateCameraZoomLimits } from './SceneZoomLimits'
 
 const vPos = new THREE.Vector3()
+const CAMERA_TRANSITION_DURATION = 1.2
+
+function clearNonBodyFocusState(host: CameraControllerHost): void {
+  host.clearSpacecraftFocusedPreviews()
+  host.spacecrafts.forEach((sc) => sc.setShadowCasting?.(false))
+  host.focusedBody = null
+  host.surfaceViewBody = null
+  host.previousBodyPosition = null
+  host.controls.autoRotate = false
+  host.camera.up.set(0, 1, 0)
+}
+
+function applyCameraPose(
+  host: CameraControllerHost,
+  targetCamPos: THREE.Vector3,
+  targetLookAt: THREE.Vector3,
+  smooth: boolean,
+): void {
+  if (smooth) {
+    host.cameraTransition = {
+      startPos: host.camera.position.clone(),
+      endPos: targetCamPos,
+      startTarget: host.controls.target.clone(),
+      endTarget: targetLookAt.clone(),
+      progress: 0,
+      duration: CAMERA_TRANSITION_DURATION,
+    }
+  } else {
+    host.camera.position.copy(targetCamPos)
+    host.controls.target.copy(targetLookAt)
+    host.cameraTransition = null
+  }
+}
 
 export function focusCameraOnBody(
   host: CameraControllerHost,
@@ -138,7 +172,7 @@ export function focusCameraOnBody(
       targetBody: target,
       endOffset,
       progress: 0,
-      duration: 1.2,
+      duration: CAMERA_TRANSITION_DURATION,
     }
   } else {
     host.camera.position.copy(targetCamPos)
@@ -178,36 +212,18 @@ export function focusCameraOnStar(
     host.stopSpacecraftJourney(true)
   }
   host.markRenderDirty()
-  host.clearSpacecraftFocusedPreviews()
-  host.focusedBody = null
-  host.surfaceViewBody = null
-  host.previousBodyPosition = null
-  host.controls.autoRotate = false
+  clearNonBodyFocusState(host)
   host.focusedConstellation = null
   host.focusedStar = starMesh
-  host.camera.up.set(0, 1, 0)
 
   const starPos = starMesh.position.clone()
   const cameraPos = starPos.clone().normalize().multiplyScalar(40000)
 
-  if (smooth) {
-    host.cameraTransition = {
-      startPos: host.camera.position.clone(),
-      endPos: cameraPos,
-      startTarget: host.controls.target.clone(),
-      endTarget: starPos.clone(),
-      progress: 0,
-      duration: 1.2,
-    }
-  } else {
-    host.camera.position.copy(cameraPos)
-    host.controls.target.copy(starPos)
-    host.cameraTransition = null
-  }
+  applyCameraPose(host, cameraPos, starPos, smooth)
 
   host.controls.enabled = true
-  host.controls.minDistance = 200
-  host.controls.maxDistance = 20000
+  host.controls.minDistance = STAR_ZOOM_LIMITS.min
+  host.controls.maxDistance = STAR_ZOOM_LIMITS.max
 }
 
 export function focusCameraOnConstellation(
@@ -235,14 +251,9 @@ export function focusCameraOnConstellation(
   const sphere = new THREE.Sphere()
   box.getBoundingSphere(sphere)
 
-  host.clearSpacecraftFocusedPreviews()
-  host.focusedBody = null
-  host.surfaceViewBody = null
-  host.previousBodyPosition = null
-  host.controls.autoRotate = false
+  clearNonBodyFocusState(host)
   host.focusedStar = null
   host.focusedConstellation = name
-  host.camera.up.set(0, 1, 0)
 
   const vFov = host.camera.fov * (Math.PI / 180)
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * host.camera.aspect)
@@ -259,22 +270,10 @@ export function focusCameraOnConstellation(
     targetCamPos.add(new THREE.Vector3(60, 60, 0))
   }
 
-  if (smooth) {
-    host.cameraTransition = {
-      startPos: host.camera.position.clone(),
-      endPos: targetCamPos,
-      startTarget: host.controls.target.clone(),
-      endTarget: center.clone(),
-      progress: 0,
-      duration: 1.2,
-    }
-  } else {
-    host.camera.position.copy(targetCamPos)
-    host.controls.target.copy(center)
-    host.cameraTransition = null
-  }
+  applyCameraPose(host, targetCamPos, center, smooth)
 
+  const limits = getConstellationZoomLimits(distance)
   host.controls.enabled = true
-  host.controls.minDistance = Math.max(distance * 0.1, 100)
-  host.controls.maxDistance = Math.max(distance * 3, 100000)
+  host.controls.minDistance = limits.min
+  host.controls.maxDistance = limits.max
 }

@@ -3,6 +3,7 @@ import type { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { CelestialBody } from '../../CelestialBody'
+import type { Spacecraft } from '../../Spacecraft'
 import type { SpacecraftJourneyState } from '../SceneTypes'
 import {
   activateSurfaceView,
@@ -65,7 +66,11 @@ describe('SceneSurfaceView', () => {
     bindings.onPointerMove({ pointerId: 1, clientX: 150, clientY: -2000 } as PointerEvent)
     expect(lookState.surfacePitch).toBe(-0.35)
 
-    bindings.onPointerUp()
+    // Secondary pointerup does not cancel primary drag
+    bindings.onPointerUp({ pointerId: 99 } as PointerEvent)
+    expect(lookState.isSurfaceDragging).toBe(true)
+
+    bindings.onPointerUp({ pointerId: 1 } as PointerEvent)
     expect(lookState.isSurfaceDragging).toBe(false)
 
     // Inactive surface view ignores pointerdown
@@ -151,8 +156,10 @@ describe('SceneSurfaceView', () => {
       moons: [moon],
     } as unknown as CelestialBody
 
+    const sc = { setShadowCasting: vi.fn() } as unknown as Spacecraft
     const host: SurfaceViewHost = {
       planets: [pluto],
+      spacecrafts: [sc],
       camera: new THREE.PerspectiveCamera(),
       controls: {
         target: new THREE.Vector3(),
@@ -177,10 +184,13 @@ describe('SceneSurfaceView', () => {
       toggleMoons: vi.fn(),
     }
     const lookState = createSurfaceLookState()
+    lookState.isSurfaceDragging = true
 
     expect(activateSurfaceView(host, lookState, 'Pluto')).toBe(true)
     expect(host.stopSpacecraftJourney).toHaveBeenCalledWith(true)
     expect(host.toggleDwarfPlanets).toHaveBeenCalledWith(true)
+    expect(sc.setShadowCasting).toHaveBeenCalledWith(false)
+    expect(lookState.isSurfaceDragging).toBe(false)
     expect(host.controls.enabled).toBe(false)
 
     expect(activateSurfaceView(host, lookState, 'Moon')).toBe(true)

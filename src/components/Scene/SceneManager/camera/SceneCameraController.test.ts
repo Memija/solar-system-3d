@@ -9,14 +9,10 @@ import type { Spacecraft } from '../../Spacecraft'
 import type { SpacecraftJourneyState } from '../SceneTypes'
 import {
   adjustCameraAfterDateJump,
-  applyCameraViewportFraming,
   type CameraControllerHost,
   capturePreJumpPositions,
   createSceneOrbitControls,
-  createViewportFramingState,
-  detachSceneCamera,
   rotatePlanarOffsetForJump,
-  setCameraViewportFramingOffset,
   stepSceneCamera,
 } from './SceneCameraController'
 import { createSurfaceLookState } from './SceneSurfaceView'
@@ -95,7 +91,7 @@ function createMockCameraHost(): CameraControllerHost {
   }
 }
 
-describe('SceneCameraController & SceneCameraViewport', () => {
+describe('SceneCameraController', () => {
   it('rotates planar camera offset across heliocentric azimuth jumps and skips degenerate origins', () => {
     const offset = new THREE.Vector3(10, 4, 0)
     rotatePlanarOffsetForJump(new THREE.Vector3(0, 0, 0), new THREE.Vector3(10, 0, 0), offset)
@@ -245,7 +241,7 @@ describe('SceneCameraController & SceneCameraViewport', () => {
     stepSceneCamera({ host, lookState, lastFreeZoomTarget, rawDelta: 0.016, journeyPlaying: false })
     expect(host.controls.update).toHaveBeenCalled()
 
-    // 4. Camera transition completing
+    // 4. Camera transition completing (including zero-duration guard)
     host.spacecraftJourney = null
     host.cameraTransition = {
       startPos: new THREE.Vector3(0, 0, 0),
@@ -255,14 +251,19 @@ describe('SceneCameraController & SceneCameraViewport', () => {
       targetBody: earth,
       endOffset: new THREE.Vector3(10, 0, 0),
       progress: 0.95,
-      duration: 1.0,
+      duration: 0,
     }
     stepSceneCamera({ host, lookState, lastFreeZoomTarget, rawDelta: 0.1, journeyPlaying: false })
     expect(host.cameraTransition).toBeNull()
     expect(host.updateZoomLimits).toHaveBeenCalled()
 
-    // 5. Focused body delta tracking
+    // 5a. Focused body initializes previousBodyPosition when initially null
     host.focusedBody = earth
+    host.previousBodyPosition = null
+    stepSceneCamera({ host, lookState, lastFreeZoomTarget, rawDelta: 0.016, journeyPlaying: false })
+    expect(host.previousBodyPosition).toEqual(new THREE.Vector3(130, 0, 0))
+
+    // 5b. Focused body delta tracking translates camera with moving body
     host.previousBodyPosition = new THREE.Vector3(120, 0, 0)
     host.camera.position.set(125, 0, 0)
     stepSceneCamera({ host, lookState, lastFreeZoomTarget, rawDelta: 0.016, journeyPlaying: false })
@@ -275,56 +276,5 @@ describe('SceneCameraController & SceneCameraViewport', () => {
     stepSceneCamera({ host, lookState, lastFreeZoomTarget, rawDelta: 0.016, journeyPlaying: false })
     expect(lastFreeZoomTarget.x).toBe(5)
     expect(host.updateZoomLimits).toHaveBeenCalledTimes(2)
-  })
-
-  it('detaches camera cleanly and applies/clears smooth viewport framing offsets', () => {
-    const host = createMockCameraHost()
-    const lookState = createSurfaceLookState()
-    host.tourMode = true
-    host.spacecraftJourney = {
-      spacecraft: host.spacecrafts[0],
-    } as unknown as SpacecraftJourneyState
-    host.focusedBody = host.planets[0]
-    host.focusedStar = new THREE.Mesh()
-    host.focusedConstellation = 'Orion'
-    lookState.isSurfaceDragging = true
-
-    detachSceneCamera(host, lookState)
-    expect(host.stopSpacecraftJourney).toHaveBeenCalledWith(true)
-    expect(host.tourMode).toBe(false)
-    expect(host.focusedBody).toBeNull()
-    expect(host.focusedStar).toBeNull()
-    expect(host.focusedConstellation).toBeNull()
-    expect(lookState.isSurfaceDragging).toBe(false)
-    expect(host.spacecrafts[0].setShadowCasting).toHaveBeenCalledWith(false)
-
-    // Viewport framing smooth convergence, suppression, and clear
-    const framing = createViewportFramingState()
-    setCameraViewportFramingOffset({
-      camera: host.camera,
-      framing,
-      offsetX: 100,
-      offsetY: 50,
-      immediate: false,
-      suppressOffset: false,
-    })
-    expect(applyCameraViewportFraming(host.camera, framing, 0.05, false)).toBe(true)
-    expect(host.camera.view?.enabled).toBe(true)
-
-    // Non-finite inputs reset to 0 and clear offset when immediate
-    setCameraViewportFramingOffset({
-      camera: host.camera,
-      framing,
-      offsetX: Number.NaN,
-      offsetY: Infinity,
-      immediate: true,
-      suppressOffset: false,
-    })
-    expect(host.camera.view?.enabled).toBe(false)
-
-    // Guard when camera lacks setViewOffset
-    expect(applyCameraViewportFraming({} as THREE.PerspectiveCamera, framing, 0.016, false)).toBe(
-      false,
-    )
   })
 })

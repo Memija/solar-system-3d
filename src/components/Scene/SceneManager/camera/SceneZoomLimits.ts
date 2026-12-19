@@ -6,6 +6,18 @@ import type { CameraControllerHost } from './SceneCameraController'
 
 const vPos = new THREE.Vector3()
 
+export const STAR_ZOOM_LIMITS = {
+  min: 200,
+  max: 20000,
+} as const
+
+export function getConstellationZoomLimits(distance: number): { min: number; max: number } {
+  return {
+    min: Math.max(distance * 0.1, 100),
+    max: Math.max(distance * 3, 100000),
+  }
+}
+
 export function getClosestBodyRadiusAt(planets: CelestialBody[], pos: THREE.Vector3): number {
   let closestRadius = 0
   let minDistanceSq = 10000
@@ -17,10 +29,10 @@ export function getClosestBodyRadiusAt(planets: CelestialBody[], pos: THREE.Vect
       if (dSq < minDistanceSq) {
         minDistanceSq = dSq
         const scale = body.tiltGroup ? body.tiltGroup.scale.x : 1.0
-        closestRadius = body.data.radius * scale
+        closestRadius = (body.data?.radius ?? 0) * scale
       }
     }
-    body.moons.forEach(checkBody)
+    body.moons?.forEach(checkBody)
   }
 
   planets.forEach(checkBody)
@@ -39,14 +51,15 @@ export function updateCameraZoomLimits(host: CameraControllerHost): void {
   }
 
   if (host.focusedConstellation) {
-    host.controls.minDistance = Math.max(host.constellationDistance * 0.1, 100)
-    host.controls.maxDistance = Math.max(host.constellationDistance * 3, 100000)
+    const limits = getConstellationZoomLimits(host.constellationDistance)
+    host.controls.minDistance = limits.min
+    host.controls.maxDistance = limits.max
     return
   }
 
   if (host.focusedStar) {
-    host.controls.minDistance = 200
-    host.controls.maxDistance = 20000
+    host.controls.minDistance = STAR_ZOOM_LIMITS.min
+    host.controls.maxDistance = STAR_ZOOM_LIMITS.max
     return
   }
 
@@ -85,9 +98,9 @@ export function updateCameraZoomLimits(host: CameraControllerHost): void {
     return
   }
 
-  const sun = host.planets.find((p) => p.data.name === 'Sun')
-  const sunScale = sun && sun.tiltGroup ? sun.tiltGroup.scale.x : 1.0
-  const sunRadius = (sun ? sun.data.radius : 25) * sunScale
+  const sun = host.planets.find((p) => p.data?.name === 'Sun')
+  const sunScale = sun?.tiltGroup ? sun.tiltGroup.scale.x : 1.0
+  const sunRadius = (sun?.data?.radius ?? 25) * sunScale
 
   const targetPos = host.controls.target
   const distFromSun = targetPos.length()
