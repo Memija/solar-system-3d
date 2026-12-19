@@ -138,49 +138,15 @@ vi.mock('three/examples/jsm/postprocessing/EffectComposer.js', () => {
   return { EffectComposer: MockEffectComposer }
 })
 
-import {
-  createPostProcessingPipeline,
-  patchPointLightReversedDepthShader,
-  syncBloomResolution,
-} from './ScenePostProcessing'
+import { createPostProcessingPipeline, syncBloomResolution } from './ScenePostProcessing'
 import {
   FUSED_OUTPUT_PASS_FRAG,
-  resetReversedDepthPatchStateForTest,
   THREE_MIP_BLOOM_COMPOSITE_FRAG,
 } from './ScenePostProcessingShaders'
 
-describe('ScenePostProcessing & Shaders', () => {
+describe('ScenePostProcessing', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    resetReversedDepthPatchStateForTest()
-  })
-
-  it('patches point light shaders for reversed depth idempotently', () => {
-    const origDist = THREE.ShaderChunk.distanceRGBA_frag
-    const origShadow = THREE.ShaderChunk.shadowmap_pars_fragment
-    const origLibDist = THREE.ShaderLib.distanceRGBA?.fragmentShader
-
-    try {
-      THREE.ShaderChunk.distanceRGBA_frag = 'void main() { dist = saturate( dist ); }'
-      THREE.ShaderChunk.shadowmap_pars_fragment = 'float f() { dp += shadowBias; }'
-
-      patchPointLightReversedDepthShader()
-      expect(THREE.ShaderChunk.distanceRGBA_frag).toContain('USE_REVERSED_DEPTH_BUFFER')
-      expect(THREE.ShaderChunk.distanceRGBA_frag).toContain('dist = 1.0 - dist;')
-      expect(THREE.ShaderLib.distanceRGBA.fragmentShader).toBe(THREE.ShaderChunk.distanceRGBA_frag)
-      expect(THREE.ShaderChunk.shadowmap_pars_fragment).toContain('dp = 1.0 - dp;')
-
-      // Calling a second time is a no-op
-      const patchedDist = THREE.ShaderChunk.distanceRGBA_frag
-      patchPointLightReversedDepthShader()
-      expect(THREE.ShaderChunk.distanceRGBA_frag).toBe(patchedDist)
-    } finally {
-      THREE.ShaderChunk.distanceRGBA_frag = origDist
-      THREE.ShaderChunk.shadowmap_pars_fragment = origShadow
-      if (THREE.ShaderLib.distanceRGBA && origLibDist !== undefined) {
-        THREE.ShaderLib.distanceRGBA.fragmentShader = origLibDist
-      }
-    }
   })
 
   it('trims bloom mip chain to 3 mips, installs fused bloom/output renderers, and configures MSAA composer', () => {

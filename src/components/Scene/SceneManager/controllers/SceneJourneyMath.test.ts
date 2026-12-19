@@ -1,15 +1,12 @@
 import * as THREE from 'three'
-import type { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { CelestialBody } from '../../CelestialBody'
 import type { Spacecraft } from '../../Spacecraft'
 import {
   VOYAGER1_SATURN_MS,
   VOYAGER2_NEPTUNE_MS,
 } from '../../Spacecraft/trajectory/SpacecraftVoyagerMath'
 import { YEAR_MS } from '../SceneTypes'
-import { applyJourneyCamera } from './SceneJourneyCamera'
 import {
   applyJourneySpacecraftPacing,
   computeJourneyDateMs,
@@ -44,7 +41,7 @@ function makeSpacecraft(overrides: Partial<Record<string, unknown>> = {}): Space
   } as unknown as Spacecraft
 }
 
-describe('SceneJourneyMath & SceneJourneyCamera', () => {
+describe('SceneJourneyMath', () => {
   it('creates initial journey state with mission-specific split timestamps and durations', () => {
     const launch = new Date(Date.UTC(1977, 8, 5))
     const end = new Date(Date.UTC(2026, 0, 1))
@@ -229,96 +226,5 @@ describe('SceneJourneyMath & SceneJourneyCamera', () => {
         }),
       ).moons.has('Moon'),
     ).toBe(true)
-  })
-
-  it('frames journey camera across Apollo 11, Cassini, Voyager, JWST, and Earth orbiters (immediate and damped)', () => {
-    const earth = {
-      data: { name: 'Earth' },
-      orbitGroup: new THREE.Group(),
-    } as unknown as CelestialBody
-    earth.orbitGroup.position.set(130, 0, 0)
-    const saturn = {
-      data: { name: 'Saturn' },
-      orbitGroup: new THREE.Group(),
-    } as unknown as CelestialBody
-    saturn.orbitGroup.position.set(300, 0, 0)
-    const moon = {
-      data: { name: 'Moon' },
-      orbitGroup: new THREE.Group(),
-    } as unknown as CelestialBody
-    moon.orbitGroup.position.set(135, 0, 0)
-
-    const planets = [earth, saturn]
-    const camera = new THREE.PerspectiveCamera()
-    const controls = { target: new THREE.Vector3() } as unknown as OrbitControls
-    let prevPos: THREE.Vector3 | null = null
-    const setPrev = (p: THREE.Vector3) => {
-      prevPos = p
-    }
-
-    const runMissionCamera = (
-      sc: Spacecraft,
-      progress: number,
-      immediate: boolean,
-      realisticDistances = false,
-    ) => {
-      const journey = createInitialJourneyState({
-        sc,
-        spacecraftName: sc.data.name,
-        launchDate: new Date(Date.UTC(2000, 0, 1)),
-        endDate: new Date(Date.UTC(2020, 0, 1)),
-        savedScale: 1,
-      })
-      journey.progress = progress
-      applyJourneyCamera({
-        journey,
-        planets,
-        camera,
-        controls,
-        realisticDistances,
-        previousBodyPosition: prevPos,
-        setPreviousBodyPosition: setPrev,
-        rawDelta: 0.016,
-        immediate,
-      })
-    }
-
-    // Apollo 11 transit & lunar orbit
-    const apollo = makeSpacecraft({
-      data: { name: 'Apollo 11', targetBody: 'Moon', escaping: false },
-      isInTransit: true,
-      parentCelestialBody: moon,
-    })
-    runMissionCamera(apollo, 0.3, true)
-    expect(prevPos).not.toBeNull()
-    apollo.isInTransit = false
-    runMissionCamera(apollo, 0.5, false, true)
-
-    // Cassini transit & Saturn orbit
-    const cassini = makeSpacecraft({
-      data: { name: 'Cassini', targetBody: 'Saturn', escaping: false },
-      arrivalTimestamp: Date.UTC(2008, 0, 1),
-      isInTransit: true,
-    })
-    runMissionCamera(cassini, 0.3, false)
-    cassini.isInTransit = false
-    runMissionCamera(cassini, 0.9, false)
-
-    // Voyager escaping
-    const voyager = makeSpacecraft({ data: { name: 'Voyager 1', escaping: true } })
-    runMissionCamera(voyager, 0.5, false, true)
-
-    // JWST
-    const jwst = makeSpacecraft({
-      data: { name: 'James Webb Space Telescope', targetBody: 'Earth', escaping: false },
-    })
-    runMissionCamera(jwst, 0.4, false)
-
-    // Earth orbiter early/mid/late phases
-    const iss = makeSpacecraft({ data: { name: 'ISS', targetBody: 'Earth', escaping: false } })
-    runMissionCamera(iss, 0.05, false)
-    runMissionCamera(iss, 0.5, false)
-    runMissionCamera(iss, 0.9, false)
-    expect(Number.isFinite(camera.position.x)).toBe(true)
   })
 })
