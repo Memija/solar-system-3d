@@ -1428,7 +1428,7 @@ describe('UIManager', () => {
     const manifest = JSON.parse(
       readFileSync(resolve(process.cwd(), 'public/manifest.webmanifest'), 'utf8'),
     ) as { name: string; short_name: string }
-    expect(manifest.name).toBe('Solar System — Deep Space Observatory')
+    expect(manifest.name).toBe('Solar System Observatory')
     expect(manifest.short_name).toBe('Solar System')
   })
 

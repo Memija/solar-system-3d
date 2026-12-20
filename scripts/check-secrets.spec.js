@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { scanDiff } from './check-secrets'
+import { runSecretShield, scanDiff } from './check-secrets.js'
 
 describe('check-secrets', () => {
   it('should return no violations for benign diffs', () => {
@@ -17,20 +17,22 @@ diff --git a/src/test.ts b/src/test.ts
     expect(violations).toHaveLength(0)
   })
 
-  it('should detect Google / Firebase API keys on added lines', () => {
+  it('should detect Google / Firebase API keys on added lines and provide redactedLine', () => {
     const key = ['AIza', 'SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q'].join('')
-    const diff = `
-diff --git a/src/bad.ts b/src/bad.ts
---- a/src/bad.ts
-+++ b/src/bad.ts
-@@ -1,2 +1,3 @@
-+const key = '${key}';
-`
+    const diff = [
+      'diff --git a/src/bad.ts b/src/bad.ts',
+      '--- a/src/bad.ts',
+      '+++ b/src/bad.ts',
+      '@@ -1,2 +1,3 @@',
+      `+const key = '${key}';`,
+    ].join('\r\n')
     const violations = scanDiff(diff)
     expect(violations).toHaveLength(1)
     expect(violations[0].patternName).toBe('Google / Firebase API Key')
     expect(violations[0].file).toBe('src/bad.ts')
     expect(violations[0].snippet).toBe('AIza...5P6Q')
+    expect(violations[0].redactedLine).toBe("const key = 'AIza...5P6Q';")
+    expect(violations[0].redactedLine).not.toContain(key)
   })
 
   it('should detect GitHub tokens (PAT, fine-grained, OAuth, etc.)', () => {
@@ -177,6 +179,19 @@ diff --git a/src/bad.ts b/src/bad.ts
     expect(violations).toHaveLength(0)
   })
 
+  it('should parse quoted diff paths and reset currentFile on /dev/null', () => {
+    const key = ['AIza', 'SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q'].join('')
+    const diff = `
++++ "b/src/my secrets.ts"
++const apiKey = '${key}';
++++ /dev/null
+-const gone = '${key}';
+`
+    const violations = scanDiff(diff)
+    expect(violations).toHaveLength(1)
+    expect(violations[0].file).toBe('src/my secrets.ts')
+  })
+
   it('should skip exact allowlisted files only', () => {
     const key = ['AIza', 'SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q'].join('')
     const allowlistedDiff = `
@@ -209,5 +224,46 @@ diff --git a/src/bad.ts b/src/bad.ts
 `
     const violations = scanDiff(diff)
     expect(violations).toHaveLength(0)
+  })
+
+  describe('runSecretShield', () => {
+    it('returns 0 when staged diff is empty, clean, or outside a git repo', () => {
+      expect(runSecretShield({ getDiff: () => '' })).toBe(0)
+      expect(runSecretShield({ getDiff: () => '+++ b/src/a.ts\n+const ok = 1;\n' })).toBe(0)
+      expect(
+        runSecretShield({
+          getDiff: () => {
+            throw new Error('not a git repository')
+          },
+        }),
+      ).toBe(0)
+    })
+
+    it('blocks with exit code 1 when git diff exceeds buffer (ENOBUFS)', () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const code = runSecretShield({
+        getDiff: () => {
+          const err = new Error('maxBuffer exceeded')
+          err.code = 'ENOBUFS'
+          throw err
+        },
+      })
+      expect(code).toBe(1)
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('maximum scan buffer'))
+    })
+
+    it('blocks with exit code 1 and prints only redacted secret content to stderr', () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const key = ['AIza', 'SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q'].join('')
+      const code = runSecretShield({
+        getDiff: () => `+++ b/src/leak.ts\n+const k = '${key}';\n`,
+      })
+
+      expect(code).toBe(1)
+      const output = errorSpy.mock.calls.map((args) => args.join(' ')).join('\n')
+      expect(output).toContain('BLOCKED: Potential Secret(s) Detected')
+      expect(output).toContain('AIza...5P6Q')
+      expect(output).not.toContain(key)
+    })
   })
 })

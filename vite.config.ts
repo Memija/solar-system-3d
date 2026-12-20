@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import fsp from 'node:fs/promises'
 import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http'
 import path from 'node:path'
@@ -286,11 +287,65 @@ function prePaintBootPlugin(): Plugin {
   }
 }
 
+async function collectDistFiles(dir: string, out: string[] = []): Promise<string[]> {
+  const entries = await fsp.readdir(dir, { withFileTypes: true })
+  entries.sort((a, b) => a.name.localeCompare(b.name))
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      await collectDistFiles(full, out)
+    } else if (entry.isFile()) {
+      out.push(full)
+    }
+  }
+  return out
+}
+
+function serviceWorkerCacheVersionPlugin(): Plugin {
+  let outDir = ''
+  return {
+    name: 'solar-system-sw-cache-version',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir)
+    },
+    async closeBundle() {
+      const swPath = path.join(outDir, 'sw.js')
+      let swSource: string
+      try {
+        swSource = await fsp.readFile(swPath, 'utf-8')
+      } catch (err) {
+        if (isNodeErrorWithCode(err, 'ENOENT')) {
+          return
+        }
+        throw err
+      }
+
+      const pattern = /const CACHE_NAME = 'solar-system'/
+      if (!pattern.test(swSource)) {
+        throw new Error(`Expected "const CACHE_NAME = 'solar-system'" in ${swPath}`)
+      }
+
+      const hash = createHash('sha256')
+      const files = await collectDistFiles(outDir)
+      for (const file of files) {
+        hash.update(path.relative(outDir, file).replaceAll('\\', '/'))
+        hash.update('\0')
+        hash.update(await fsp.readFile(file))
+        hash.update('\0')
+      }
+      const versionHash = hash.digest('hex').slice(0, 8)
+      const stamped = swSource.replace(pattern, `const CACHE_NAME = 'solar-system-${versionHash}'`)
+      await fsp.writeFile(swPath, stamped, 'utf-8')
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   base: '/solar-system-3d/',
   appType: 'mpa',
-  plugins: [prePaintBootPlugin(), notFoundFallbackPlugin()],
+  plugins: [prePaintBootPlugin(), notFoundFallbackPlugin(), serviceWorkerCacheVersionPlugin()],
   resolve: {
     tsconfigPaths: true,
   },

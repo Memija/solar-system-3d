@@ -12,19 +12,19 @@
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
-import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { printComparison, printSummary, round, summarize } from './perf-report.mjs'
-import { launchOptions, logVisitResult, measureVisit } from './perf-visit.mjs'
+import { getFreePort, isDirectRun, rmrf } from './lib/cli-utils.mjs'
+import { printComparison, printSummary, round, summarize } from './perf/perf-report.mjs'
+import { launchOptions, logVisitResult, measureVisit } from './perf/perf-visit.mjs'
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-const HELP = `Usage: npm run perf -- [options]
+export const HELP = `Usage: npm run perf -- [options]
 
 Options:
   --runs <n>           Number of cold+warm iterations (default 3)
@@ -42,10 +42,43 @@ Options:
   --help               Show this help
 `
 
-function parseCli() {
+export class CliUsageError extends Error {
+  constructor(message, exitCode = 2) {
+    super(message)
+    this.name = 'CliUsageError'
+    this.exitCode = exitCode
+  }
+}
+
+function parseNumericOption(parsed, name, min) {
+  const value = Number(parsed[name])
+  if (!Number.isFinite(value) || value < min) {
+    throw new CliUsageError(`--${name} must be a number >= ${min} (got "${parsed[name]}")`)
+  }
+  return value
+}
+
+function validateUrlOption(rawUrl) {
+  if (!rawUrl) {
+    return undefined
+  }
+  let parsedUrl
+  try {
+    parsedUrl = new URL(rawUrl)
+  } catch {
+    throw new CliUsageError(`--url must be a valid http(s) URL (got "${rawUrl}")`)
+  }
+  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+    throw new CliUsageError(`--url must use http:// or https:// (got "${rawUrl}")`)
+  }
+  return rawUrl
+}
+
+export function parseCli(args = process.argv.slice(2), env = process.env) {
   let parsed
   try {
     parsed = parseArgs({
+      args,
       allowNegative: true,
       options: {
         runs: { type: 'string', default: '3' },
@@ -53,8 +86,8 @@ function parseCli() {
         settle: { type: 'string', default: '3' },
         url: { type: 'string' },
         build: { type: 'boolean', default: true },
-        channel: { type: 'string', default: process.env.PERF_CHANNEL || 'chrome' },
-        executable: { type: 'string', default: process.env.PERF_EXECUTABLE },
+        channel: { type: 'string', default: env.PERF_CHANNEL || 'chrome' },
+        executable: { type: 'string', default: env.PERF_EXECUTABLE },
         vsync: { type: 'boolean', default: false },
         headed: { type: 'boolean', default: false },
         timeout: { type: 'string', default: '120' },
@@ -64,27 +97,18 @@ function parseCli() {
       },
     }).values
   } catch (err) {
-    console.error(`${err.message}\n\n${HELP}`)
-    process.exit(2)
+    throw new CliUsageError(`${err.message}\n\n${HELP}`)
   }
   if (parsed.help) {
-    console.log(HELP)
-    process.exit(0)
-  }
-  const num = (name, min) => {
-    const v = Number(parsed[name])
-    if (!Number.isFinite(v) || v < min) {
-      console.error(`--${name} must be a number >= ${min} (got "${parsed[name]}")`)
-      process.exit(2)
-    }
-    return v
+    return { help: true }
   }
   return {
-    runs: Math.floor(num('runs', 1)),
-    seconds: num('seconds', 1),
-    settle: num('settle', 0),
-    timeoutMs: num('timeout', 5) * 1000,
-    url: parsed.url,
+    help: false,
+    runs: Math.floor(parseNumericOption(parsed, 'runs', 1)),
+    seconds: parseNumericOption(parsed, 'seconds', 1),
+    settle: parseNumericOption(parsed, 'settle', 0),
+    timeoutMs: parseNumericOption(parsed, 'timeout', 5) * 1000,
+    url: validateUrlOption(parsed.url),
     build: parsed.build,
     channel: parsed.channel,
     executable: parsed.executable,
@@ -95,29 +119,7 @@ function parseCli() {
   }
 }
 
-const cleanups = []
-
-function getFreePort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer()
-    srv.unref()
-    srv.on('error', reject)
-    srv.listen(0, '127.0.0.1', () => {
-      const { port } = srv.address()
-      srv.close(() => resolve(port))
-    })
-  })
-}
-
-async function rmrf(dir) {
-  await fsp
-    .rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
-    .catch((e) => {
-      console.warn(`warning: could not remove ${dir}: ${e.message}`)
-    })
-}
-
-async function dirSizeKB(dir, filter = () => true) {
+export async function dirSizeKB(dir, filter = () => true) {
   let total = 0
   for (const entry of await fsp.readdir(dir, { withFileTypes: true, recursive: true })) {
     if (!entry.isFile()) {
@@ -131,20 +133,22 @@ async function dirSizeKB(dir, filter = () => true) {
   return round(total / 1024, 1)
 }
 
-function gitInfo() {
+export function gitInfo(cwd = projectRoot, runSync = execSync) {
   try {
-    const opts = { cwd: projectRoot, stdio: ['ignore', 'pipe', 'ignore'] }
-    const commit = execSync('git rev-parse --short HEAD', opts).toString().trim()
-    const dirty = execSync('git status --porcelain', opts).toString().trim().length > 0
+    const opts = { cwd, stdio: ['ignore', 'pipe', 'ignore'] }
+    const commit = runSync('git rev-parse --short HEAD', opts).toString().trim()
+    const dirty = runSync('git status --porcelain', opts).toString().trim().length > 0
     return { commit, dirty }
   } catch {
     return null
   }
 }
 
-async function buildAndServe(opts) {
-  const vite = await import('vite')
-  let outDir = path.join(projectRoot, 'dist')
+export async function buildAndServe(opts, cleanups, deps = {}) {
+  const vite = deps.vite ?? (await import('vite'))
+  const rootDir = deps.rootDir ?? projectRoot
+  const allocatePort = deps.getFreePort ?? getFreePort
+  let outDir = path.join(rootDir, 'dist')
   let buildInfo = null
 
   if (opts.build) {
@@ -153,7 +157,7 @@ async function buildAndServe(opts) {
     console.log(`Building app into ${outDir} ...`)
     const t0 = Date.now()
     await vite.build({
-      root: projectRoot,
+      root: rootDir,
       logLevel: 'warn',
       build: { outDir, emptyOutDir: true },
     })
@@ -171,9 +175,9 @@ async function buildAndServe(opts) {
     )
   }
 
-  const port = await getFreePort()
+  const port = await allocatePort()
   const server = await vite.preview({
-    root: projectRoot,
+    root: rootDir,
     logLevel: 'warn',
     build: { outDir },
     preview: { host: '127.0.0.1', port, strictPort: true, open: false },
@@ -187,11 +191,11 @@ async function buildAndServe(opts) {
   return { url, buildInfo }
 }
 
-function buildOutputPayload({ opts, launch, buildInfo, summary, comparison, results }) {
+export function buildOutputPayload({ opts, launch, buildInfo, summary, comparison, results, git }) {
   const source = opts.url ? 'url' : opts.build ? 'fresh-build' : 'dist'
   return {
     timestamp: new Date().toISOString(),
-    git: gitInfo(),
+    git: git !== undefined ? git : gitInfo(),
     url: opts.url ?? null,
     config: {
       runs: opts.runs,
@@ -214,15 +218,17 @@ function buildOutputPayload({ opts, launch, buildInfo, summary, comparison, resu
   }
 }
 
-async function runBenchmarkIterations(chromium, opts, url) {
+export async function runBenchmarkIterations(chromium, opts, url, deps = {}) {
+  const measure = deps.measureVisit ?? measureVisit
+  const logVisit = deps.logVisitResult ?? logVisitResult
   const results = []
   for (let run = 1; run <= opts.runs; run++) {
     const userDataDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'solar-perf-profile-'))
     try {
       for (const visit of ['cold', 'warm']) {
-        const r = await measureVisit({ chromium, opts, url, userDataDir, visit, run })
+        const r = await measure({ chromium, opts, url, userDataDir, visit, run })
         results.push(r)
-        logVisitResult(r, run, opts.runs, visit)
+        logVisit(r, run, opts.runs, visit)
       }
     } finally {
       await rmrf(userDataDir)
@@ -231,43 +237,7 @@ async function runBenchmarkIterations(chromium, opts, url) {
   return results
 }
 
-async function main() {
-  const opts = parseCli()
-  const { chromium } = await import('playwright')
-  const serverInfo = opts.url ? { url: opts.url, buildInfo: null } : await buildAndServe(opts)
-  if (opts.url) {
-    console.log(`Benchmarking existing server at ${opts.url}`)
-  }
-
-  const launch = launchOptions(opts)
-  const browserLabel = opts.executable || launch.channel || 'bundled chromium'
-  const modeLabel = launch.headless ? '(headless)' : '(headed)'
-  const syncLabel = opts.vsync ? 'vsync on' : 'uncapped frame rate'
-  console.log(
-    `Browser: ${browserLabel} ${modeLabel}, ${syncLabel}; runs=${opts.runs}, steady=${opts.seconds}s, settle=${opts.settle}s\n`,
-  )
-
-  const results = await runBenchmarkIterations(chromium, opts, serverInfo.url)
-  const summary = summarize(results)
-  printSummary(summary, opts.runs)
-  const comparison = opts.compare ? printComparison(summary, opts.compare) : null
-
-  const output = buildOutputPayload({
-    opts,
-    launch,
-    buildInfo: serverInfo.buildInfo,
-    summary,
-    comparison,
-    results,
-  })
-  await fsp.mkdir(opts.outDir, { recursive: true })
-  const outFile = path.join(opts.outDir, `${output.timestamp.replace(/[:.]/g, '-')}.json`)
-  await fsp.writeFile(outFile, JSON.stringify(output, null, 2))
-  console.log(`\nGPU: ${output.env?.glRenderer}`)
-  console.log(`Full results written to ${path.relative(process.cwd(), outFile)}`)
-}
-
-async function runCleanups() {
+export async function runCleanups(cleanups) {
   while (cleanups.length) {
     const fn = cleanups.pop()
     try {
@@ -278,21 +248,84 @@ async function runCleanups() {
   }
 }
 
-process.once('SIGINT', async () => {
-  console.error('\nInterrupted, cleaning up...')
-  await runCleanups()
-  process.exit(130)
-})
+function logBenchmarkConfig(opts, launch) {
+  const browserLabel = opts.executable || launch.channel || 'bundled chromium'
+  const modeLabel = launch.headless ? '(headless)' : '(headed)'
+  const syncLabel = opts.vsync ? 'vsync on' : 'uncapped frame rate'
+  console.log(
+    `Browser: ${browserLabel} ${modeLabel}, ${syncLabel}; runs=${opts.runs}, steady=${opts.seconds}s, settle=${opts.settle}s\n`,
+  )
+}
 
-const isDirectRun =
-  process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === process.argv[1].toLowerCase()
+async function writeBenchmarkResults(outDir, output) {
+  await fsp.mkdir(outDir, { recursive: true })
+  const outFile = path.join(outDir, `${output.timestamp.replace(/[:.]/g, '-')}.json`)
+  await fsp.writeFile(outFile, JSON.stringify(output, null, 2))
+  console.log(`\nGPU: ${output.env?.glRenderer ?? 'unknown'}`)
+  console.log(`Full results written to ${path.relative(process.cwd(), outFile)}`)
+}
 
-if (isDirectRun) {
-  main()
-    .then(runCleanups)
+export async function main(args = process.argv.slice(2), deps = {}) {
+  const opts = parseCli(args, deps.env ?? process.env)
+  if (opts.help) {
+    console.log(HELP)
+    return 0
+  }
+
+  const cleanups = deps.cleanups ?? []
+  try {
+    const chromium = deps.chromium ?? (await import('playwright')).chromium
+    const serverInfo = opts.url
+      ? { url: opts.url, buildInfo: null }
+      : await buildAndServe(opts, cleanups, deps)
+    if (opts.url) {
+      console.log(`Benchmarking existing server at ${opts.url}`)
+    }
+
+    const launch = launchOptions(opts)
+    logBenchmarkConfig(opts, launch)
+
+    const results = await runBenchmarkIterations(chromium, opts, serverInfo.url, deps)
+    const summary = summarize(results)
+    printSummary(summary, opts.runs)
+    const comparison = opts.compare ? printComparison(summary, opts.compare) : null
+
+    const output = buildOutputPayload({
+      opts,
+      launch,
+      buildInfo: serverInfo.buildInfo,
+      summary,
+      comparison,
+      results,
+      git: deps.git,
+    })
+    await writeBenchmarkResults(opts.outDir, output)
+    return 0
+  } finally {
+    await runCleanups(cleanups)
+  }
+}
+
+if (isDirectRun(import.meta.url)) {
+  const activeCleanups = []
+  process.once('SIGINT', async () => {
+    console.error('\nInterrupted, cleaning up...')
+    await runCleanups(activeCleanups)
+    process.exit(130)
+  })
+
+  main(process.argv.slice(2), { cleanups: activeCleanups })
+    .then((code) => {
+      process.exitCode = code
+    })
     .catch(async (err) => {
-      console.error(`\nperf failed: ${err.stack || err.message}`)
-      await runCleanups()
-      process.exitCode = 1
+      if (err instanceof CliUsageError) {
+        console.error(err.message)
+        process.exitCode = err.exitCode
+      } else {
+        console.error(`\nperf failed: ${err.stack || err.message}`)
+        process.exitCode = 1
+      }
+      await runCleanups(activeCleanups)
     })
 }

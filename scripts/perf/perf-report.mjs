@@ -6,7 +6,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 
-export const round = (v, d = 0) => (v == null || Number.isNaN(v) ? null : +Number(v).toFixed(d))
+export function round(v, d = 0) {
+  if (v == null || v === '') {
+    return null
+  }
+  const n = Number(v)
+  if (!Number.isFinite(n)) {
+    return null
+  }
+  const rounded = Number(n.toFixed(d))
+  return Object.is(rounded, -0) ? 0 : rounded
+}
 
 export function median(values) {
   const v = values.filter((x) => typeof x === 'number' && Number.isFinite(x)).sort((a, b) => a - b)
@@ -18,10 +28,22 @@ export function median(values) {
 }
 
 export function summarizeLongTasks(tasks) {
+  let total = 0
+  let max = 0
+  for (const task of tasks) {
+    const dur = Number(task?.dur)
+    if (!Number.isFinite(dur) || dur < 0) {
+      continue
+    }
+    total += dur
+    if (dur > max) {
+      max = dur
+    }
+  }
   return {
     count: tasks.length,
-    totalMs: round(tasks.reduce((a, t) => a + t.dur, 0)),
-    maxMs: round(Math.max(0, ...tasks.map((t) => t.dur))),
+    totalMs: round(total),
+    maxMs: round(max),
   }
 }
 
@@ -71,7 +93,10 @@ export function printSummary(summary, runs) {
   console.log(`\nMedians over ${runs} run(s):`)
   const table = {}
   for (const [label] of METRICS) {
-    table[label] = { cold: summary.cold[label], warm: summary.warm[label] }
+    table[label] = {
+      cold: summary.cold?.[label] ?? null,
+      warm: summary.warm?.[label] ?? null,
+    }
   }
   console.table(table)
 }
@@ -99,7 +124,7 @@ function buildComparisonRow(prevSummary, summary, label, lowerIsBetter) {
   const delta = {}
   for (const visit of ['cold', 'warm']) {
     const a = prevSummary[visit]?.[label] ?? null
-    const b = summary[visit][label]
+    const b = summary[visit]?.[label] ?? null
     row[`${visit} prev`] = a
     row[`${visit} now`] = b
     row[`${visit} Δ`] = fmtDelta(a, b)

@@ -1,5 +1,6 @@
 {
-  "name": "Solar System — Deep Space Observatory",
+  "id": "./",
+  "name": "Solar System Observatory",
   "short_name": "Solar System",
   "description": "Interactive real-time 3D simulation and astronomical observatory of the Solar System.",
   "start_url": "./",
@@ -20,13 +21,13 @@
       "src": "icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

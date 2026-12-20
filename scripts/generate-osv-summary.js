@@ -1,10 +1,25 @@
 /**
  * Generates a GitHub Step Summary Markdown report from an OSV-Scanner SARIF report.
  */
+
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { fileURLToPath } from 'node:url'
+
+import { isDirectRun } from './lib/cli-utils.mjs'
+
+const MAX_DISPLAYED_RESULTS = 25
+
+function escapeMarkdownCell(value) {
+  return String(value)
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\|/g, '\\|')
+    .trim()
+}
+
+function sanitizeInlineCode(value) {
+  return escapeMarkdownCell(value).replace(/`/g, "'")
+}
 
 function formatZeroVulnerabilities() {
   return [
@@ -28,41 +43,64 @@ function formatVulnerabilitiesTable(results) {
     '| :--- | :--- | :--- |',
   ]
 
-  for (const r of results.slice(0, 25)) {
-    const ruleId = r.ruleId || 'N/A'
-    const text = r.message?.text ? r.message.text.replace(/[\r\n]+/g, ' ') : '-'
-    const level = r.level || 'warning'
+  for (const r of results.slice(0, MAX_DISPLAYED_RESULTS)) {
+    const ruleId = sanitizeInlineCode(r?.ruleId || 'N/A')
+    const text = r?.message?.text ? escapeMarkdownCell(r.message.text) : '-'
+    const level = escapeMarkdownCell(r?.level || 'warning')
     lines.push(`| \`${ruleId}\` | ${text} | **${level}** |`)
   }
 
-  if (count > 25) {
-    lines.push(`\n*...and ${count - 25} more. View full details in the Security tab.*`)
+  if (count > MAX_DISPLAYED_RESULTS) {
+    lines.push(
+      `\n*...and ${count - MAX_DISPLAYED_RESULTS} more. View full details in the Security tab.*`,
+    )
   }
 
   return `${lines.join('\n')}\n`
 }
 
-function buildOsvReportBody(sarifDir) {
+function findSarifFile(sarifDir) {
+  const fileNames = fs
+    .readdirSync(sarifDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .sort()
+
+  return (
+    fileNames.find((name) => name.endsWith('.sarif')) ||
+    fileNames.find((name) => name.endsWith('.json')) ||
+    null
+  )
+}
+
+/**
+ * Builds the Markdown report body for a directory containing an OSV SARIF output file.
+ *
+ * @param {string} sarifDir
+ * @returns {string}
+ */
+export function buildOsvReportBody(sarifDir) {
   if (!fs.existsSync(sarifDir)) {
     return '⚠️ No SARIF results directory found.\n'
   }
 
-  const files = fs.readdirSync(sarifDir)
-  const sarifFile = files.find((f) => f.endsWith('.sarif')) || files[0]
+  const sarifFile = findSarifFile(sarifDir)
   if (!sarifFile) {
     return '⚠️ No SARIF file found in results.\n'
   }
 
   const filePath = path.join(sarifDir, sarifFile)
   const content = JSON.parse(fs.readFileSync(filePath, 'utf8'))
-  const results = content.runs?.[0]?.results || []
+  const runs = Array.isArray(content?.runs) ? content.runs : []
+  const results = runs.flatMap((run) => (Array.isArray(run?.results) ? run.results : []))
 
   return results.length === 0 ? formatZeroVulnerabilities() : formatVulnerabilitiesTable(results)
 }
 
 /**
- * Parses SARIF results and outputs formatted Markdown to $GITHUB_STEP_SUMMARY.
- * @param {string} sarifDir - Directory containing the SARIF file
+ * Parses SARIF results and outputs formatted Markdown to $GITHUB_STEP_SUMMARY (or stdout).
+ *
+ * @param {string} [sarifDir='sarif-results'] - Directory containing the SARIF file
  */
 export function generateOsvSummary(sarifDir = 'sarif-results') {
   const summaryFile = process.env.GITHUB_STEP_SUMMARY
@@ -70,9 +108,9 @@ export function generateOsvSummary(sarifDir = 'sarif-results') {
 
   try {
     markdown += buildOsvReportBody(sarifDir)
-  } catch {
-    markdown +=
-      '### ✅ Scan Completed\n\nScan processed successfully. No critical vulnerabilities reported.\n'
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err)
+    markdown += `### ⚠️ Warning: Failed to Parse OSV SARIF Results\n\nUnable to process SARIF output: ${escapeMarkdownCell(reason)}\n`
   }
 
   if (summaryFile) {
@@ -82,10 +120,7 @@ export function generateOsvSummary(sarifDir = 'sarif-results') {
   }
 }
 
-const isDirectRun =
-  process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === process.argv[1].toLowerCase()
-
-if (isDirectRun) {
+if (isDirectRun(import.meta.url)) {
   const dir = process.argv[2] || 'sarif-results'
   generateOsvSummary(dir)
 }

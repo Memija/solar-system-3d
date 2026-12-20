@@ -6,7 +6,10 @@
 
 import { execSync } from 'node:child_process'
 import process from 'node:process'
-import { fileURLToPath } from 'node:url'
+
+import { isDirectRun } from './lib/cli-utils.mjs'
+
+const GIT_DIFF_MAX_BUFFER = 50 * 1024 * 1024
 
 const SECRET_PATTERNS = [
   {
@@ -60,19 +63,33 @@ const ALLOWLIST_VALUES = [
   'YOUR_RECAPTCHA_V3_SITE_KEY',
 ]
 
+function parseDiffTargetPath(headerLine) {
+  const rawPath = headerLine.substring(4).trim()
+  if (rawPath === '/dev/null') {
+    return ''
+  }
+  const unquoted = rawPath.startsWith('"') && rawPath.endsWith('"') ? rawPath.slice(1, -1) : rawPath
+  return unquoted.startsWith('b/') ? unquoted.substring(2) : unquoted
+}
+
+function redactSecret(raw) {
+  return raw.length > 8 ? `${raw.substring(0, 4)}...${raw.substring(raw.length - 4)}` : '****'
+}
+
 /**
  * Parses git diff output and checks added lines for secret patterns.
+ *
  * @param {string} diffText
- * @returns {Array<{ file: string, line: string, patternName: string, snippet: string }>}
+ * @returns {Array<{ file: string, line: string, redactedLine: string, patternName: string, snippet: string }>}
  */
 export function scanDiff(diffText) {
   const violations = []
   let currentFile = ''
 
-  const lines = diffText.split('\n')
+  const lines = diffText.split(/\r?\n/)
   for (const line of lines) {
-    if (line.startsWith('+++ b/')) {
-      currentFile = line.substring(6).trim()
+    if (line.startsWith('+++ ')) {
+      currentFile = parseDiffTargetPath(line)
       continue
     }
 
@@ -86,21 +103,20 @@ export function scanDiff(diffText) {
     }
 
     const addedContent = line.substring(1)
-
     if (ALLOWLIST_VALUES.some((val) => addedContent.includes(val))) {
       continue
     }
 
+    const trimmedLine = addedContent.trim()
     for (const pattern of SECRET_PATTERNS) {
       const match = addedContent.match(pattern.regex)
       if (match) {
         const raw = match[0]
-        const redacted =
-          raw.length > 8 ? `${raw.substring(0, 4)}...${raw.substring(raw.length - 4)}` : '****'
-
+        const redacted = redactSecret(raw)
         violations.push({
           file: currentFile,
-          line: addedContent.trim(),
+          line: trimmedLine,
+          redactedLine: trimmedLine.replaceAll(raw, redacted),
           patternName: pattern.name,
           snippet: redacted,
         })
@@ -111,53 +127,67 @@ export function scanDiff(diffText) {
   return violations
 }
 
+function readStagedDiff() {
+  return execSync('git diff --cached --unified=0 --diff-filter=ACMR', {
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'ignore'],
+    maxBuffer: GIT_DIFF_MAX_BUFFER,
+  })
+}
+
+function logViolations(violations) {
+  console.error('\n' + '='.repeat(70))
+  console.error(' [PRE-COMMIT SHIELD] BLOCKED: Potential Secret(s) Detected in Staged Files!')
+  console.error('='.repeat(70))
+  for (const v of violations) {
+    console.error(`\n  File:    ${v.file}`)
+    console.error(`  Threat:  ${v.patternName}`)
+    console.error(`  Match:   ${v.snippet}`)
+    console.error(`  Content: ${v.redactedLine.substring(0, 80)}`)
+  }
+  console.error('\n' + '-'.repeat(70))
+  console.error(' To fix this:')
+  console.error(' 1. Remove the credential/token from the staged file.')
+  console.error(' 2. Use environment variables or add the file to .gitignore.')
+  console.error(
+    ' 3. If this is a harmless template/mock, add it to ALLOWLIST_FILES in check-secrets.js.',
+  )
+  console.error('='.repeat(70) + '\n')
+}
+
 /**
- * Main execution function.
+ * Scans staged git changes and returns a process exit code (0 = clean, 1 = blocked).
+ *
+ * @param {{ getDiff?: () => string }} [deps]
+ * @returns {number}
  */
-export function runSecretShield() {
+export function runSecretShield({ getDiff = readStagedDiff } = {}) {
   let diff = ''
   try {
-    diff = execSync('git diff --cached --unified=0', {
-      encoding: 'utf8',
-      stdio: ['pipe', 'pipe', 'ignore'],
-    })
-  } catch {
-    process.exit(0)
+    diff = getDiff()
+  } catch (err) {
+    if (err && typeof err === 'object' && err.code === 'ENOBUFS') {
+      console.error('[PRE-COMMIT SHIELD] Staged diff exceeded maximum scan buffer; aborting.')
+      return 1
+    }
+    return 0
   }
 
   if (!diff || diff.trim().length === 0) {
-    process.exit(0)
+    return 0
   }
 
   const violations = scanDiff(diff)
-
   if (violations.length > 0) {
-    console.error('\n' + '='.repeat(70))
-    console.error(' [PRE-COMMIT SHIELD] BLOCKED: Potential Secret(s) Detected in Staged Files!')
-    console.error('='.repeat(70))
-    for (const v of violations) {
-      console.error(`\n  File:    ${v.file}`)
-      console.error(`  Threat:  ${v.patternName}`)
-      console.error(`  Match:   ${v.snippet}`)
-      console.error(`  Content: ${v.line.substring(0, 80)}`)
-    }
-    console.error('\n' + '-'.repeat(70))
-    console.error(' To fix this:')
-    console.error(' 1. Remove the credential/token from the staged file.')
-    console.error(' 2. Use environment variables or add the file to .gitignore.')
-    console.error(
-      ' 3. If this is a harmless template/mock, add it to ALLOWLIST_FILES in check-secrets.js.',
-    )
-    console.error('='.repeat(70) + '\n')
-    process.exit(1)
+    logViolations(violations)
+    return 1
   }
+
+  return 0
 }
 
-const isDirectRun =
-  process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === process.argv[1].toLowerCase()
-
-if (isDirectRun) {
-  runSecretShield()
+if (isDirectRun(import.meta.url)) {
+  process.exit(runSecretShield())
 }
 
 export { ALLOWLIST_FILES, ALLOWLIST_VALUES, SECRET_PATTERNS }
