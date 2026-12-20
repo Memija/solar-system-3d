@@ -26,6 +26,7 @@ export interface NotFoundTranslations {
   observatoryName: string
   observatorySubtitle: string
   orreryAriaLabel: string
+  recoveryNavAriaLabel: string
 }
 
 export const NOT_FOUND_LOCALES: readonly NotFoundLocaleMeta[] = AVAILABLE_LOCALES
@@ -49,6 +50,7 @@ export const NOT_FOUND_TRANSLATIONS: Record<SupportedLanguage, NotFoundTranslati
     observatoryName: 'Solar System',
     observatorySubtitle: 'Deep Space Astronomical Observatory',
     orreryAriaLabel: 'Orbital anomaly telemetry diagram showing an uncharted trajectory',
+    recoveryNavAriaLabel: 'Recovery navigation',
   },
   bs: {
     pageTitle: '404 — Neucrtane koordinate | Solar System',
@@ -68,6 +70,7 @@ export const NOT_FOUND_TRANSLATIONS: Record<SupportedLanguage, NotFoundTranslati
     observatoryName: 'Solar System',
     observatorySubtitle: 'Astronomski opservatorij dubokog svemira',
     orreryAriaLabel: 'Telemetrijski dijagram orbitalne anomalije za nepoznatu putanju',
+    recoveryNavAriaLabel: 'Navigacija za povratak',
   },
   de: {
     pageTitle: '404 — Unkartierte Koordinaten | Solar System',
@@ -87,6 +90,7 @@ export const NOT_FOUND_TRANSLATIONS: Record<SupportedLanguage, NotFoundTranslati
     observatoryName: 'Solar System',
     observatorySubtitle: 'Astronomisches Tiefenraum-Observatorium',
     orreryAriaLabel: 'Telemetriediagramm einer Orbitalanomalie außerhalb bekannter Bahnen',
+    recoveryNavAriaLabel: 'Wiederherstellungsnavigation',
   },
   id: {
     pageTitle: '404 — Koordinat Tak Terpetakan | Solar System',
@@ -106,6 +110,7 @@ export const NOT_FOUND_TRANSLATIONS: Record<SupportedLanguage, NotFoundTranslati
     observatoryName: 'Solar System',
     observatorySubtitle: 'Observatorium Astronomi Luar Angkasa',
     orreryAriaLabel: 'Diagram telemetri anomali orbit untuk lintasan tak dikenal',
+    recoveryNavAriaLabel: 'Navigasi pemulihan',
   },
   pl: {
     pageTitle: '404 — Nieznane współrzędne | Solar System',
@@ -125,6 +130,7 @@ export const NOT_FOUND_TRANSLATIONS: Record<SupportedLanguage, NotFoundTranslati
     observatoryName: 'Solar System',
     observatorySubtitle: 'Astronomiczne obserwatorium głębokiego kosmosu',
     orreryAriaLabel: 'Diagram telemetrii anomalii orbitalnej dla nieznanej trajektorii',
+    recoveryNavAriaLabel: 'Nawigacja powrotna',
   },
   sr: {
     pageTitle: '404 — Неуцртане координате | Solar System',
@@ -144,6 +150,7 @@ export const NOT_FOUND_TRANSLATIONS: Record<SupportedLanguage, NotFoundTranslati
     observatoryName: 'Solar System',
     observatorySubtitle: 'Астрономска опсерваторија дубоког свемира',
     orreryAriaLabel: 'Телеметријски дијаграм орбиталне аномалије за непознату путању',
+    recoveryNavAriaLabel: 'Навигација за повратак',
   },
 }
 

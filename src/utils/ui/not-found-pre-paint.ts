@@ -22,6 +22,7 @@ export interface NotFoundPrePaintStrings {
   readonly goBack: string
   readonly languageToggle: string
   readonly orreryAriaLabel: string
+  readonly recoveryNavAriaLabel: string
 }
 
 export function initNotFoundPrePaint(baseUrl: string = '/'): void {
@@ -134,6 +135,7 @@ export function initNotFoundPrePaint(baseUrl: string = '/'): void {
       goBack: 'Prethodni kurs',
       languageToggle: 'Promijeni jezik',
       orreryAriaLabel: 'Telemetrijski dijagram orbitalne anomalije za nepoznatu putanju',
+      recoveryNavAriaLabel: 'Navigacija za povratak',
     },
     de: {
       title: '404 — Unkartierte Koordinaten | Solar System',
@@ -152,6 +154,7 @@ export function initNotFoundPrePaint(baseUrl: string = '/'): void {
       goBack: 'Vorheriger Kurs',
       languageToggle: 'Sprache ändern',
       orreryAriaLabel: 'Telemetriediagramm einer Orbitalanomalie außerhalb bekannter Bahnen',
+      recoveryNavAriaLabel: 'Wiederherstellungsnavigation',
     },
     id: {
       title: '404 — Koordinat Tak Terpetakan | Solar System',
@@ -170,6 +173,7 @@ export function initNotFoundPrePaint(baseUrl: string = '/'): void {
       goBack: 'Arah Sebelumnya',
       languageToggle: 'Ubah Bahasa',
       orreryAriaLabel: 'Diagram telemetri anomali orbit untuk lintasan tak dikenal',
+      recoveryNavAriaLabel: 'Navigasi pemulihan',
     },
     pl: {
       title: '404 — Nieznane współrzędne | Solar System',
@@ -188,6 +192,7 @@ export function initNotFoundPrePaint(baseUrl: string = '/'): void {
       goBack: 'Poprzedni kurs',
       languageToggle: 'Zmień język',
       orreryAriaLabel: 'Diagram telemetrii anomalii orbitalnej dla nieznanej trajektorii',
+      recoveryNavAriaLabel: 'Nawigacja powrotna',
     },
     sr: {
       title: '404 — Неуцртане координате | Solar System',
@@ -206,6 +211,7 @@ export function initNotFoundPrePaint(baseUrl: string = '/'): void {
       goBack: 'Претходни курс',
       languageToggle: 'Промени језик',
       orreryAriaLabel: 'Телеметријски дијаграм орбиталне аномалије за непознату путању',
+      recoveryNavAriaLabel: 'Навигација за повратак',
     },
   }
 
@@ -241,6 +247,11 @@ export function initNotFoundPrePaint(baseUrl: string = '/'): void {
   const orrery = document.querySelector('.nf-orrery')
   if (orrery) {
     orrery.setAttribute('aria-label', t.orreryAriaLabel)
+  }
+
+  const actionsNav = document.querySelector('.nf-actions')
+  if (actionsNav) {
+    actionsNav.setAttribute('aria-label', t.recoveryNavAriaLabel)
   }
 
   const langBtn = document.querySelector<HTMLElement>('[data-nf-lang-btn]')

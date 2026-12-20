@@ -45,6 +45,7 @@ function mountNotFoundMarkup(): void {
         <span data-nf-i18n="beaconValue">${en.beaconValue}</span>
         <span data-nf-i18n="returnHome">${en.returnHome}</span>
         <span data-nf-i18n="goBack">${en.goBack}</span>
+        <nav class="nf-actions" aria-label="${en.recoveryNavAriaLabel}"></nav>
       </main>
     </div>
   `
@@ -121,6 +122,9 @@ describe('initNotFoundPrePaint', () => {
       expect(document.querySelector('[data-nf-i18n="goBack"]')?.textContent).toBe(expected.goBack)
       expect(document.querySelector('.nf-orrery')?.getAttribute('aria-label')).toBe(
         expected.orreryAriaLabel,
+      )
+      expect(document.querySelector('.nf-actions')?.getAttribute('aria-label')).toBe(
+        expected.recoveryNavAriaLabel,
       )
       expect(document.querySelector('[data-nf-lang-btn]')?.getAttribute('aria-label')).toBe(
         `${code.toUpperCase()} — ${expected.languageToggle}`,

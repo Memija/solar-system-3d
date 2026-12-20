@@ -9,7 +9,17 @@ interface StarParticle {
   color: string
 }
 
-const STAR_COLORS = [
+const DEFAULT_VIEWPORT_WIDTH = 1280
+const DEFAULT_VIEWPORT_HEIGHT = 800
+const MIN_STARS = 55
+const MAX_STARS = 130
+const STAR_DENSITY_DIVISOR = 11000
+const STARFIELD_SEED = 4042026
+const MAX_DPR = 2
+const POINTER_PARALLAX_RANGE = 18
+const POINTER_LERP = 0.06
+
+const STAR_COLORS: readonly string[] = [
   '248, 250, 252',
   '248, 250, 252',
   '125, 211, 252',
@@ -17,11 +27,17 @@ const STAR_COLORS = [
   '251, 191, 36',
 ]
 
+function wrapCoordinate(value: number, span: number): number {
+  return ((value % span) + span) % span
+}
+
 export class NotFoundStarfield {
   private readonly canvas: HTMLCanvasElement
   private readonly ctx: CanvasRenderingContext2D | null
   private readonly reducedMotion: boolean
   private stars: StarParticle[] = []
+  private width: number = DEFAULT_VIEWPORT_WIDTH
+  private height: number = DEFAULT_VIEWPORT_HEIGHT
   private rafId: number | null = null
   private pointerX: number = 0
   private pointerY: number = 0
@@ -48,9 +64,12 @@ export class NotFoundStarfield {
   }
 
   private seedStars(width: number, height: number): void {
-    const count = Math.min(130, Math.max(55, Math.round((width * height) / 11000)))
+    const count = Math.min(
+      MAX_STARS,
+      Math.max(MIN_STARS, Math.round((width * height) / STAR_DENSITY_DIVISOR)),
+    )
     const stars: StarParticle[] = []
-    let seed = 4042026
+    let seed = STARFIELD_SEED
     const nextRand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0
       return seed / 4294967296
@@ -71,39 +90,36 @@ export class NotFoundStarfield {
   }
 
   private draw(timeMs: number): void {
-    if (!this.ctx) {
-      return
-    }
-    const width = window.innerWidth || 1280
-    const height = window.innerHeight || 800
-    this.ctx.clearRect(0, 0, width, height)
+    const ctx = this.ctx!
+    const { width, height } = this
+    ctx.clearRect(0, 0, width, height)
 
     for (const star of this.stars) {
       const twinkle = 0.65 + 0.35 * Math.sin(timeMs * star.twinkleSpeed + star.phase)
       const alpha = Math.max(0.08, Math.min(1, star.baseAlpha * twinkle))
-      const sx = (star.x - this.pointerX * star.depth + width) % width
-      const sy = (star.y - this.pointerY * star.depth + height) % height
+      const sx = wrapCoordinate(star.x - this.pointerX * star.depth, width)
+      const sy = wrapCoordinate(star.y - this.pointerY * star.depth, height)
 
-      this.ctx.beginPath()
-      this.ctx.arc(sx, sy, star.radius, 0, Math.PI * 2)
-      this.ctx.fillStyle = `rgba(${star.color}, ${alpha.toFixed(3)})`
-      this.ctx.fill()
+      ctx.beginPath()
+      ctx.arc(sx, sy, star.radius, 0, Math.PI * 2)
+      ctx.fillStyle = `rgba(${star.color}, ${alpha.toFixed(3)})`
+      ctx.fill()
     }
   }
 
   private init(): void {
+    const ctx = this.ctx!
     const resize = () => {
-      if (!this.ctx) {
-        return
-      }
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      const width = window.innerWidth || 1280
-      const height = window.innerHeight || 800
+      const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), MAX_DPR)
+      const width = Math.max(1, window.innerWidth || DEFAULT_VIEWPORT_WIDTH)
+      const height = Math.max(1, window.innerHeight || DEFAULT_VIEWPORT_HEIGHT)
+      this.width = width
+      this.height = height
       this.canvas.width = Math.floor(width * dpr)
       this.canvas.height = Math.floor(height * dpr)
       this.canvas.style.width = `${width}px`
       this.canvas.style.height = `${height}px`
-      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       this.seedStars(width, height)
       if (this.reducedMotion) {
         this.draw(0)
@@ -119,10 +135,8 @@ export class NotFoundStarfield {
     }
 
     const onPointerMove = (e: PointerEvent) => {
-      const w = window.innerWidth || 1
-      const h = window.innerHeight || 1
-      this.targetPointerX = (e.clientX / w - 0.5) * 18
-      this.targetPointerY = (e.clientY / h - 0.5) * 18
+      this.targetPointerX = (e.clientX / this.width - 0.5) * POINTER_PARALLAX_RANGE
+      this.targetPointerY = (e.clientY / this.height - 0.5) * POINTER_PARALLAX_RANGE
     }
     window.addEventListener('pointermove', onPointerMove, { passive: true })
     this.cleanupFns.push(() => window.removeEventListener('pointermove', onPointerMove))
@@ -132,8 +146,8 @@ export class NotFoundStarfield {
         this.rafId = null
         return
       }
-      this.pointerX += (this.targetPointerX - this.pointerX) * 0.06
-      this.pointerY += (this.targetPointerY - this.pointerY) * 0.06
+      this.pointerX += (this.targetPointerX - this.pointerX) * POINTER_LERP
+      this.pointerY += (this.targetPointerY - this.pointerY) * POINTER_LERP
       this.draw(now)
       this.rafId = requestAnimationFrame(tick)
     }
@@ -151,10 +165,15 @@ export class NotFoundStarfield {
     document.addEventListener('visibilitychange', onVisibilityChange)
     this.cleanupFns.push(() => document.removeEventListener('visibilitychange', onVisibilityChange))
 
-    this.rafId = requestAnimationFrame(tick)
+    if (!document.hidden) {
+      this.rafId = requestAnimationFrame(tick)
+    }
   }
 
   public dispose(): void {
+    if (this.isDisposed) {
+      return
+    }
     this.isDisposed = true
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId)
@@ -163,5 +182,6 @@ export class NotFoundStarfield {
     while (this.cleanupFns.length > 0) {
       this.cleanupFns.pop()?.()
     }
+    this.stars = []
   }
 }

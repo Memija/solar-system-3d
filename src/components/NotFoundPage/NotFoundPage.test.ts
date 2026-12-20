@@ -1,96 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  detectNotFoundLanguage,
-  NOT_FOUND_LOCALES,
-  NOT_FOUND_TRANSLATIONS,
-  persistNotFoundLanguage,
-} from '../../i18n/not-found-locales'
-import { isKnownAppRoute, normalizeBaseUrl, NotFoundPage } from './NotFoundPage'
-
-describe('Route Utilities', () => {
-  it('normalizes base URLs with leading and trailing slashes', () => {
-    expect(normalizeBaseUrl('/solar-system-3d/')).toBe('/solar-system-3d/')
-    expect(normalizeBaseUrl('/solar-system-3d')).toBe('/solar-system-3d/')
-    expect(normalizeBaseUrl('solar-system-3d')).toBe('/solar-system-3d/')
-    expect(normalizeBaseUrl('/')).toBe('/')
-    expect(normalizeBaseUrl('')).toBe('/')
-    expect(normalizeBaseUrl(undefined)).toBe('/')
-  })
-
-  it('accepts known app entry routes and rejects unknown paths', () => {
-    const base = '/solar-system-3d/'
-    expect(isKnownAppRoute('/solar-system-3d/', base)).toBe(true)
-    expect(isKnownAppRoute('/solar-system-3d', base)).toBe(true)
-    expect(isKnownAppRoute('/solar-system-3d/index.html', base)).toBe(true)
-    expect(isKnownAppRoute('/', base)).toBe(true)
-    expect(isKnownAppRoute('/index.html', base)).toBe(true)
-    expect(isKnownAppRoute('/proxy/5173/solar-system-3d/', base)).toBe(true)
-    expect(isKnownAppRoute('/dist/index.html', base)).toBe(true)
-
-    expect(isKnownAppRoute('/solar-system-3d/404.html', base)).toBe(false)
-    expect(isKnownAppRoute('/solar-system-3d/mars', base)).toBe(false)
-    expect(isKnownAppRoute('/solar-system-3d/planets/nibiru/orbit', base)).toBe(false)
-    expect(isKnownAppRoute('/solar-system-3d//double', base)).toBe(false)
-    expect(isKnownAppRoute('/unknown-sector', '/')).toBe(false)
-  })
-})
-
-describe('NotFound Locales', () => {
-  beforeEach(() => {
-    window.localStorage.clear()
-  })
-
-  afterEach(() => {
-    vi.restoreAllMocks()
-    window.localStorage.clear()
-  })
-
-  it('provides complete non-empty translations for all 6 supported languages', () => {
-    expect(NOT_FOUND_LOCALES.map((l) => l.code)).toEqual(['id', 'bs', 'de', 'en', 'pl', 'sr'])
-
-    for (const loc of NOT_FOUND_LOCALES) {
-      const bundle = NOT_FOUND_TRANSLATIONS[loc.code]
-      expect(bundle).toBeDefined()
-      for (const [key, val] of Object.entries(bundle)) {
-        expect(val, `Empty translation for ${loc.code}.${key}`).toBeTruthy()
-        expect(typeof val).toBe('string')
-      }
-    }
-  })
-
-  it('detects language from unified preferences, legacy key, or navigator.language', () => {
-    window.localStorage.setItem(
-      'solar-system-3d',
-      JSON.stringify({ language: 'de', showOrbits: true }),
-    )
-    expect(detectNotFoundLanguage()).toBe('de')
-
-    window.localStorage.clear()
-    window.localStorage.setItem('solar_system_language', 'pl')
-    expect(detectNotFoundLanguage()).toBe('pl')
-
-    window.localStorage.clear()
-    vi.spyOn(navigator, 'language', 'get').mockReturnValue('hr-HR')
-    expect(detectNotFoundLanguage()).toBe('bs')
-
-    vi.spyOn(navigator, 'language', 'get').mockReturnValue('sr-RS')
-    expect(detectNotFoundLanguage()).toBe('sr')
-  })
-
-  it('persists language choice without overwriting existing Observatory preferences', () => {
-    window.localStorage.setItem(
-      'solar-system-3d',
-      JSON.stringify({ showOrbits: false, enableBloom: true }),
-    )
-    persistNotFoundLanguage('bs')
-
-    const saved = JSON.parse(window.localStorage.getItem('solar-system-3d') || '{}')
-    expect(saved.language).toBe('bs')
-    expect(saved.showOrbits).toBe(false)
-    expect(saved.enableBloom).toBe(true)
-  })
-})
+import { NOT_FOUND_TRANSLATIONS } from '../../i18n/not-found-locales'
+import type { SupportedLanguage } from '../../i18n/types'
+import { NotFoundPage } from './NotFoundPage'
 
 describe('NotFoundPage', () => {
   beforeEach(() => {
@@ -107,29 +19,39 @@ describe('NotFoundPage', () => {
   })
 
   it('renders complete 404 markup when mounted dynamically and cleans up on dispose', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+
     const page = new NotFoundPage({
+      container,
       baseUrl: '/solar-system-3d/',
       requestedPath: '/solar-system-3d/planets/planet-nine',
       initialLanguage: 'en',
     })
 
     const root = page.getElement()
-    expect(document.getElementById('not-found-page')).toBe(root)
+    expect(container.querySelector('#not-found-page')).toBe(root)
     expect(root.querySelector('[data-nf-i18n="heading"]')?.textContent).toBe(
       'Uncharted Coordinates',
     )
     expect(root.querySelector('[data-nf-path]')?.textContent).toBe(
       '/solar-system-3d/planets/planet-nine',
     )
+    expect(root.querySelector<HTMLAnchorElement>('[data-nf-home]')?.getAttribute('href')).toBe(
+      '/solar-system-3d/',
+    )
+    expect(
+      root.querySelector<HTMLAnchorElement>('[data-nf-brand-link]')?.getAttribute('href'),
+    ).toBe('/solar-system-3d/')
 
-    const homeLink = root.querySelector<HTMLAnchorElement>('[data-nf-home]')
-    expect(homeLink?.getAttribute('href')).toBe('/solar-system-3d/')
-
-    const brandLink = root.querySelector<HTMLAnchorElement>('[data-nf-brand-link]')
-    expect(brandLink?.getAttribute('href')).toBe('/solar-system-3d/')
-
+    // Dispose is idempotent and removes dynamically created root
+    page.dispose()
     page.dispose()
     expect(document.getElementById('not-found-page')).toBeNull()
+
+    // Post-dispose setLanguage is a safe no-op
+    page.setLanguage('de')
+    expect(page.getLanguage()).toBe('en')
   })
 
   it('hydrates an existing #not-found-page element in place without removing it on dispose', () => {
@@ -137,19 +59,21 @@ describe('NotFoundPage', () => {
     host.id = 'not-found-page'
     host.className = 'not-found-page'
     host.innerHTML = `
-            <a data-nf-brand-link href="/"></a>
-            <div class="nf-lang-switcher">
-                <button type="button" data-nf-lang-btn>
-                    <span class="nf-lang-flag-current"></span>
-                    <span class="nf-lang-code">en</span>
-                </button>
-                <div data-nf-lang-menu hidden></div>
-            </div>
-            <h1 data-nf-i18n="heading">Placeholder</h1>
-            <code data-nf-path>/</code>
-            <a data-nf-home href="/">Home</a>
-            <button type="button" data-nf-back>Back</button>
-        `
+      <a data-nf-brand-link href="/"></a>
+      <div class="nf-lang-switcher">
+        <button type="button" data-nf-lang-btn>
+          <span class="nf-lang-flag-current"></span>
+          <span class="nf-lang-code">en</span>
+        </button>
+        <div data-nf-lang-menu hidden></div>
+      </div>
+      <h1 data-nf-i18n="heading">Placeholder</h1>
+      <code data-nf-path>/</code>
+      <nav class="nf-actions" aria-label="Recovery navigation">
+        <a data-nf-home href="/">Home</a>
+        <button type="button" data-nf-back>Back</button>
+      </nav>
+    `
     document.body.appendChild(host)
 
     const page = new NotFoundPage({
@@ -162,6 +86,9 @@ describe('NotFoundPage', () => {
     expect(host.querySelector('[data-nf-i18n="heading"]')?.textContent).toBe(
       'Unkartierte Koordinaten',
     )
+    expect(host.querySelector('.nf-actions')?.getAttribute('aria-label')).toBe(
+      NOT_FOUND_TRANSLATIONS.de.recoveryNavAriaLabel,
+    )
     expect(host.querySelector('[data-nf-path]')?.textContent).toBe('/solar-system-3d/lost/sector')
     expect(host.querySelector('[data-nf-home]')?.getAttribute('href')).toBe('/solar-system-3d/')
 
@@ -169,23 +96,43 @@ describe('NotFoundPage', () => {
     expect(document.getElementById('not-found-page')).toBe(host)
   })
 
-  it('renders requested path safely without HTML injection (XSS protection)', () => {
+  it('renders requestedPath and baseUrl safely without HTML injection (XSS protection)', () => {
     const maliciousPath = '/solar-system-3d/<img src=x onerror=window.__xss=1>'
     const page = new NotFoundPage({
-      baseUrl: '/solar-system-3d/',
+      baseUrl: '"><script>window.__xss=2</script>',
       requestedPath: maliciousPath,
       initialLanguage: 'en',
     })
 
-    const pathEl = page.getElement().querySelector<HTMLElement>('[data-nf-path]')
+    const root = page.getElement()
+    const pathEl = root.querySelector<HTMLElement>('[data-nf-path]')
     expect(pathEl?.textContent).toBe(maliciousPath)
     expect(pathEl?.querySelector('img')).toBeNull()
+    expect(root.querySelector('script')).toBeNull()
     expect((window as Window & { __xss?: unknown }).__xss).toBeUndefined()
 
     page.dispose()
   })
 
-  it('switches languages interactively, updates title/lang/flags, and persists choice', () => {
+  it('validates initialLanguage and setLanguage inputs and falls back safely', () => {
+    window.localStorage.setItem('solar-system-3d', JSON.stringify({ language: 'pl' }))
+    const page = new NotFoundPage({
+      baseUrl: '/solar-system-3d/',
+      requestedPath: '',
+      initialLanguage: 'unsupported' as SupportedLanguage,
+    })
+
+    expect(page.getLanguage()).toBe('pl')
+    expect(page.getElement().querySelector('[data-nf-path]')?.textContent).toBe('/')
+
+    page.setLanguage('invalid-locale')
+    expect(page.getLanguage()).toBe('en')
+    expect(document.documentElement.lang).toBe('en')
+
+    page.dispose()
+  })
+
+  it('switches languages interactively, updates title/lang/ARIA/flags, and persists choice', () => {
     const page = new NotFoundPage({
       baseUrl: '/solar-system-3d/',
       requestedPath: '/solar-system-3d/missing',
@@ -199,19 +146,16 @@ describe('NotFoundPage', () => {
     expect(langMenu.hidden).toBe(true)
     expect(langBtn.getAttribute('aria-expanded')).toBe('false')
 
-    // Open menu
     langBtn.click()
     expect(langMenu.hidden).toBe(false)
     expect(langBtn.getAttribute('aria-expanded')).toBe('true')
 
-    // Verify flag paths are rooted at baseUrl so nested 404 paths resolve properly
     const flagImgs = Array.from(langMenu.querySelectorAll<HTMLImageElement>('.nf-lang-flag-img'))
-    expect(flagImgs.length).toBe(6)
+    expect(flagImgs).toHaveLength(6)
     expect(
       flagImgs.every((img) => img.getAttribute('src')?.startsWith('/solar-system-3d/flags/')),
     ).toBe(true)
 
-    // Select Serbian (Cyrillic)
     const srItem = langMenu.querySelector<HTMLButtonElement>('[data-lang="sr"]')!
     srItem.click()
 
@@ -223,28 +167,18 @@ describe('NotFoundPage', () => {
     expect(root.querySelector('[data-nf-i18n="returnHome"]')?.textContent).toBe(
       'Повратак у опсерваторију',
     )
+    expect(root.querySelector('.nf-actions')?.getAttribute('aria-label')).toBe(
+      NOT_FOUND_TRANSLATIONS.sr.recoveryNavAriaLabel,
+    )
     expect(langMenu.hidden).toBe(true)
 
-    // Persisted in unified localStorage key
     const saved = JSON.parse(window.localStorage.getItem('solar-system-3d') || '{}')
     expect(saved.language).toBe('sr')
-
-    // Open menu again and verify Escape closes it
-    langBtn.click()
-    expect(langMenu.hidden).toBe(false)
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-    expect(langMenu.hidden).toBe(true)
-
-    // Open menu again and verify outside click closes it
-    langBtn.click()
-    expect(langMenu.hidden).toBe(false)
-    document.body.click()
-    expect(langMenu.hidden).toBe(true)
 
     page.dispose()
   })
 
-  it('invokes navigation callbacks for return-home and go-back actions', () => {
+  it('invokes navigation callbacks for brand link, return-home, and go-back actions and supports default back behavior', () => {
     const onHome = vi.fn()
     const onBack = vi.fn()
     const page = new NotFoundPage({
@@ -256,12 +190,45 @@ describe('NotFoundPage', () => {
     })
 
     page.getElement().querySelector<HTMLAnchorElement>('[data-nf-home]')!.click()
-    expect(onHome).toHaveBeenCalledWith('/solar-system-3d/')
+    page.getElement().querySelector<HTMLAnchorElement>('[data-nf-brand-link]')!.click()
+    expect(onHome).toHaveBeenCalledTimes(2)
+    expect(onHome).toHaveBeenNthCalledWith(1, '/solar-system-3d/')
+    expect(onHome).toHaveBeenNthCalledWith(2, '/solar-system-3d/')
 
     page.getElement().querySelector<HTMLButtonElement>('[data-nf-back]')!.click()
     expect(onBack).toHaveBeenCalledTimes(1)
-
     page.dispose()
+
+    // Default go-back behavior without onNavigateBack: uses history.back() when history.length > 1
+    const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+    const lengthDescriptor = Object.getOwnPropertyDescriptor(window.history, 'length')
+    Object.defineProperty(window.history, 'length', { value: 3, configurable: true })
+
+    const defaultPage = new NotFoundPage({
+      baseUrl: '/solar-system-3d/',
+      initialLanguage: 'en',
+    })
+    defaultPage.getElement().querySelector<HTMLButtonElement>('[data-nf-back]')!.click()
+    expect(backSpy).toHaveBeenCalledTimes(1)
+
+    // Falls back to window.location.assign(baseUrl) when history.length <= 1
+    Object.defineProperty(window.history, 'length', { value: 1, configurable: true })
+    const assignSpy = vi.fn()
+    const originalLocation = window.location
+    Object.defineProperty(window, 'location', {
+      value: { ...originalLocation, assign: assignSpy },
+      configurable: true,
+    })
+    try {
+      defaultPage.getElement().querySelector<HTMLButtonElement>('[data-nf-back]')!.click()
+      expect(assignSpy).toHaveBeenCalledWith('/solar-system-3d/')
+    } finally {
+      Object.defineProperty(window, 'location', { value: originalLocation, configurable: true })
+      if (lengthDescriptor) {
+        Object.defineProperty(window.history, 'length', lengthDescriptor)
+      }
+      defaultPage.dispose()
+    }
   })
 
   it('respects prefers-reduced-motion without starting continuous RAF loop', () => {

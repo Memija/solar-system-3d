@@ -1,2 +1,3 @@
-export * from './NotFoundPage'
-export * from './NotFoundStarfield'
+export type { NotFoundPageOptions } from './NotFoundPage'
+export { NotFoundPage } from './NotFoundPage'
+export { NotFoundStarfield } from './NotFoundStarfield'
