@@ -184,4 +184,132 @@ describe('LoadingScreen', () => {
     await vi.advanceTimersByTimeAsync(800)
     await completePromise
   })
+
+  it('hydrates pre-paint progress bar width clamped to 100% and exposes progress accessors', () => {
+    const bar = container.querySelector<HTMLElement>('.loading-progress-bar')!
+    bar.style.width = '35%'
+    const screen = new LoadingScreen({ minDisplayDuration: 100 })
+    expect(screen.getProgress()).toBe(35)
+    expect(screen.getAssetProgress()).toEqual({ loaded: 0, total: 0 })
+
+    // NaN target is ignored cleanly
+    screen.setProgress(Number.NaN)
+    expect(screen.getProgress()).toBe(35)
+    screen.dispose()
+
+    // Over-100 pre-paint width clamps to 100
+    document.body.appendChild(container)
+    bar.style.width = '150%'
+    const clampedScreen = new LoadingScreen({ minDisplayDuration: 100 })
+    expect(clampedScreen.getProgress()).toBe(100)
+    clampedScreen.dispose()
+  })
+
+  it('chains and restores THREE.DefaultLoadingManager callbacks on dispose', () => {
+    const prevStart = vi.fn()
+    const prevProgress = vi.fn()
+    const prevLoad = vi.fn()
+    const prevError = vi.fn()
+
+    const manager = THREE.DefaultLoadingManager
+    const savedStart = manager.onStart
+    const savedProgress = manager.onProgress
+    const savedLoad = manager.onLoad
+    const savedError = manager.onError
+
+    manager.onStart = prevStart
+    manager.onProgress = prevProgress
+    manager.onLoad = prevLoad
+    manager.onError = prevError
+
+    try {
+      const screen = new LoadingScreen({ minDisplayDuration: 100 })
+      const hookedStart = manager.onStart!
+      const hookedProgress = manager.onProgress!
+      const hookedLoad = manager.onLoad!
+      const hookedError = manager.onError!
+
+      // Zero itemsTotal and full ratio trigger calibrating status
+      hookedStart('a.png', 0, 2)
+      hookedProgress('a.png', 0, 0)
+      expect(container.querySelector('.loading-status-text')?.textContent).toBe(
+        i18n.t('loading.calibrating'),
+      )
+      expect(screen.getAssetProgress()).toEqual({ loaded: 0, total: 0 })
+      hookedLoad()
+      hookedError('bad.png')
+      expect(prevStart).toHaveBeenCalledTimes(1)
+      expect(prevProgress).toHaveBeenCalledTimes(1)
+      expect(prevLoad).toHaveBeenCalledTimes(1)
+      expect(prevError).toHaveBeenCalledTimes(1)
+
+      // Dispose restores previous callbacks and leaves detached wrappers inert
+      screen.dispose()
+      expect(manager.onStart).toBe(prevStart)
+      expect(manager.onProgress).toBe(prevProgress)
+      expect(manager.onLoad).toBe(prevLoad)
+      expect(manager.onError).toBe(prevError)
+
+      hookedStart('b.png', 1, 2)
+      hookedProgress('b.png', 1, 2)
+      hookedLoad()
+      hookedError('bad2.png')
+      expect(screen.getAssetProgress()).toEqual({ loaded: 0, total: 0 })
+    } finally {
+      manager.onStart = savedStart
+      manager.onProgress = savedProgress
+      manager.onLoad = savedLoad
+      manager.onError = savedError
+    }
+  })
+
+  it('forces completion on safety timeout, snaps when elapsed >= minDisplayDuration, and updates completed translations', async () => {
+    const screen = new LoadingScreen({ minDisplayDuration: 50, safetyTimeoutDuration: 120 })
+
+    // Advance past safety timeout (also >= minDisplayDuration -> fast-path snap to 100)
+    await vi.advanceTimersByTimeAsync(120)
+    expect(screen.isFinished()).toBe(true)
+    expect(screen.getProgress()).toBe(100)
+
+    // Calling complete() again is idempotent
+    await screen.complete()
+
+    // Language switch during completed fadeout updates ready/online labels
+    i18n.setLanguage('de')
+    expect(container.querySelector('.loading-status-text')?.textContent).toBe(
+      i18n.t('loading.ready'),
+    )
+    expect(container.querySelector('.loading-subsystems')?.textContent).toBe(
+      i18n.t('loading.online'),
+    )
+
+    await vi.advanceTimersByTimeAsync(400)
+    expect(document.getElementById('loading-screen')).toBeNull()
+  })
+
+  it('cancels pending completion RAF/timers and resolves cleanly when disposed mid-complete', async () => {
+    // 1. Disposed while waiting on interpolation RAF
+    const screen1 = new LoadingScreen({ minDisplayDuration: 400 })
+    const p1 = screen1.complete()
+    screen1.dispose()
+    screen1.dispose()
+    await p1
+    expect(container.classList.contains('is-complete')).toBe(false)
+
+    // Post-dispose mutations are no-ops
+    screen1.setProgress(80, 'Ignored', 'Ignored')
+    screen1.setStatus('Ignored', true)
+    screen1.applyTranslations()
+    await screen1.complete()
+
+    // 2. Disposed while waiting on fadeout timeout
+    document.body.appendChild(container)
+    const screen2 = new LoadingScreen({ minDisplayDuration: 0 })
+    const p2 = screen2.complete()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(container.classList.contains('is-complete')).toBe(true)
+    screen2.dispose()
+    await p2
+    expect(container.classList.contains('is-hidden')).toBe(false)
+  })
 })

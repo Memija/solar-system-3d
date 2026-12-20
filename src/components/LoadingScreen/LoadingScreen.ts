@@ -2,8 +2,20 @@ import * as THREE from 'three'
 
 import { i18n } from '../../i18n'
 import type { LoadingScreenOptions } from '../../types'
+import { createDefaultLoadingElement } from './LoadingScreenTemplate'
 
 export type { LoadingScreenOptions }
+
+const DEFAULT_MIN_DISPLAY_DURATION_MS = 650
+const DEFAULT_SAFETY_TIMEOUT_MS = 10000
+const INITIAL_TARGET_PROGRESS = 10
+const HYDRATED_MIN_TARGET_PROGRESS = 20
+const COMPLETE_SNAP_THRESHOLD = 99.5
+const COMPLETE_FADE_DURATION_MS = 320
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now()
+}
 
 export class LoadingScreen {
   private readonly element: HTMLElement
@@ -16,26 +28,31 @@ export class LoadingScreen {
   private hasCustomStatus: boolean = false
   private hasCustomSubsystems: boolean = false
   private unsubscribeI18n: (() => void) | null = null
+  private restoreLoadingManager: (() => void) | null = null
 
   private currentProgress: number = 0
-  private targetProgress: number = 10
+  private targetProgress: number = INITIAL_TARGET_PROGRESS
   private isCompleted: boolean = false
   private isDisposed: boolean = false
   private readonly minDisplayDuration: number
   private readonly startTime: number
   private rafId: number | null = null
+  private completeRafId: number | null = null
   private safetyTimeoutId: ReturnType<typeof setTimeout> | null = null
+  private pendingTimerId: ReturnType<typeof setTimeout> | null = null
+  private pendingTimerResolve: (() => void) | null = null
+  private pendingCompleteResolve: (() => void) | null = null
 
   private totalAssets: number = 0
   private loadedAssets: number = 0
 
   constructor(options: LoadingScreenOptions = {}) {
-    this.minDisplayDuration = options.minDisplayDuration ?? 650
-    this.startTime = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    this.minDisplayDuration = options.minDisplayDuration ?? DEFAULT_MIN_DISPLAY_DURATION_MS
+    this.startTime = nowMs()
 
     let existing = document.getElementById('loading-screen')
     if (!existing) {
-      existing = this.createDefaultElement()
+      existing = createDefaultLoadingElement()
       document.body.prepend(existing)
     }
     this.element = existing
@@ -53,15 +70,14 @@ export class LoadingScreen {
       this.applyTranslations()
     })
 
-    if (typeof window !== 'undefined') {
-      window.loadingScreenInitialized = true
-    }
+    window.loadingScreenInitialized = true
 
     if (this.progressBar && this.progressBar.style.width) {
       const parsed = parseFloat(this.progressBar.style.width)
-      if (!Number.isNaN(parsed) && parsed > 0) {
-        this.currentProgress = parsed
-        this.targetProgress = Math.max(parsed, 20)
+      if (Number.isFinite(parsed) && parsed > 0) {
+        const clamped = Math.min(100, parsed)
+        this.currentProgress = clamped
+        this.targetProgress = Math.min(100, Math.max(clamped, HYDRATED_MIN_TARGET_PROGRESS))
       }
     }
 
@@ -69,9 +85,9 @@ export class LoadingScreen {
     this.setupThreeLoadingManager()
     this.startInterpolationLoop()
 
-    const safetyTimeout = options.safetyTimeoutDuration ?? 10000
+    const safetyTimeout = options.safetyTimeoutDuration ?? DEFAULT_SAFETY_TIMEOUT_MS
     this.safetyTimeoutId = setTimeout(() => {
-      if (!this.isCompleted) {
+      if (!this.isCompleted && !this.isDisposed) {
         console.warn('[LoadingScreen] Safety timeout reached, forcing completion.')
         void this.complete()
       }
@@ -79,6 +95,9 @@ export class LoadingScreen {
   }
 
   public applyTranslations(): void {
+    if (this.isDisposed) {
+      return
+    }
     if (this.badgeLabel) {
       this.badgeLabel.textContent = i18n.t('loading.boot')
     }
@@ -110,8 +129,15 @@ export class LoadingScreen {
     const originalOnLoad = manager.onLoad
     const originalOnError = manager.onError
 
-    manager.onStart = (url, itemsLoaded, itemsTotal) => {
+    const wrappedOnStart: NonNullable<THREE.LoadingManager['onStart']> = (
+      url,
+      itemsLoaded,
+      itemsTotal,
+    ) => {
       originalOnStart?.(url, itemsLoaded, itemsTotal)
+      if (this.isDisposed) {
+        return
+      }
       this.totalAssets = itemsTotal
       this.loadedAssets = itemsLoaded
       this.setProgress(
@@ -121,8 +147,15 @@ export class LoadingScreen {
       )
     }
 
-    manager.onProgress = (url, itemsLoaded, itemsTotal) => {
+    const wrappedOnProgress: NonNullable<THREE.LoadingManager['onProgress']> = (
+      url,
+      itemsLoaded,
+      itemsTotal,
+    ) => {
       originalOnProgress?.(url, itemsLoaded, itemsTotal)
+      if (this.isDisposed) {
+        return
+      }
       this.totalAssets = itemsTotal
       this.loadedAssets = itemsLoaded
       const assetRatio = itemsTotal > 0 ? itemsLoaded / itemsTotal : 1
@@ -134,20 +167,47 @@ export class LoadingScreen {
       )
     }
 
-    manager.onLoad = () => {
+    const wrappedOnLoad: NonNullable<THREE.LoadingManager['onLoad']> = () => {
       originalOnLoad?.()
+      if (this.isDisposed) {
+        return
+      }
       this.setProgress(95, i18n.t('loading.synchronizing'), i18n.t('loading.loaded'))
     }
 
-    manager.onError = (url) => {
+    const wrappedOnError: NonNullable<THREE.LoadingManager['onError']> = (url) => {
       originalOnError?.(url)
+      if (this.isDisposed) {
+        return
+      }
       console.warn(`[LoadingScreen] Warning: Asset failed to load: ${url}`)
+    }
+
+    manager.onStart = wrappedOnStart
+    manager.onProgress = wrappedOnProgress
+    manager.onLoad = wrappedOnLoad
+    manager.onError = wrappedOnError
+
+    this.restoreLoadingManager = () => {
+      if (manager.onStart === wrappedOnStart) {
+        manager.onStart = originalOnStart
+      }
+      if (manager.onProgress === wrappedOnProgress) {
+        manager.onProgress = originalOnProgress
+      }
+      if (manager.onLoad === wrappedOnLoad) {
+        manager.onLoad = originalOnLoad
+      }
+      if (manager.onError === wrappedOnError) {
+        manager.onError = originalOnError
+      }
     }
   }
 
   private startInterpolationLoop(): void {
     const tick = () => {
       if (this.isDisposed) {
+        this.rafId = null
         return
       }
 
@@ -157,6 +217,11 @@ export class LoadingScreen {
           this.targetProgress >= 100 ? Math.max(diff * 0.35, 3.0) : Math.max(diff * 0.14, 0.5)
         this.currentProgress = Math.min(this.currentProgress + step, this.targetProgress)
         this.updateUI(this.currentProgress)
+      }
+
+      if (this.isCompleted && this.currentProgress >= 100) {
+        this.rafId = null
+        return
       }
 
       this.rafId = requestAnimationFrame(tick)
@@ -175,7 +240,21 @@ export class LoadingScreen {
     }
   }
 
+  private waitCancellable(delayMs: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      this.pendingTimerResolve = resolve
+      this.pendingTimerId = setTimeout(() => {
+        this.pendingTimerId = null
+        this.pendingTimerResolve = null
+        resolve()
+      }, delayMs)
+    })
+  }
+
   public setProgress(target: number, statusText?: string, subsystemsText?: string): void {
+    if (this.isDisposed || !Number.isFinite(target)) {
+      return
+    }
     this.targetProgress = Math.min(100, Math.max(this.targetProgress, target))
 
     if (statusText && this.statusLabel) {
@@ -190,6 +269,9 @@ export class LoadingScreen {
   }
 
   public setStatus(statusText: string, isComplete: boolean = false): void {
+    if (this.isDisposed) {
+      return
+    }
     this.hasCustomStatus = true
     if (this.statusLabel) {
       this.statusLabel.textContent = statusText
@@ -198,7 +280,7 @@ export class LoadingScreen {
   }
 
   public async complete(): Promise<void> {
-    if (this.isCompleted) {
+    if (this.isCompleted || this.isDisposed) {
       return
     }
     this.isCompleted = true
@@ -209,23 +291,31 @@ export class LoadingScreen {
     }
 
     this.targetProgress = 100
-    const startCompleteNow = typeof performance !== 'undefined' ? performance.now() : Date.now()
-    if (startCompleteNow - this.startTime >= this.minDisplayDuration) {
+    if (nowMs() - this.startTime >= this.minDisplayDuration) {
       this.currentProgress = 100
       this.updateUI(100)
     } else {
       await new Promise<void>((resolve) => {
+        this.pendingCompleteResolve = resolve
         const check = () => {
-          if (this.currentProgress >= 99.5 || this.isDisposed) {
-            this.currentProgress = 100
-            this.updateUI(100)
+          if (this.currentProgress >= COMPLETE_SNAP_THRESHOLD || this.isDisposed) {
+            this.completeRafId = null
+            this.pendingCompleteResolve = null
+            if (!this.isDisposed) {
+              this.currentProgress = 100
+              this.updateUI(100)
+            }
             resolve()
           } else {
-            requestAnimationFrame(check)
+            this.completeRafId = requestAnimationFrame(check)
           }
         }
         check()
       })
+    }
+
+    if (this.isDisposed) {
+      return
     }
 
     this.setStatus(i18n.t('loading.ready'), true)
@@ -233,15 +323,20 @@ export class LoadingScreen {
       this.subsystemsLabel.textContent = i18n.t('loading.online')
     }
 
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
-    const elapsed = now - this.startTime
-    const remainingWait = Math.max(0, this.minDisplayDuration - elapsed)
+    const remainingWait = Math.max(0, this.minDisplayDuration - (nowMs() - this.startTime))
     if (remainingWait > 0) {
-      await new Promise((resolve) => setTimeout(resolve, remainingWait))
+      await this.waitCancellable(remainingWait)
+    }
+    if (this.isDisposed) {
+      return
     }
 
     this.element.classList.add('is-complete')
-    await new Promise((resolve) => setTimeout(resolve, 320))
+    await this.waitCancellable(COMPLETE_FADE_DURATION_MS)
+    if (this.isDisposed) {
+      return
+    }
+
     this.element.classList.add('is-hidden')
     this.dispose()
   }
@@ -267,13 +362,42 @@ export class LoadingScreen {
       return
     }
     this.isDisposed = true
+
+    if (this.restoreLoadingManager) {
+      this.restoreLoadingManager()
+      this.restoreLoadingManager = null
+    }
+
     if (this.unsubscribeI18n) {
       this.unsubscribeI18n()
       this.unsubscribeI18n = null
     }
+
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId)
       this.rafId = null
+    }
+
+    if (this.completeRafId !== null) {
+      cancelAnimationFrame(this.completeRafId)
+      this.completeRafId = null
+    }
+
+    if (this.pendingCompleteResolve) {
+      const resolve = this.pendingCompleteResolve
+      this.pendingCompleteResolve = null
+      resolve()
+    }
+
+    if (this.pendingTimerId !== null) {
+      clearTimeout(this.pendingTimerId)
+      this.pendingTimerId = null
+    }
+
+    if (this.pendingTimerResolve) {
+      const resolve = this.pendingTimerResolve
+      this.pendingTimerResolve = null
+      resolve()
     }
 
     if (this.safetyTimeoutId) {
@@ -281,50 +405,8 @@ export class LoadingScreen {
       this.safetyTimeoutId = null
     }
 
-    if (this.element && this.element.parentNode) {
+    if (this.element.parentNode) {
       this.element.parentNode.removeChild(this.element)
     }
-  }
-
-  private createDefaultElement(): HTMLElement {
-    const div = document.createElement('div')
-    div.id = 'loading-screen'
-    div.className = 'loading-screen'
-    div.innerHTML = `
-      <div class="loading-content">
-        <div class="loading-badge">
-          <span class="status-live-dot"></span>
-          <span>${i18n.t('loading.boot')}</span>
-        </div>
-        <div class="loading-orrery">
-          <div class="loading-sun"></div>
-          <div class="loading-sun-corona"></div>
-          <div class="loading-orbit-system">
-            <div class="loading-orbit-ring ring-inner">
-              <div class="loading-planet"></div>
-            </div>
-            <div class="loading-orbit-ring ring-middle">
-              <div class="loading-planet"></div>
-            </div>
-            <div class="loading-orbit-ring ring-outer">
-              <div class="loading-planet"></div>
-            </div>
-          </div>
-        </div>
-        <h1 class="loading-title">Solar System</h1>
-        <p class="loading-subtitle">${i18n.t('loading.subtitle')}</p>
-        <div class="loading-progress-wrapper">
-          <div class="loading-status-text">${i18n.t('loading.core')}</div>
-          <div class="loading-progress-bar-container">
-            <div class="loading-progress-bar"></div>
-          </div>
-          <div class="loading-telemetry-row">
-            <span class="loading-percentage">0%</span>
-            <span class="loading-subsystems">${i18n.t('loading.standby')}</span>
-          </div>
-        </div>
-      </div>
-    `
-    return div
   }
 }
