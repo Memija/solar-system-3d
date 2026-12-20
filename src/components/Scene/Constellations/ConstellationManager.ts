@@ -1,8 +1,49 @@
 import * as THREE from 'three'
 
 import { MajorConstellations } from '../../../data/constellation-data'
+import type { ConstellationData } from '../../../types'
 import { equatorialToEcliptic3D } from '../../../utils/astronomy/math-utils'
-import { markLineBatchable } from '../../../utils/rendering/line-batcher'
+import { LineBatcher, markLineBatchable } from '../../../utils/rendering/line-batcher'
+
+const CONSTELLATION_SPHERE_RADIUS = 49000
+const CONSTELLATION_STAR_RADIUS = 80
+const CONSTELLATION_STAR_WIDTH_SEGMENTS = 6
+const CONSTELLATION_STAR_HEIGHT_SEGMENTS = 4
+const CONSTELLATION_LINE_OPACITY = 0.6
+const MAX_UINT16_INDEX = 65535
+
+function createConstellationLineSegments(
+  constellation: ConstellationData,
+  points: THREE.Vector3[],
+): THREE.LineSegments | null {
+  const lineVertices: number[] = []
+  for (let i = 0; i < constellation.connections.length; i++) {
+    const [aIdx, bIdx] = constellation.connections[i]
+    const pA = points[aIdx]
+    const pB = points[bIdx]
+    if (pA && pB) {
+      lineVertices.push(pA.x, pA.y, pA.z, pB.x, pB.y, pB.z)
+    }
+  }
+  if (lineVertices.length === 0) {
+    return null
+  }
+
+  const material = new THREE.LineBasicMaterial({
+    color: constellation.color,
+    transparent: true,
+    opacity: CONSTELLATION_LINE_OPACITY,
+    depthWrite: false,
+  })
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(lineVertices, 3))
+  const lineSegments = new THREE.LineSegments(geometry, material)
+  lineSegments.matrixAutoUpdate = false
+  lineSegments.updateMatrix()
+  lineSegments.userData = { ...constellation, type: 'ConstellationLine' }
+  markLineBatchable(lineSegments)
+  return lineSegments
+}
 
 export class ConstellationManager {
   scene: THREE.Scene
@@ -34,20 +75,37 @@ export class ConstellationManager {
   }
 
   createConstellations(): void {
-    const radius = 49000
-    this.sharedStarGeometry = new THREE.SphereGeometry(80, 6, 4)
-    this.sharedStarMaterial = new THREE.MeshBasicMaterial({ vertexColors: true })
-    const basePosAttr = this.sharedStarGeometry.getAttribute('position') as THREE.BufferAttribute
-    const baseIndex = this.sharedStarGeometry.getIndex()
-    const vertsPerStar = basePosAttr.count
-    const indicesPerStar = baseIndex ? baseIndex.count : vertsPerStar
+    if (
+      this.constellationMeshes.length > 0 ||
+      this.interactableObjects.length > 0 ||
+      this.mergedStarsMesh !== null ||
+      this.sharedStarGeometry !== null
+    ) {
+      this.dispose()
+    }
 
     const totalStarCount = MajorConstellations.reduce((sum, c) => sum + c.stars.length, 0)
+    if (totalStarCount === 0) {
+      return
+    }
+
+    const starGeometry = new THREE.SphereGeometry(
+      CONSTELLATION_STAR_RADIUS,
+      CONSTELLATION_STAR_WIDTH_SEGMENTS,
+      CONSTELLATION_STAR_HEIGHT_SEGMENTS,
+    )
+    const starMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff })
+    this.sharedStarGeometry = starGeometry
+    this.sharedStarMaterial = starMaterial
+
+    const basePosAttr = starGeometry.getAttribute('position') as THREE.BufferAttribute
+    const baseIndex = starGeometry.getIndex()!
+    const vertsPerStar = basePosAttr.count
+    const indicesPerStar = baseIndex.count
+
     const mergedPositions = new Float32Array(totalStarCount * vertsPerStar * 3)
-    const mergedColors = new Float32Array(totalStarCount * vertsPerStar * 3)
-    mergedColors.fill(1.0)
     const mergedIndices =
-      totalStarCount * vertsPerStar <= 65535
+      totalStarCount * vertsPerStar <= MAX_UINT16_INDEX
         ? new Uint16Array(totalStarCount * indicesPerStar)
         : new Uint32Array(totalStarCount * indicesPerStar)
     let globalStarIdx = 0
@@ -60,11 +118,12 @@ export class ConstellationManager {
       const points: THREE.Vector3[] = []
 
       constellation.stars.forEach((star) => {
-        const ecl = equatorialToEcliptic3D(star.ra, star.dec, radius)
+        const ecl = equatorialToEcliptic3D(star.ra, star.dec, CONSTELLATION_SPHERE_RADIUS)
         const pos = new THREE.Vector3(ecl.x, ecl.y, ecl.z)
         points.push(pos)
 
-        const starMesh = new THREE.Mesh(this.sharedStarGeometry!, this.sharedStarMaterial!)
+        // Lightweight unattached hit-target mesh for raycasting; visible geometry is drawn via mergedStarsMesh
+        const starMesh = new THREE.Mesh(starGeometry, starMaterial)
         starMesh.position.copy(pos)
         starMesh.visible = this.isVisible
         starMesh.matrixAutoUpdate = false
@@ -82,42 +141,14 @@ export class ConstellationManager {
         }
 
         const iOffset = globalStarIdx * indicesPerStar
-        if (baseIndex) {
-          for (let k = 0; k < indicesPerStar; k++) {
-            mergedIndices[iOffset + k] = baseIndex.getX(k) + vOffset
-          }
-        } else {
-          for (let k = 0; k < indicesPerStar; k++) {
-            mergedIndices[iOffset + k] = vOffset + k
-          }
+        for (let k = 0; k < indicesPerStar; k++) {
+          mergedIndices[iOffset + k] = baseIndex.getX(k) + vOffset
         }
         globalStarIdx++
       })
 
-      const lineVertices: number[] = []
-      constellation.connections.forEach((pair) => {
-        const pA = points[pair[0]]
-        const pB = points[pair[1]]
-        if (pA && pB) {
-          lineVertices.push(pA.x, pA.y, pA.z, pB.x, pB.y, pB.z)
-        }
-      })
-
-      if (lineVertices.length > 0) {
-        const material = new THREE.LineBasicMaterial({
-          color: constellation.color,
-          linewidth: 1.5,
-          transparent: true,
-          opacity: 0.6,
-          depthWrite: false,
-        })
-        const geometry = new THREE.BufferGeometry()
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(lineVertices, 3))
-        const lineSegments = new THREE.LineSegments(geometry, material)
-        lineSegments.matrixAutoUpdate = false
-        lineSegments.updateMatrix()
-        lineSegments.userData = { ...constellation, type: 'ConstellationLine' }
-        markLineBatchable(lineSegments)
+      const lineSegments = createConstellationLineSegments(constellation, points)
+      if (lineSegments) {
         constellationGroup.add(lineSegments)
       }
 
@@ -129,20 +160,17 @@ export class ConstellationManager {
       this.constellationMeshes.push(constellationGroup)
     })
 
-    if (totalStarCount > 0) {
-      const batchedStarGeo = new THREE.BufferGeometry()
-      batchedStarGeo.setAttribute('position', new THREE.BufferAttribute(mergedPositions, 3))
-      batchedStarGeo.setAttribute('color', new THREE.BufferAttribute(mergedColors, 3))
-      batchedStarGeo.setIndex(new THREE.BufferAttribute(mergedIndices, 1))
-      this.mergedStarsMesh = new THREE.Mesh(batchedStarGeo, this.sharedStarMaterial!)
-      this.mergedStarsMesh.frustumCulled = false
-      this.mergedStarsMesh.visible = this.isVisible
-      this.mergedStarsMesh.matrixAutoUpdate = false
-      this.mergedStarsMesh.updateMatrix()
-      this.scene.add(this.mergedStarsMesh)
-      this.mergedStarsMesh.updateMatrixWorld(true)
-      this.mergedStarsMesh.matrixWorldAutoUpdate = false
-    }
+    const batchedStarGeo = new THREE.BufferGeometry()
+    batchedStarGeo.setAttribute('position', new THREE.BufferAttribute(mergedPositions, 3))
+    batchedStarGeo.setIndex(new THREE.BufferAttribute(mergedIndices, 1))
+    this.mergedStarsMesh = new THREE.Mesh(batchedStarGeo, starMaterial)
+    this.mergedStarsMesh.frustumCulled = false
+    this.mergedStarsMesh.visible = this.isVisible
+    this.mergedStarsMesh.matrixAutoUpdate = false
+    this.mergedStarsMesh.updateMatrix()
+    this.scene.add(this.mergedStarsMesh)
+    this.mergedStarsMesh.updateMatrixWorld(true)
+    this.mergedStarsMesh.matrixWorldAutoUpdate = false
   }
 
   getInteractableObjects(): THREE.Object3D[] {
@@ -150,17 +178,21 @@ export class ConstellationManager {
   }
 
   getConstellationCenter(name: string): THREE.Vector3 | null {
-    const group = this.constellationMeshes.find((g) => g.userData.name === name)
+    const group = this.constellationMeshes.find((g) => g.userData?.name === name)
     if (!group) {
       return null
     }
     const box = new THREE.Box3().setFromObject(group)
+    if (box.isEmpty()) {
+      return null
+    }
     const center = new THREE.Vector3()
     box.getCenter(center)
     return center
   }
 
   dispose(): void {
+    const hadConstellations = this.constellationMeshes.length > 0
     this.constellationMeshes.forEach((group) => {
       group.traverse((child) => {
         if (child instanceof THREE.Line || child instanceof THREE.Mesh) {
@@ -180,6 +212,10 @@ export class ConstellationManager {
       })
       this.scene.remove(group)
     })
+
+    if (hadConstellations) {
+      LineBatcher.invalidateTopology()
+    }
 
     if (this.mergedStarsMesh) {
       this.mergedStarsMesh.geometry?.dispose()

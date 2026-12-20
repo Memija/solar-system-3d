@@ -1,1 +1,1 @@
-export * from './CelestialBody'
+export { CelestialBody } from './CelestialBody'

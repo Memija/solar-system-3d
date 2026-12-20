@@ -2,8 +2,26 @@ import * as THREE from 'three'
 
 import type { CometData } from '../../../types'
 import { solveKepler } from '../../../utils/astronomy/math-utils'
-import { markLineBatchable } from '../../../utils/rendering/line-batcher'
+import { LineBatcher, markLineBatchable } from '../../../utils/rendering/line-batcher'
 import { isMobileTextureViewport } from '../../../utils/textures/texture-device'
+import {
+  createComaMaterial,
+  createTailMaterial,
+  getOrCreateSharedComaGeometry,
+  getOrCreateSharedTailAttributes,
+} from './CometShaders'
+
+const TWO_PI = Math.PI * 2
+const DEG_TO_RAD = Math.PI / 180
+const AU_SCENE_UNITS = 130
+const SCHEMATIC_AU_DIVISOR = 13
+const REALISTIC_RADIUS_SCALE = 0.005536
+const SPEED_MULTIPLIER = 0.5
+const ORBIT_SEGMENTS = 256
+const TAIL_BOUNDING_RADIUS = 120
+const LOD_NEAR_DIST_SQ = 220 * 220
+const LOD_MID_DIST_SQ = 500 * 500
+const Y_AXIS = new THREE.Vector3(0, 1, 0)
 
 function disposeMaterial(material: THREE.Material | THREE.Material[] | null | undefined): void {
   if (!material) {
@@ -34,17 +52,6 @@ export class Comet {
   private baseVisualRadius: number = 0.6
   private lastComputedAngle: number = NaN
   private lastComputedRealistic: boolean = false
-  private static _sharedComaGeo: THREE.SphereGeometry | null = null
-  private static _sharedTailAttrsDesktop: {
-    position: THREE.BufferAttribute
-    lifetime: THREE.BufferAttribute
-    tailKind: THREE.BufferAttribute
-  } | null = null
-  private static _sharedTailAttrsMobile: {
-    position: THREE.BufferAttribute
-    lifetime: THREE.BufferAttribute
-    tailKind: THREE.BufferAttribute
-  } | null = null
   private static readonly _tempDir = new THREE.Vector3()
   private static readonly _tempLateral = new THREE.Vector3()
   private static readonly _tempWorldPos = new THREE.Vector3()
@@ -53,14 +60,14 @@ export class Comet {
     this.data = data
     this.parent = parent
     this.orbitLine = null
-    this.angle = THREE.MathUtils.seededRandom() * Math.PI * 2
+    this.angle = this.data.baseLongitude ?? 0
     this.baseGroup = new THREE.Group()
     this.orbitGroup = new THREE.Group()
     this.tailParticles = null
 
     this.a = this.data.semiMajorAxis
     this.e = this.data.eccentricity
-    this.b = this.a * Math.sqrt(1 - this.e * this.e)
+    this.b = this.a * Math.sqrt(Math.max(0, 1 - this.e * this.e))
     this.mesh = new THREE.Mesh()
 
     this.init()
@@ -70,60 +77,21 @@ export class Comet {
     this.parent.add(this.baseGroup)
 
     const innerEuler = new THREE.Euler(
-      THREE.MathUtils.degToRad(this.data.inclination),
-      THREE.MathUtils.degToRad(this.data.argumentOfPeriapsis),
+      this.data.inclination * DEG_TO_RAD,
+      this.data.argumentOfPeriapsis * DEG_TO_RAD,
       0,
       'XYZ',
     )
     const qInner = new THREE.Quaternion().setFromEuler(innerEuler)
-    const ascNodeRad = THREE.MathUtils.degToRad(this.data.longitudeOfAscendingNode ?? 0)
-    const qNode = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ascNodeRad)
+    const ascNodeRad = (this.data.longitudeOfAscendingNode ?? 0) * DEG_TO_RAD
+    const qNode = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, ascNodeRad)
     this.baseGroup.quaternion.multiplyQuaternions(qNode, qInner)
     this.baseGroup.matrixAutoUpdate = false
     this.baseGroup.updateMatrix?.()
     this.baseGroup.add(this.orbitGroup)
 
-    const visualRadius = Math.max(this.data.radius * 3.0, 0.6)
-    this.baseVisualRadius = visualRadius
-    if (!Comet._sharedComaGeo) {
-      Comet._sharedComaGeo = new THREE.SphereGeometry(1, 16, 12)
-      Comet._sharedComaGeo.userData.shared = true
-    }
-
-    const material = new THREE.ShaderMaterial({
-      uniforms: { color: { value: new THREE.Color(this.data.color) } },
-      vertexShader: `
-        #include <common>
-        #include <logdepthbuf_pars_vertex>
-        varying vec3 vNormal;
-        varying vec3 vViewPosition;
-        void main() {
-          vNormal = normalize(normalMatrix * normal);
-          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-          vViewPosition = -mvPosition.xyz;
-          gl_Position = projectionMatrix * mvPosition;
-          #include <logdepthbuf_vertex>
-        }
-      `,
-      fragmentShader: `
-        #include <logdepthbuf_pars_fragment>
-        uniform vec3 color;
-        varying vec3 vNormal;
-        varying vec3 vViewPosition;
-        void main() {
-          #include <logdepthbuf_fragment>
-          vec3 normal = normalize(vNormal);
-          vec3 viewDir = normalize(vViewPosition);
-          float intensity = pow(max(dot(normal, viewDir), 0.0), 1.5);
-          gl_FragColor = vec4(color, intensity);
-        }
-      `,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      transparent: true,
-    })
-
-    this.mesh = new THREE.Mesh(Comet._sharedComaGeo, material)
+    this.baseVisualRadius = Math.max(this.data.radius * 3.0, 0.6)
+    this.mesh = new THREE.Mesh(getOrCreateSharedComaGeometry(), createComaMaterial(this.data.color))
     this.mesh.scale.setScalar(this.baseVisualRadius)
     this.mesh.renderOrder = 1
     this.orbitGroup.add(this.mesh)
@@ -132,118 +100,18 @@ export class Comet {
     this.createOrbit()
   }
 
-  private static getOrCreateSharedTailAttrs(isMobile: boolean, particleCount: number) {
-    const cached = isMobile ? Comet._sharedTailAttrsMobile : Comet._sharedTailAttrsDesktop
-    if (cached) {
-      return cached
-    }
-
-    const positions = new Float32Array(particleCount * 3)
-    const lifetimes = new Float32Array(particleCount)
-    const tailKinds = new Float32Array(particleCount)
-
-    for (let i = 0; i < particleCount; i++) {
-      const rx = THREE.MathUtils.seededRandom() - 0.5
-      const ry = THREE.MathUtils.seededRandom() - 0.5
-      const rz = THREE.MathUtils.seededRandom() - 0.5
-      positions[i * 3] =
-        Math.abs(rx) < 1e-4 && Math.abs(ry) < 1e-4 && Math.abs(rz) < 1e-4 ? 1e-3 : rx
-      positions[i * 3 + 1] = ry
-      positions[i * 3 + 2] = rz
-      lifetimes[i] = THREE.MathUtils.seededRandom()
-      tailKinds[i] = i % 12 < 5 ? 0.0 : 1.0
-    }
-
-    const attrs = {
-      position: new THREE.BufferAttribute(positions, 3),
-      lifetime: new THREE.BufferAttribute(lifetimes, 1),
-      tailKind: new THREE.BufferAttribute(tailKinds, 1),
-    }
-    if (isMobile) {
-      Comet._sharedTailAttrsMobile = attrs
-    } else {
-      Comet._sharedTailAttrsDesktop = attrs
-    }
-    return attrs
-  }
-
   createTail(): void {
-    const isMobile = isMobileTextureViewport()
-    const particleCount = isMobile ? 1500 : 4000
-    this.maxTailParticles = particleCount
-    const sharedAttrs = Comet.getOrCreateSharedTailAttrs(isMobile, particleCount)
+    const sharedAttrs = getOrCreateSharedTailAttributes(isMobileTextureViewport())
+    this.maxTailParticles = sharedAttrs.count
 
     const geometry = new THREE.BufferGeometry()
     geometry.userData.sharedAttributes = true
     geometry.setAttribute('position', sharedAttrs.position)
     geometry.setAttribute('lifetime', sharedAttrs.lifetime)
     geometry.setAttribute('tailKind', sharedAttrs.tailKind)
-    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 120)
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), TAIL_BOUNDING_RADIUS)
 
-    const material = new THREE.ShaderMaterial({
-      uniforms: {
-        color: { value: new THREE.Color(0x7dd3fc) },
-        dustColor: { value: new THREE.Color(0xfef3c7) },
-        sunDirection: { value: new THREE.Vector3(1, 0, 0) },
-        orbitLateral: { value: new THREE.Vector3(0, 0, 1) },
-        nucleusRadius: { value: this.data.radius },
-        time: { value: 0 },
-        tailVisibility: { value: 1 },
-      },
-      vertexShader: `
-        #include <common>
-        #include <logdepthbuf_pars_vertex>
-        uniform vec3 sunDirection;
-        uniform vec3 orbitLateral;
-        uniform float nucleusRadius;
-        uniform float time;
-        attribute float lifetime;
-        attribute float tailKind;
-        varying float vAlpha;
-        varying float vKind;
-        void main() {
-          vKind = tailKind;
-          float speedScale = mix(1.25, 0.72, tailKind);
-          float currentLife = fract(lifetime + time * speedScale);
-          vAlpha = 1.0 - currentLife;
-          vec3 offset = position * nucleusRadius;
-          float offsetLen = length(offset);
-          vec3 radialDir = offsetLen > 0.0001 ? (offset / offsetLen) : vec3(0.0, 1.0, 0.0);
-          float tailLen = mix(92.0, 74.0, tailKind);
-          float coneSpread = mix(6.5, 17.5, tailKind);
-          vec3 curveDrift = orbitLateral * (tailKind * currentLife * currentLife * 22.0);
-          vec3 tailMove = sunDirection * (currentLife * tailLen) + curveDrift;
-          offset += radialDir * (currentLife * coneSpread);
-          vec4 mvPosition = modelViewMatrix * vec4(tailMove + offset, 1.0);
-          float size = mix(305.0, 405.0, tailKind) * vAlpha;
-          gl_PointSize = max(1.5, size / max(0.1, -mvPosition.z));
-          gl_Position = projectionMatrix * mvPosition;
-          #include <logdepthbuf_vertex>
-        }
-      `,
-      fragmentShader: `
-        #include <logdepthbuf_pars_fragment>
-        uniform vec3 color;
-        uniform vec3 dustColor;
-        uniform float tailVisibility;
-        varying float vAlpha;
-        varying float vKind;
-        void main() {
-          vec2 coord = gl_PointCoord - vec2(0.5);
-          float r = length(coord);
-          if (r > 0.5) discard;
-          #include <logdepthbuf_fragment>
-          float intensity = pow(1.0 - (r * 2.0), 1.35);
-          vec3 particleColor = mix(color, dustColor, vKind);
-          gl_FragColor = vec4(particleColor, vAlpha * intensity * 0.64 * tailVisibility);
-        }
-      `,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-
-    this.tailParticles = new THREE.Points(geometry, material)
+    this.tailParticles = new THREE.Points(geometry, createTailMaterial(this.data.radius))
     this.tailParticles.renderOrder = 1
     this.orbitGroup.add(this.tailParticles)
   }
@@ -253,16 +121,16 @@ export class Comet {
     this.lastComputedAngle = NaN
 
     const displayRadius = this.data.displayRadius ?? this.data.radius
-    const realisticRadius = displayRadius * 0.005536 * sizeRatio
-    const comaScale = realistic
-      ? Math.max(realisticRadius / this.data.radius, 0.12 * sizeRatio)
-      : 1.0
+    const realisticRadius = displayRadius * REALISTIC_RADIUS_SCALE * sizeRatio
+    const safeRadius = Math.max(this.data.radius, 1e-6)
+    const comaScale = realistic ? Math.max(realisticRadius / safeRadius, 0.12 * sizeRatio) : 1.0
     const tailScale = realistic ? Math.max(comaScale, 0.35 * sizeRatio) : 1.0
     this.mesh.scale.setScalar(this.baseVisualRadius * comaScale)
     if (this.tailParticles) {
       this.tailParticles.scale.setScalar(tailScale)
     }
 
+    const prevOrbitVisible = this.orbitLine ? this.orbitLine.visible : true
     if (this.orbitLine) {
       this.baseGroup.remove(this.orbitLine)
       this.orbitLine.geometry.dispose()
@@ -270,21 +138,21 @@ export class Comet {
       this.orbitLine = null
     }
 
-    const distanceAU = this.data.distanceAU || this.data.semiMajorAxis / 13
-    this.a = this.realisticDistances ? distanceAU * 130 : this.data.semiMajorAxis
+    const distanceAU = this.data.distanceAU || this.data.semiMajorAxis / SCHEMATIC_AU_DIVISOR
+    this.a = this.realisticDistances ? distanceAU * AU_SCENE_UNITS : this.data.semiMajorAxis
     this.e = this.data.eccentricity
-    this.b = this.a * Math.sqrt(1 - this.e * this.e)
+    this.b = this.a * Math.sqrt(Math.max(0, 1 - this.e * this.e))
 
     this.createOrbit()
+    this.toggleOrbit(prevOrbitVisible)
   }
 
   createOrbit(): void {
-    const segments = 256
     const geometry = new THREE.BufferGeometry()
-    const vertices = new Float32Array((segments + 1) * 3)
+    const vertices = new Float32Array(ORBIT_SEGMENTS * 3)
 
-    for (let i = 0; i <= segments; i++) {
-      const E = (i / segments) * Math.PI * 2
+    for (let i = 0; i < ORBIT_SEGMENTS; i++) {
+      const E = (i / ORBIT_SEGMENTS) * TWO_PI
       const idx = i * 3
       vertices[idx] = this.a * (Math.cos(E) - this.e)
       vertices[idx + 1] = 0
@@ -307,16 +175,13 @@ export class Comet {
   }
 
   update(deltaTime: number, simTimePassed?: number, rawDelta?: number): void {
-    const speedMultiplier = 0.5
-    const speed = (1 / this.data.period) * speedMultiplier
+    const speed = this.data.period !== 0 ? (1 / this.data.period) * SPEED_MULTIPLIER : 0
 
     if (simTimePassed !== undefined) {
       const baseAngle = this.data.baseLongitude || 0
-      this.angle =
-        (((baseAngle + speed * simTimePassed) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
+      this.angle = (((baseAngle + speed * simTimePassed) % TWO_PI) + TWO_PI) % TWO_PI
     } else {
-      this.angle =
-        (((this.angle + speed * deltaTime) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
+      this.angle = (((this.angle + speed * deltaTime) % TWO_PI) + TWO_PI) % TWO_PI
     }
 
     const needsKeplerUpdate =
@@ -353,9 +218,10 @@ export class Comet {
         }
 
         const perihelion = this.a * (1 - this.e)
-        material.uniforms.tailVisibility.value = Math.max(
-          0.15,
-          1 - (dist - perihelion) / (this.a * 2.5),
+        const fadeSpan = Math.max(this.a * 2.5, 1e-6)
+        material.uniforms.tailVisibility.value = Math.min(
+          1,
+          Math.max(0.15, 1 - (dist - perihelion) / fadeSpan),
         )
       }
     }
@@ -374,9 +240,9 @@ export class Comet {
     this.orbitGroup.getWorldPosition(Comet._tempWorldPos)
     const distSq = cameraWorldPos.distanceToSquared(Comet._tempWorldPos)
     let activeCount: number
-    if (isFocused || distSq <= 220 * 220) {
+    if (isFocused || distSq <= LOD_NEAR_DIST_SQ) {
       activeCount = this.maxTailParticles
-    } else if (distSq <= 500 * 500) {
+    } else if (distSq <= LOD_MID_DIST_SQ) {
       activeCount = Math.floor(this.maxTailParticles * 0.45)
     } else {
       activeCount = Math.floor(this.maxTailParticles * 0.22)
@@ -409,11 +275,16 @@ export class Comet {
       }
       tailGeo?.dispose()
       disposeMaterial(this.tailParticles.material)
+      this.orbitGroup.remove(this.tailParticles)
+      this.tailParticles = null
     }
 
     if (this.orbitLine) {
+      this.baseGroup.remove(this.orbitLine)
       this.orbitLine.geometry?.dispose()
       disposeMaterial(this.orbitLine.material)
+      this.orbitLine = null
+      LineBatcher.invalidateTopology()
     }
 
     this.orbitGroup.parent?.remove(this.orbitGroup)

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 
 import type { CelestialBodyData, MoonData } from '../../../types'
 import { TextureGenerator } from '../../../utils/textures/texture-generator'
-import { getSharedAtmoHighGeo, getSharedAtmoLowGeo } from './CelestialGeometry'
+import { getSharedAtmoHighGeo, getSharedAtmoLowGeo } from './geometry/CelestialGeometry'
 
 export interface CelestialLodTarget {
   readonly data: CelestialBodyData | MoonData

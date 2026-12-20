@@ -1,4 +1,4 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 
 import {
   computeKeplerianState,
@@ -19,6 +19,7 @@ import { findCelestialBodyByName } from './SceneBodyLookup'
 
 const scratchKeplerState: KeplerianState = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: -1 }
 const TWO_PI = Math.PI * 2
+const DEG_TO_RAD = Math.PI / 180
 
 export interface AstronomicalContext {
   planets: CelestialBody[]
@@ -37,7 +38,7 @@ export function getPlanetPositionAtDate(params: {
   out: THREE.Vector3
 }): boolean {
   const { planets, baseDate, realisticDistances, bodyName, dateMs, out } = params
-  const body = planets.find((p) => p.data.name === bodyName)
+  const body = planets.find((p) => p.data?.name === bodyName)
   if (!body || !body.data || body.data.distance === 0) {
     return false
   }
@@ -92,9 +93,9 @@ function computeCometAU(comet: Comet, outVec: THREE.Vector3): THREE.Vector3 {
   const E = solveKepler(comet.angle ?? 0, e)
   const x = a * (Math.cos(E) - e)
   const z = -b * Math.sin(E)
-  const incRad = THREE.MathUtils.degToRad(comet.data.inclination ?? 0)
-  const argPeriRad = THREE.MathUtils.degToRad(comet.data.argumentOfPeriapsis ?? 0)
-  const ascNodeRad = THREE.MathUtils.degToRad(comet.data.longitudeOfAscendingNode ?? 0)
+  const incRad = (comet.data.inclination ?? 0) * DEG_TO_RAD
+  const argPeriRad = (comet.data.argumentOfPeriapsis ?? 0) * DEG_TO_RAD
+  const ascNodeRad = (comet.data.longitudeOfAscendingNode ?? 0) * DEG_TO_RAD
 
   if (incRad !== 0 || argPeriRad !== 0 || ascNodeRad !== 0) {
     const cosY = Math.cos(argPeriRad)
@@ -125,38 +126,31 @@ function computeEscapingSpacecraftAU(
   const scName = sc.data.name || ''
   const isVoyager = scName.includes('Voyager 1') || scName.includes('Voyager 2')
 
-  if (!Number.isNaN(launchMs) && simDate) {
+  if (!Number.isNaN(launchMs) && simDate && isVoyager) {
     const yearsSinceLaunch = Math.max(0, (simDate.getTime() - launchMs) / YEAR_MS)
-    if (isVoyager) {
-      const spec = getVoyagerSpec(scName)
-      const radialDistAU = 1.0 + yearsSinceLaunch * spec.auPerYear
-      outVec.set(
-        radialDistAU * spec.cosEl * Math.cos(spec.azimuth),
-        radialDistAU * spec.sinEl,
-        radialDistAU * spec.cosEl * Math.sin(spec.azimuth),
-      )
-    } else {
-      const speed = (sc.data.speed || 1) * 5
-      const effectiveSimTimePassed = yearsSinceLaunch * EARTH_YEAR_SIM_SECONDS
-      outVec.set(
-        ((sc.data.distance ?? 0) + speed * effectiveSimTimePassed) / AU_SCENE_UNITS,
-        0,
-        (speed * 0.5 * effectiveSimTimePassed) / AU_SCENE_UNITS,
-      )
-    }
+    const spec = getVoyagerSpec(scName)
+    const radialDistAU = 1.0 + yearsSinceLaunch * spec.auPerYear
+    outVec.set(
+      radialDistAU * spec.cosEl * Math.cos(spec.azimuth),
+      radialDistAU * spec.sinEl,
+      radialDistAU * spec.cosEl * Math.sin(spec.azimuth),
+    )
   } else {
     const speed = (sc.data.speed || 1) * 5
-    const yearsSince2000 = (simDate.getTime() - baseDate.getTime()) / YEAR_MS
-    const simTimePassed = yearsSince2000 * EARTH_YEAR_SIM_SECONDS
+    const elapsedYears =
+      !Number.isNaN(launchMs) && simDate
+        ? Math.max(0, (simDate.getTime() - launchMs) / YEAR_MS)
+        : (simDate.getTime() - baseDate.getTime()) / YEAR_MS
+    const effectiveSimTime = elapsedYears * EARTH_YEAR_SIM_SECONDS
     outVec.set(
-      ((sc.data.distance ?? 0) + speed * simTimePassed) / AU_SCENE_UNITS,
+      ((sc.data.distance ?? 0) + speed * effectiveSimTime) / AU_SCENE_UNITS,
       0,
-      (speed * 0.5 * simTimePassed) / AU_SCENE_UNITS,
+      (speed * 0.5 * effectiveSimTime) / AU_SCENE_UNITS,
     )
   }
 
   if (sc.data.inclination) {
-    const incRad = THREE.MathUtils.degToRad(sc.data.inclination)
+    const incRad = sc.data.inclination * DEG_TO_RAD
     const cosX = Math.cos(incRad)
     const sinX = Math.sin(incRad)
     const vy = outVec.y
@@ -202,7 +196,7 @@ function computeOrbitalSpacecraftAU(
 
   let localY = 0
   if (sc.data.inclination) {
-    const incRad = THREE.MathUtils.degToRad(sc.data.inclination)
+    const incRad = sc.data.inclination * DEG_TO_RAD
     localY = -localZ * Math.sin(incRad)
     localZ = localZ * Math.cos(incRad)
   }
@@ -237,19 +231,8 @@ export function getAstronomicalPositionAU(
       const parentX = outVec.x
       const parentY = outVec.y
       const parentZ = outVec.z
-      const a = moon.data.distanceAU ?? (moon.data.distance ?? 0) / AU_SCENE_UNITS
-      const st = computeKeplerianState({
-        meanLongitudeRad: moon.angle ?? 0,
-        semiMajorAxis: a,
-        trueEccentricity: moon.data.eccentricity ?? 0,
-        useCircularRadius: false,
-        inclinationDeg: moon.data.inclination ?? 0,
-        longitudeOfPerihelionDeg: moon.data.longitudeOfPerihelion ?? 0,
-        longitudeOfAscendingNodeDeg: moon.data.longitudeOfAscendingNode ?? 0,
-        dir: moon.data.retrograde ? -1 : 1,
-        out: scratchKeplerState,
-      })
-      return outVec.set(parentX + st.x, parentY + st.y, parentZ + st.z)
+      computeBodyKeplerAU(moon, outVec)
+      return outVec.set(parentX + outVec.x, parentY + outVec.y, parentZ + outVec.z)
     }
   }
 

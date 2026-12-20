@@ -1,175 +1,31 @@
 import * as THREE from 'three'
 
-import type { CelestialBodyData, MoonData, OrbitalBasis } from '../../../types'
-import { computeKeplerianOrbitPoint } from '../../../utils/astronomy/math-utils'
-import { markLineBatchable } from '../../../utils/rendering/line-batcher'
-import { AU_SCENE_SCALE } from './CelestialOrbitalMath'
+import type { CelestialBodyData, MoonData, OrbitalBasis } from '../../../../types'
+import { computeKeplerianOrbitPoint } from '../../../../utils/astronomy/math-utils'
+import { markLineBatchable } from '../../../../utils/rendering/line-batcher'
+import { AU_SCENE_SCALE } from '../CelestialOrbitalMath'
+
+export {
+  type DisposableCelestialTarget,
+  disposeCelestialResources,
+  disposeMaterial,
+  disposeRenderable,
+  disposeVelocityVectorGroup,
+} from './CelestialDisposal'
 
 const MAX_TRAIL_LENGTH = 100
 const METEOR_PARTICLE_COUNT = 200
+const TWO_PI = Math.PI * 2
 
 const tempLocalPos = new THREE.Vector3()
 const tempMeteorDir = new THREE.Vector3()
 
-interface DisposableRenderable extends THREE.Object3D {
-  geometry?: THREE.BufferGeometry
-  material?: THREE.Material | THREE.Material[]
-}
-
-export function disposeMaterial(
-  material: THREE.Material | THREE.Material[] | null | undefined,
-): void {
-  if (!material) {
-    return
-  }
-  if (Array.isArray(material)) {
-    material.forEach((m) => m.dispose())
-  } else {
-    material.dispose()
-  }
-}
-
-export function disposeRenderable(
-  object: DisposableRenderable | null | undefined,
-  respectSharedGeometry: boolean = false,
-): void {
-  if (!object) {
-    return
-  }
-  if (object.geometry && (!respectSharedGeometry || !object.geometry.userData?.shared)) {
-    object.geometry.dispose()
-  }
-  disposeMaterial(object.material)
-}
-
-export function disposeVelocityVectorGroup(group: THREE.Group): void {
-  group.traverse((child) => {
-    const renderable = child as DisposableRenderable
-    if (renderable.geometry && !renderable.geometry.userData?.shared) {
-      renderable.geometry.dispose()
-    }
-    const mat = renderable.material
-    if (!mat) {
-      return
-    }
-    const materials = Array.isArray(mat) ? mat : [mat]
-    for (const item of materials) {
-      if (item.userData?.shared) {
-        continue
-      }
-      const textured = item as THREE.Material & { map?: THREE.Texture | null }
-      if (textured.map && !textured.map.userData?.shared) {
-        textured.map.dispose()
-      }
-      item.dispose()
-    }
-  })
-}
-
-export interface DisposableCelestialTarget {
-  auroraMeshNorth: THREE.Mesh | null
-  auroraMeshSouth: THREE.Mesh | null
-  auroraMaterial: THREE.ShaderMaterial | null
-  velocityVectorGroup: THREE.Group | null
-  velocityArrowMesh: THREE.Mesh | null
-  velocityPulseChevron: THREE.Mesh | null
-  velocityLabelSprite: THREE.Sprite | null
-  moons: Array<{ dispose(): void }>
-  mesh: THREE.Mesh | null
-  cloudMesh?: THREE.Mesh
-  atmosphereMesh?: THREE.Mesh
-  coronaMesh?: THREE.Mesh
-  ringMeshes: THREE.Mesh[]
-  meteorParticles: THREE.LineSegments | null
-  trailLine: THREE.Line | null
-  orbitLine: THREE.LineLoop | null
-  axesHelper: THREE.AxesHelper | null
-  labelSprite: THREE.Sprite | null
-  shaderMaterial?: THREE.ShaderMaterial
-  orbitGroup: THREE.Group
-  tiltGroup: THREE.Group
-}
-
-export function disposeCelestialResources(
-  body: DisposableCelestialTarget,
-  highGeometry: THREE.BufferGeometry | null,
-  lowGeometry: THREE.BufferGeometry | null,
-): void {
-  if (body.auroraMeshNorth) {
-    body.auroraMeshNorth.geometry.dispose()
-    body.auroraMeshNorth = null
-  }
-  if (body.auroraMeshSouth) {
-    body.auroraMeshSouth.geometry.dispose()
-    body.auroraMeshSouth = null
-  }
-  if (body.auroraMaterial) {
-    body.auroraMaterial.dispose()
-    body.auroraMaterial = null
-  }
-  if (body.velocityVectorGroup) {
-    disposeVelocityVectorGroup(body.velocityVectorGroup)
-    body.velocityVectorGroup = null
-  }
-  body.velocityArrowMesh = null
-  body.velocityPulseChevron = null
-  body.velocityLabelSprite = null
-
-  body.moons.forEach((moon) => moon.dispose())
-  body.moons = []
-
-  const activeMeshGeom = body.mesh?.geometry
-  if (body.mesh) {
-    disposeRenderable(body.mesh)
-  }
-  if (highGeometry && highGeometry !== activeMeshGeom) {
-    highGeometry.dispose()
-  }
-  if (lowGeometry && lowGeometry !== activeMeshGeom) {
-    lowGeometry.dispose()
-  }
-
-  if (body.cloudMesh) {
-    disposeRenderable(body.cloudMesh)
-    body.cloudMesh = undefined
-  }
-  disposeRenderable(body.atmosphereMesh, true)
-  if (body.coronaMesh) {
-    disposeRenderable(body.coronaMesh)
-    body.coronaMesh = undefined
-  }
-
-  body.ringMeshes.forEach((ring) => disposeRenderable(ring))
-  body.ringMeshes = []
-
-  disposeRenderable(body.meteorParticles)
-  disposeRenderable(body.trailLine)
-  disposeRenderable(body.orbitLine)
-  disposeRenderable(body.axesHelper)
-
-  if (body.labelSprite) {
-    if (body.labelSprite.material?.map && !body.labelSprite.material.map.userData?.shared) {
-      body.labelSprite.material.map.dispose()
-    }
-    disposeMaterial(body.labelSprite.material)
-  }
-
-  if (body.shaderMaterial) {
-    body.shaderMaterial.dispose()
-  }
-
-  if (body.trailLine?.parent) {
-    body.trailLine.parent.remove(body.trailLine)
-  }
-  if (body.orbitLine?.parent) {
-    body.orbitLine.parent.remove(body.orbitLine)
-  }
-  if (body.orbitGroup.parent) {
-    body.orbitGroup.parent.remove(body.orbitGroup)
-  }
-  if (body.tiltGroup.parent) {
-    body.tiltGroup.parent.remove(body.tiltGroup)
-  }
+let meteorRngState = 0x9e3779b9
+function nextMeteorRandom(): number {
+  meteorRngState = (meteorRngState + 0x6d2b79f5) | 0
+  let t = Math.imul(meteorRngState ^ (meteorRngState >>> 15), 1 | meteorRngState)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 
 export interface OrbitLineOptions {
@@ -189,7 +45,7 @@ export function createOrbitLine(options: OrbitLineOptions): THREE.LineLoop | nul
   const isDwarf = 'isDwarfPlanet' in data && Boolean(data.isDwarfPlanet)
   const segments = isMoon ? 64 : isDwarf ? 160 : 256
   const geometry = new THREE.BufferGeometry()
-  const vertices = new Float32Array((segments + 1) * 3)
+  const vertices = new Float32Array(segments * 3)
 
   const a = realisticDistances && data.distanceAU ? data.distanceAU * AU_SCENE_SCALE : data.distance
   const e = realisticDistances && data.eccentricity ? data.eccentricity : 0
@@ -205,8 +61,8 @@ export function createOrbitLine(options: OrbitLineOptions): THREE.LineLoop | nul
   }
   const orbitPoint = { x: 0, y: 0, z: 0 }
 
-  for (let i = 0; i <= segments; i++) {
-    const E = (i / segments) * Math.PI * 2
+  for (let i = 0; i < segments; i++) {
+    const E = (i / segments) * TWO_PI
     computeKeplerianOrbitPoint(E, a, e, orbitOptions, orbitPoint)
     const idx = i * 3
     vertices[idx] = orbitPoint.x
@@ -317,11 +173,11 @@ export function resetMeteorParticle(
   meteorVelocities: THREE.Vector3[],
 ): void {
   // Spawn distance: 1.5 to 3 times Earth's radius
-  const spawnDist = radius * (1.5 + THREE.MathUtils.seededRandom() * 1.5)
+  const spawnDist = radius * (1.5 + nextMeteorRandom() * 1.5)
 
   // Random direction from center
-  const theta = THREE.MathUtils.seededRandom() * Math.PI * 2
-  const phi = Math.acos(THREE.MathUtils.seededRandom() * 2 - 1)
+  const theta = nextMeteorRandom() * TWO_PI
+  const phi = Math.acos(nextMeteorRandom() * 2 - 1)
 
   const x = spawnDist * Math.sin(phi) * Math.cos(theta)
   const y = spawnDist * Math.sin(phi) * Math.sin(theta)
@@ -335,13 +191,13 @@ export function resetMeteorParticle(
 
   // Velocity (towards the planet center + some randomness)
   const dir = tempMeteorDir.set(x, y, z).normalize().negate()
-  dir.x += (THREE.MathUtils.seededRandom() - 0.5) * 0.5
-  dir.y += (THREE.MathUtils.seededRandom() - 0.5) * 0.5
-  dir.z += (THREE.MathUtils.seededRandom() - 0.5) * 0.5
+  dir.x += (nextMeteorRandom() - 0.5) * 0.5
+  dir.y += (nextMeteorRandom() - 0.5) * 0.5
+  dir.z += (nextMeteorRandom() - 0.5) * 0.5
   dir.normalize()
 
   // Speed: 2 to 5
-  const speed = 2 + THREE.MathUtils.seededRandom() * 3
+  const speed = 2 + nextMeteorRandom() * 3
   meteorVelocities[index].copy(dir.multiplyScalar(speed))
 
   // Tail position (initially same as head)

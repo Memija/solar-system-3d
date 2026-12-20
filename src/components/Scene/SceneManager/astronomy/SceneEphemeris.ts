@@ -64,6 +64,29 @@ export interface ShadowScheduleParams {
 }
 
 const TWO_PI = Math.PI * 2
+const ASTEROID_BELT_SPEED = 0.05
+const KUIPER_BELT_SPEED = 0.01
+
+function syncSingleBelt(
+  belt: THREE.InstancedMesh | null,
+  lastRotY: number,
+  speed: number,
+  simTimePassed: number,
+  visibleOrForced: boolean,
+  forceMatrix: boolean,
+): number {
+  if (!belt || !visibleOrForced) {
+    return lastRotY
+  }
+  const nextRotY = (((speed * simTimePassed) % TWO_PI) + TWO_PI) % TWO_PI
+  belt.rotation.y = nextRotY
+  if (forceMatrix || Math.abs(nextRotY - lastRotY) >= 1e-4) {
+    belt.updateMatrix?.()
+    belt.updateMatrixWorld?.(true)
+    return nextRotY
+  }
+  return lastRotY
+}
 
 export function syncBeltsState(params: SyncBeltsParams): void {
   const {
@@ -75,22 +98,22 @@ export function syncBeltsState(params: SyncBeltsParams): void {
     simTimePassed,
     forceMatrix,
   } = params
-  if (asteroidBelt && (forceMatrix || showAsteroids)) {
-    asteroidBelt.rotation.y = (((0.05 * simTimePassed) % TWO_PI) + TWO_PI) % TWO_PI
-    if (forceMatrix || Math.abs(asteroidBelt.rotation.y - beltState.lastAsteroidBeltRotY) >= 1e-4) {
-      beltState.lastAsteroidBeltRotY = asteroidBelt.rotation.y
-      asteroidBelt.updateMatrix?.()
-      asteroidBelt.updateMatrixWorld?.(true)
-    }
-  }
-  if (kuiperBelt && (forceMatrix || showKuiperBelt)) {
-    kuiperBelt.rotation.y = (((0.01 * simTimePassed) % TWO_PI) + TWO_PI) % TWO_PI
-    if (forceMatrix || Math.abs(kuiperBelt.rotation.y - beltState.lastKuiperBeltRotY) >= 1e-4) {
-      beltState.lastKuiperBeltRotY = kuiperBelt.rotation.y
-      kuiperBelt.updateMatrix?.()
-      kuiperBelt.updateMatrixWorld?.(true)
-    }
-  }
+  beltState.lastAsteroidBeltRotY = syncSingleBelt(
+    asteroidBelt,
+    beltState.lastAsteroidBeltRotY,
+    ASTEROID_BELT_SPEED,
+    simTimePassed,
+    forceMatrix || showAsteroids,
+    forceMatrix,
+  )
+  beltState.lastKuiperBeltRotY = syncSingleBelt(
+    kuiperBelt,
+    beltState.lastKuiperBeltRotY,
+    KUIPER_BELT_SPEED,
+    simTimePassed,
+    forceMatrix || showKuiperBelt,
+    forceMatrix,
+  )
 }
 
 export function syncSceneEphemerisBodies(params: SyncEphemerisBodiesParams): void {
@@ -174,17 +197,18 @@ export function refreshSceneLODs(params: RefreshLODsParams): void {
 
   for (let i = 0; i < planets.length; i++) {
     const planet = planets[i]
+    const moons = Array.isArray(planet.moons) ? planet.moons : null
     planet.hasShadowCastingChild =
       focusedSpacecraftParent !== null &&
       (focusedSpacecraftParent === planet ||
-        (Array.isArray(planet.moons) && planet.moons.includes(focusedSpacecraftParent)))
+        (moons !== null && moons.includes(focusedSpacecraftParent)))
     const isFocused =
       focusedBody === planet ||
       surfaceViewBody === planet ||
       planet.hasShadowCastingChild ||
-      (focusedBody !== null &&
-        Array.isArray(planet.moons) &&
-        planet.moons.includes(focusedBody as CelestialBody))
+      (moons !== null &&
+        ((focusedBody !== null && moons.includes(focusedBody as CelestialBody)) ||
+          (surfaceViewBody !== null && moons.includes(surfaceViewBody))))
     planet.updateLOD?.(camPos, isFocused)
   }
 
@@ -216,10 +240,15 @@ export function updatePointLightShadowSchedule(params: ShadowScheduleParams): vo
     if (p.mesh?.castShadow) {
       casterMask |= 1 << i
     }
-    const firstMoon = p.moons?.[0]
-    if (firstMoon?.mesh?.castShadow) {
-      casterMask |= 1 << (i + 12)
-      hasMoonShadowCaster = true
+    const moons = p.moons
+    if (Array.isArray(moons)) {
+      for (let m = 0; m < moons.length; m++) {
+        if (moons[m]?.mesh?.castShadow) {
+          casterMask |= 1 << (i + 12)
+          hasMoonShadowCaster = true
+          break
+        }
+      }
     }
   }
   const isSpacecraftShadowCaster = Boolean(

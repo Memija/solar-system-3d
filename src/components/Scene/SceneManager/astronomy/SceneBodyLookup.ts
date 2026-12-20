@@ -26,6 +26,15 @@ export interface CreateSpacecraftsParams {
   onModelBuilt?: () => void
 }
 
+function createOrbitGroupPositionGetter(body: CelestialBody): (out: THREE.Vector3) => boolean {
+  return (out: THREE.Vector3) => {
+    body.ensureTransformUpToDate?.()
+    body.orbitGroup.updateWorldMatrix?.(true, false)
+    body.orbitGroup.getWorldPosition(out)
+    return true
+  }
+}
+
 export function findCelestialBodyByName(
   planets: CelestialBody[],
   name: string,
@@ -67,7 +76,9 @@ export function preloadTargetTextures(target: SceneTarget, markRenderDirty: () =
   }
   if ('moons' in target && Array.isArray(target.moons)) {
     target.moons.forEach((m) => {
-      TextureGenerator.ensureDeferredLoaded?.(m.data.name, markRenderDirty)
+      if (m.data?.name) {
+        TextureGenerator.ensureDeferredLoaded?.(m.data.name, markRenderDirty)
+      }
     })
   }
 }
@@ -173,7 +184,8 @@ export function createSceneComets(scene: THREE.Scene): Comet[] {
 
 export function createSceneSpacecrafts(params: CreateSpacecraftsParams): Spacecraft[] {
   const { scene, planets, getEnvironmentMap, getPlanetPositionAtDate, onModelBuilt } = params
-  const earthBody = planets.find((p) => p.data.name === 'Earth')
+  const earthBody = planets.find((p) => p.data?.name === 'Earth')
+  const getEarthWorldPosition = earthBody ? createOrbitGroupPositionGetter(earthBody) : undefined
   const spacecrafts: Spacecraft[] = []
 
   SpacecraftDataList.forEach((data) => {
@@ -194,26 +206,12 @@ export function createSceneSpacecrafts(params: CreateSpacecraftsParams): Spacecr
       lazyModel: true,
       getEnvironmentMap,
       onModelBuilt,
-      getEarthWorldPosition: earthBody
-        ? (out: THREE.Vector3) => {
-            earthBody.ensureTransformUpToDate?.()
-            earthBody.orbitGroup.updateWorldMatrix?.(true, false)
-            earthBody.orbitGroup.getWorldPosition(out)
-            return true
-          }
-        : undefined,
+      getEarthWorldPosition,
       getEarthPositionAtDate: (dateMs: number, out: THREE.Vector3) =>
         getPlanetPositionAtDate('Earth', dateMs, out),
       getBodyPositionAtDate: (bodyName: string, dateMs: number, out: THREE.Vector3) =>
         getPlanetPositionAtDate(bodyName, dateMs, out),
-      getTargetBodyWorldPosition: targetRef
-        ? (out: THREE.Vector3) => {
-            targetRef.ensureTransformUpToDate?.()
-            targetRef.orbitGroup.updateWorldMatrix?.(true, false)
-            targetRef.orbitGroup.getWorldPosition(out)
-            return true
-          }
-        : undefined,
+      getTargetBodyWorldPosition: targetRef ? createOrbitGroupPositionGetter(targetRef) : undefined,
       getTargetPositionAtDate:
         targetRef && !targetRef.isMoon
           ? (dateMs: number, out: THREE.Vector3) =>

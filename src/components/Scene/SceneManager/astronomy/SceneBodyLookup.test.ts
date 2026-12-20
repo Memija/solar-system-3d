@@ -7,6 +7,7 @@ import type { Comet } from '../../Comet'
 import type { Spacecraft } from '../../Spacecraft'
 import {
   clearSpacecraftFocusedPreviews,
+  createSceneSpacecrafts,
   findCelestialBodyByName,
   findSceneTargetByName,
   getSpacecraftFallbackName,
@@ -40,7 +41,11 @@ describe('SceneBodyLookup', () => {
       .mockImplementation((name, cb) => cb?.(name))
     const markDirty = vi.fn()
     const moon = { data: { name: 'Moon' } } as unknown as CelestialBody
-    const earth = { data: { name: 'Earth' }, moons: [moon] } as unknown as CelestialBody
+    const namelessMoon = { data: {} } as unknown as CelestialBody
+    const earth = {
+      data: { name: 'Earth' },
+      moons: [moon, namelessMoon],
+    } as unknown as CelestialBody
 
     preloadTargetTextures(earth, markDirty)
 
@@ -146,5 +151,95 @@ describe('SceneBodyLookup', () => {
     const bareTarget = { data: { name: 'Marker' }, mesh: new THREE.Mesh() } as unknown as Comet
     expect(getTargetVisualMetrics(bareTarget, true).visualRadius).toBeCloseTo(0.0025, 6)
     expect(getTargetVisualMetrics(bareTarget, false).visualRadius).toBeCloseTo(0.5, 6)
+  })
+
+  it('creates scene spacecraft attached to host planet/moon orbitGroups and wires ephemeris position callbacks', () => {
+    const scene = new THREE.Scene()
+    const moonOrbitGroup = new THREE.Group()
+    moonOrbitGroup.position.set(135, 0, 0)
+    const moon = {
+      data: { name: 'Moon', radius: 0.27 },
+      isMoon: true,
+      orbitGroup: moonOrbitGroup,
+      moons: [],
+      hasAttachedChildren: false,
+      ensureTransformUpToDate: vi.fn(),
+    } as unknown as CelestialBody
+
+    const earthOrbitGroup = new THREE.Group()
+    earthOrbitGroup.position.set(130, 0, 0)
+    const earth = {
+      data: { name: 'Earth', radius: 1 },
+      isMoon: false,
+      orbitGroup: earthOrbitGroup,
+      moons: [moon],
+      hasAttachedChildren: false,
+      ensureTransformUpToDate: vi.fn(),
+    } as unknown as CelestialBody
+
+    const saturnOrbitGroup = new THREE.Group()
+    saturnOrbitGroup.position.set(350, 0, 0)
+    const saturn = {
+      data: { name: 'Saturn', radius: 9 },
+      isMoon: false,
+      orbitGroup: saturnOrbitGroup,
+      moons: [],
+      hasAttachedChildren: false,
+      ensureTransformUpToDate: vi.fn(),
+    } as unknown as CelestialBody
+
+    const getPlanetPositionAtDate = vi.fn(
+      (bodyName: string, _dateMs: number, out: THREE.Vector3) => {
+        if (bodyName === 'Earth') {
+          out.set(130, 0, 0)
+          return true
+        }
+        if (bodyName === 'Saturn') {
+          out.set(350, 0, 0)
+          return true
+        }
+        return false
+      },
+    )
+
+    const spacecrafts = createSceneSpacecrafts({
+      scene,
+      planets: [earth, saturn],
+      getEnvironmentMap: () => null,
+      getPlanetPositionAtDate,
+    })
+
+    try {
+      expect(spacecrafts.length).toBeGreaterThan(0)
+      expect(earth.hasAttachedChildren).toBe(true)
+      expect(moon.hasAttachedChildren).toBe(true)
+      expect(saturn.hasAttachedChildren).toBe(true)
+
+      const apollo = spacecrafts.find((s) => s.data.name.includes('Apollo 11'))!
+      const cassini = spacecrafts.find((s) => s.data.name.includes('Cassini'))!
+      const voyager1 = spacecrafts.find((s) => s.data.name.includes('Voyager 1'))!
+
+      expect(apollo.parentCelestialBody).toBe(moon)
+      expect(cassini.parentCelestialBody).toBe(saturn)
+      expect(voyager1.parentCelestialBody).toBeUndefined()
+
+      // Updating spacecraft exercises wired Earth/target world & date position callbacks
+      apollo.update(0, 0, new Date('1969-07-18T00:00:00Z'), 0)
+      cassini.update(0, 0, new Date('2000-01-01T00:00:00Z'), 0)
+      voyager1.update(0, 0, new Date('2026-01-01T00:00:00Z'), 0)
+      expect(earth.ensureTransformUpToDate).toHaveBeenCalled()
+      expect(getPlanetPositionAtDate).toHaveBeenCalledWith(
+        'Earth',
+        expect.any(Number),
+        expect.any(THREE.Vector3),
+      )
+      expect(getPlanetPositionAtDate).toHaveBeenCalledWith(
+        'Saturn',
+        expect.any(Number),
+        expect.any(THREE.Vector3),
+      )
+    } finally {
+      spacecrafts.forEach((sc) => sc.dispose())
+    }
   })
 })

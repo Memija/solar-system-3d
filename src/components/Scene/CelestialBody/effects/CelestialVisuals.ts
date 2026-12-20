@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 
-import { i18n } from '../../../i18n'
-import type { CelestialBodyData, KeplerianState, MoonData } from '../../../types'
-import { getSharedVelArrowGeo, getSharedVelPulseGeo } from './CelestialGeometry'
+import { i18n } from '../../../../i18n'
+import type { CelestialBodyData, KeplerianState, MoonData } from '../../../../types'
+import { getSharedVelArrowGeo, getSharedVelPulseGeo } from '../geometry/CelestialGeometry'
 
 const KNOWN_ORBITAL_SPEEDS: Record<string, number> = {
   Mercury: 47.4,
@@ -37,6 +37,15 @@ let sharedVelPulseMat: THREE.MeshBasicMaterial | null = null
 let velocityPulseTimer = 0
 let velocityPulseCycle = 0
 
+function replaceSpriteTexture(sprite: THREE.Sprite, nextTexture: THREE.CanvasTexture): void {
+  const prevMap = sprite.material.map
+  if (prevMap && !prevMap.userData?.shared) {
+    prevMap.dispose()
+  }
+  sprite.material.map = nextTexture
+  sprite.material.needsUpdate = true
+}
+
 export function getSharedPlaceholderSpriteTex(): THREE.CanvasTexture {
   if (!sharedPlaceholderSpriteTex) {
     const canvas = document.createElement('canvas')
@@ -66,6 +75,17 @@ export function advanceVelocityPulse(rawDelta: number): void {
 
 export function getVelocityPulseCycle(): number {
   return velocityPulseCycle
+}
+
+export function disposeSharedCelestialVisuals(): void {
+  sharedPlaceholderSpriteTex?.dispose()
+  sharedVelHeadMat?.dispose()
+  sharedVelPulseMat?.dispose()
+  sharedPlaceholderSpriteTex = null
+  sharedVelHeadMat = null
+  sharedVelPulseMat = null
+  velocityPulseTimer = 0
+  velocityPulseCycle = 0
 }
 
 export function getOrbitalSpeed(data: CelestialBodyData | MoonData): number {
@@ -172,9 +192,7 @@ export function renderVelocityLabelTexture(sprite: THREE.Sprite, speed: number):
     ctx.fillText(`➜ ${speed} km/s`, 128, 32)
   }
 
-  const texture = new THREE.CanvasTexture(canvas)
-  sprite.material.map = texture
-  sprite.material.needsUpdate = true
+  replaceSpriteTexture(sprite, new THREE.CanvasTexture(canvas))
 }
 
 export function updateVelocityVectorRig(
@@ -188,12 +206,17 @@ export function updateVelocityVectorRig(
   const bodyScale = getVelocityBodyScale(data.radius)
 
   if (needsTransformUpdate) {
-    const tangent = tempTangent.set(keplerState.tx, keplerState.ty, keplerState.tz).normalize()
+    tempTangent.set(keplerState.tx, keplerState.ty, keplerState.tz)
+    if (tempTangent.lengthSq() > 1e-10) {
+      tempTangent.normalize()
+    } else {
+      tempTangent.copy(unitZ)
+    }
     const r = data.radius
     const clearanceR = data.name === 'Haumea' ? r * 1.45 : r
     const offsetDist = (clearanceR * 1.35 + bodyScale * 0.4) * visualScale
-    group.position.copy(tangent).multiplyScalar(offsetDist)
-    group.quaternion.setFromUnitVectors(unitZ, tangent)
+    group.position.copy(tempTangent).multiplyScalar(offsetDist)
+    group.quaternion.setFromUnitVectors(unitZ, tempTangent)
   }
 
   if (pulseChevron && pulseChevron.visible) {
@@ -287,9 +310,7 @@ export function renderBodyLabelTexture(
   canvas.width = 256
   canvas.height = 256
   renderLabelCanvas(canvas, data)
-  const texture = new THREE.CanvasTexture(canvas)
-  sprite.material.map = texture
-  sprite.material.needsUpdate = true
+  replaceSpriteTexture(sprite, new THREE.CanvasTexture(canvas))
   const aspect = canvas.width / canvas.height
   sprite.scale.set(0.05 * aspect, 0.05, 1)
   sprite.updateMatrix?.()

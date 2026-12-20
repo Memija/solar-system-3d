@@ -494,4 +494,71 @@ describe('CelestialBody', () => {
     expect(maxRimRatio).toBeGreaterThan(1.018)
     expect(centerPeakRatio).toBeGreaterThan(minFloorRatio + 0.03)
   }, 15000)
+
+  it('supports layer toggles, labels, meteors, rebuildOrbit, uncull transform sync, velocity pulse, and clean disposal', () => {
+    const earthData = SolarSystemData.find((b) => b.name === 'Earth')!
+    const earth = new CelestialBody(earthData, parentGroup)
+    const moon = earth.moons[0]
+
+    // Shared velocity pulse forwarding
+    expect(() => CelestialBody.advanceVelocityPulse(0.1)).not.toThrow()
+
+    // Label rendering and language refresh
+    earth.showLabel = true
+    earth.labelSprite!.visible = true
+    earth.ensureLabelRendered()
+    earth.refreshLabel()
+    expect(earth.labelSprite!.material.map?.userData?.shared).toBeFalsy()
+
+    // Meteors toggle, update, and reset
+    earth.toggleMeteors(true)
+    expect(earth.meteorParticles).not.toBeNull()
+    expect(earth.meteorParticles!.visible).toBe(true)
+    earth.updateMeteors(0.016, 0.016)
+    const pos = earth.meteorParticles!.geometry.attributes.position.array as Float32Array
+    const col = earth.meteorParticles!.geometry.attributes.color.array as Float32Array
+    earth.resetMeteor(0, pos, col)
+    earth.toggleMeteors(false)
+    expect(earth.meteorParticles!.visible).toBe(false)
+
+    // Orbit, moons, and axes toggles propagate to children
+    earth.toggleOrbit(false)
+    expect(earth.orbitLine!.visible).toBe(false)
+    expect(earth.velocityVectorGroup!.visible).toBe(false)
+    expect(moon.orbitLine!.visible).toBe(false)
+    earth.toggleOrbit(true)
+    expect(earth.orbitLine!.visible).toBe(true)
+
+    earth.toggleMoons(false)
+    expect(moon.tiltGroup.visible).toBe(false)
+    expect(moon.orbitLine!.visible).toBe(false)
+    earth.toggleMoons(true)
+    expect(moon.tiltGroup.visible).toBe(true)
+
+    earth.toggleAxes(true)
+    expect(earth.axesHelper).not.toBeNull()
+    expect(earth.axesHelper!.visible).toBe(true)
+    expect(moon.axesHelper!.visible).toBe(true)
+
+    // Rebuild orbit in realistic mode and back
+    earth.rebuildOrbit(true, 1.2)
+    expect(earth.realisticDistances).toBe(true)
+    expect(moon.realisticDistances).toBe(true)
+    earth.rebuildOrbit(false)
+    expect(earth.realisticDistances).toBe(false)
+
+    // Culled moon skips update until ensureTransformUpToDate() forces resync
+    moon.isCulled = true
+    moon.orbitGroup.matrixAutoUpdate = false
+    moon.ensureTransformUpToDate()
+    expect(moon.isCulled).toBe(false)
+    expect(moon.orbitGroup.matrixAutoUpdate).toBe(true)
+
+    // Clean disposal nulls references and tolerates double-dispose
+    earth.dispose()
+    expect(earth.mesh).toBeNull()
+    expect(earth.orbitLine).toBeNull()
+    expect(earth.moons).toHaveLength(0)
+    expect(() => earth.dispose()).not.toThrow()
+  })
 })

@@ -206,6 +206,23 @@ describe('SceneAstronomy', () => {
       }),
     ).toBe(true)
     expect(out.length()).toBeCloseTo(0.723 * AU_SCENE_UNITS, 0)
+
+    // Zero-period body and body without data are handled safely
+    const staticPlanet = {
+      data: { name: 'Stationary', distance: 50, period: 0 },
+    } as unknown as CelestialBody
+    const datalessPlanet = {} as unknown as CelestialBody
+    expect(
+      getPlanetPositionAtDate({
+        planets: [datalessPlanet, staticPlanet],
+        baseDate: ctx.baseDate,
+        realisticDistances: false,
+        bodyName: 'Stationary',
+        dateMs: ctx.simDate.getTime(),
+        out,
+      }),
+    ).toBe(true)
+    expect(out.x).toBeCloseTo(50, 5)
   })
 
   it('resolves AU positions for null, Sun, planets, moons, inclined/planar comets, escaping/orbital spacecraft, and fallback objects', () => {
@@ -215,22 +232,72 @@ describe('SceneAstronomy', () => {
     expect(getAstronomicalPositionAU(ctx, null, out).length()).toBe(0)
     expect(getAstronomicalPositionAU(ctx, ctx.planets[0], out).length()).toBe(0)
 
-    // Planet & Moon
+    // Body with zero distance returns origin cleanly
+    const zeroBody = {
+      data: { name: 'ZeroWorld', distance: 0, distanceAU: 0 },
+      angle: 0,
+      moons: [],
+    } as unknown as CelestialBody
+    expect(getAstronomicalPositionAU({ ...ctx, planets: [zeroBody] }, zeroBody, out).length()).toBe(
+      0,
+    )
+
+    // Planet, Moon, and lookup by plain { name } descriptor
     const earthPos = getAstronomicalPositionAU(ctx, ctx.planets[1], new THREE.Vector3())
     expect(earthPos.length()).toBeCloseTo(1.0, 1)
+    expect(
+      getAstronomicalPositionAU(ctx, { name: 'Earth' }, new THREE.Vector3()).distanceTo(earthPos),
+    ).toBeLessThan(1e-6)
     const moonPos = getAstronomicalPositionAU(ctx, ctx.planets[1].moons[0], new THREE.Vector3())
     expect(moonPos.distanceTo(earthPos)).toBeCloseTo(0.00257, 3)
 
-    // Inclined comet with ascending node & planar comet without distanceAU
+    // Inclined comet with ascending node, inclined comet without ascending node, & planar comet
     const halleyPos = getAstronomicalPositionAU(ctx, ctx.comets[0], new THREE.Vector3())
     expect(halleyPos.length()).toBeCloseTo(17.834 * 1.967, 2)
+    const inclinedNoNodeComet = {
+      data: {
+        name: 'NoNodeComet',
+        distanceAU: 10,
+        semiMajorAxis: 100,
+        eccentricity: 0.5,
+        inclination: 30,
+        argumentOfPeriapsis: 45,
+        longitudeOfAscendingNode: 0,
+      } as CometData,
+      e: 0.5,
+      angle: Math.PI / 2,
+    } as unknown as Comet
+    const noNodePos = getAstronomicalPositionAU(
+      { ...ctx, comets: [inclinedNoNodeComet] },
+      inclinedNoNodeComet,
+      new THREE.Vector3(),
+    )
+    expect(Math.abs(noNodePos.y)).toBeGreaterThan(0)
     const planarPos = getAstronomicalPositionAU(ctx, ctx.comets[1], new THREE.Vector3())
     expect(planarPos.x).toBeCloseTo(2, 5)
     expect(planarPos.y).toBe(0)
 
-    // Voyager 1 escaping, generic escaper with launch + inclination, generic escaper without launch
+    // Voyager 1 & Voyager 2 escaping, generic escaper with launch + inclination, generic escaper without launch
     const v1Pos = getAstronomicalPositionAU(ctx, ctx.spacecrafts[0], new THREE.Vector3())
     expect(v1Pos.length()).toBeGreaterThan(165)
+
+    const voyager2 = {
+      data: {
+        name: 'Voyager 2',
+        escaping: true,
+        launchDate: '1977-08-20T14:29:00Z',
+        distance: 2,
+        speed: 1.5,
+      } as SpacecraftData,
+      angle: 0,
+    } as unknown as Spacecraft
+    const v2Pos = getAstronomicalPositionAU(
+      { ...ctx, spacecrafts: [voyager2] },
+      voyager2,
+      new THREE.Vector3(),
+    )
+    expect(v2Pos.length()).toBeGreaterThan(140)
+    expect(v2Pos.y).toBeLessThan(0)
 
     const p10Pos = getAstronomicalPositionAU(ctx, ctx.spacecrafts[1], new THREE.Vector3())
     expect(p10Pos.length()).toBeGreaterThan(1)

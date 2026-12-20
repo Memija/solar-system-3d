@@ -1,1 +1,1 @@
-export * from './ConstellationManager'
+export { ConstellationManager } from './ConstellationManager'

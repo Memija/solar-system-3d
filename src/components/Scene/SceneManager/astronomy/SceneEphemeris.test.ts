@@ -53,7 +53,7 @@ describe('SceneEphemeris', () => {
     expect(astMatrixSpy).toHaveBeenCalledTimes(1)
     expect(kuiMatrixSpy).toHaveBeenCalledTimes(1)
 
-    // Tiny delta (< 1e-4) skips matrix rebuild
+    // Tiny delta (< 1e-4) skips matrix rebuild unless forceMatrix is true
     syncBeltsState({
       beltState,
       asteroidBelt,
@@ -65,6 +65,19 @@ describe('SceneEphemeris', () => {
     })
     expect(astMatrixSpy).toHaveBeenCalledTimes(1)
     expect(kuiMatrixSpy).toHaveBeenCalledTimes(1)
+
+    // forceMatrix = true updates hidden belts even with zero delta
+    syncBeltsState({
+      beltState,
+      asteroidBelt,
+      kuiperBelt,
+      showAsteroids: false,
+      showKuiperBelt: false,
+      simTimePassed: 10.0001,
+      forceMatrix: true,
+    })
+    expect(astMatrixSpy).toHaveBeenCalledTimes(2)
+    expect(kuiMatrixSpy).toHaveBeenCalledTimes(2)
   })
 
   it('syncs ephemeris bodies and hides comets & spacecraft cleanly via setSpacecraftVisible or fallback', () => {
@@ -166,19 +179,50 @@ describe('SceneEphemeris', () => {
     expect(mars.updateLOD).toHaveBeenCalledWith(camera.position, false)
     expect(comet.updateLOD).toHaveBeenCalledWith(camera.position, false)
     expect(apollo.updateLOD).toHaveBeenCalledWith(camera.position, true)
+
+    // Standing in Surface View on a moon keeps its parent planet focused for LOD
+    refreshSceneLODs({
+      camera,
+      planets: [earth, mars],
+      comets: [comet],
+      spacecrafts: [apollo],
+      focusedBody: null,
+      surfaceViewBody: moon,
+      showComets: false,
+      showSpacecrafts: false,
+    })
+    expect(earth.updateLOD).toHaveBeenLastCalledWith(camera.position, true)
+    expect(mars.updateLOD).toHaveBeenLastCalledWith(camera.position, false)
   })
 
-  it('schedules point-light shadow map redraws based on caster mask changes and moon/spacecraft cadence', () => {
+  it('schedules point-light shadow map redraws across planets, secondary moons, spacecraft, and null shadowMap', () => {
     const renderer = { shadowMap: { needsUpdate: false } } as unknown as THREE.WebGLRenderer
-    const moonMesh = new THREE.Mesh()
-    moonMesh.castShadow = true
+    const moon0Mesh = new THREE.Mesh()
+    moon0Mesh.castShadow = false
+    const moon1Mesh = new THREE.Mesh()
+    moon1Mesh.castShadow = true
     const planetMesh = new THREE.Mesh()
     planetMesh.castShadow = true
-    const earth = { mesh: planetMesh, moons: [{ mesh: moonMesh }] } as unknown as CelestialBody
+    const earth = {
+      mesh: planetMesh,
+      moons: [{ mesh: moon0Mesh }, { mesh: moon1Mesh }],
+    } as unknown as CelestialBody
     const sc = { data: { name: 'ISS' } } as unknown as Spacecraft
     const state = { shadowFrameCounter: 0, lastShadowSimTime: NaN, lastShadowCasterMask: -1 }
 
-    // First pass always triggers
+    // Guard when renderer or shadowMap is absent
+    expect(() =>
+      updatePointLightShadowSchedule({
+        renderer: undefined,
+        planets: [earth],
+        spacecrafts: [sc],
+        focusedBody: sc,
+        simTimePassed: 10,
+        state,
+      }),
+    ).not.toThrow()
+
+    // First pass always triggers (and picks up secondary moon1Mesh shadow caster)
     updatePointLightShadowSchedule({
       renderer,
       planets: [earth],
@@ -189,6 +233,7 @@ describe('SceneEphemeris', () => {
     })
     expect(renderer.shadowMap.needsUpdate).toBe(true)
     expect(state.lastShadowSimTime).toBe(10)
+    expect(state.lastShadowCasterMask & (1 << 12)).not.toBe(0)
 
     // Next frame (counter=1 < minFrameInterval=2) does not redraw even if sim moved
     renderer.shadowMap.needsUpdate = false
@@ -215,13 +260,36 @@ describe('SceneEphemeris', () => {
 
     // Caster mask change triggers immediate redraw even on counter=1
     renderer.shadowMap.needsUpdate = false
-    moonMesh.castShadow = false
+    moon1Mesh.castShadow = false
     updatePointLightShadowSchedule({
       renderer,
       planets: [earth],
       spacecrafts: [sc],
       focusedBody: null,
       simTimePassed: 10.001,
+      state,
+    })
+    expect(renderer.shadowMap.needsUpdate).toBe(true)
+
+    // Planet-only cadence requires 4 frames and >= 0.008 simTime delta
+    renderer.shadowMap.needsUpdate = false
+    for (let i = 0; i < 3; i++) {
+      updatePointLightShadowSchedule({
+        renderer,
+        planets: [earth],
+        spacecrafts: [sc],
+        focusedBody: null,
+        simTimePassed: 10.02,
+        state,
+      })
+    }
+    expect(renderer.shadowMap.needsUpdate).toBe(false)
+    updatePointLightShadowSchedule({
+      renderer,
+      planets: [earth],
+      spacecrafts: [sc],
+      focusedBody: null,
+      simTimePassed: 10.02,
       state,
     })
     expect(renderer.shadowMap.needsUpdate).toBe(true)

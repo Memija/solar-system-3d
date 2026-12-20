@@ -1,1 +1,1 @@
-export * from './Comet'
+export { Comet } from './Comet'

@@ -1,17 +1,17 @@
 import * as THREE from 'three'
 
-import type { CelestialBodyData, MoonData } from '../../../types'
+import type { CelestialBodyData, MoonData } from '../../../../types'
 import {
   fragmentShader as sunFragmentShader,
   vertexShader as sunVertexShader,
-} from '../../../utils/rendering/sun-shader'
-import { TextureGenerator } from '../../../utils/textures/texture-generator'
+} from '../../../../utils/rendering/sun-shader'
+import { TextureGenerator } from '../../../../utils/textures/texture-generator'
 import {
   applyBodyMeshScale,
   createLowBodyGeometry,
   createRingGeometry,
   getSharedAtmoLowGeo,
-} from './CelestialGeometry'
+} from '../geometry/CelestialGeometry'
 import {
   applyCelestialDarksideShader,
   applyEarthCloudsShader,

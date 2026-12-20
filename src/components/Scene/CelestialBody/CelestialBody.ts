@@ -1,21 +1,19 @@
 import * as THREE from 'three'
 
 import type { CelestialBodyData, KeplerianState, MoonData, OrbitalBasis } from '../../../types'
-import * as Effects from './CelestialEffects'
-import * as Geometry from './CelestialGeometry'
 import { updateCelestialBodyLOD } from './CelestialLod'
-import * as Materials from './CelestialMaterials'
 import * as OrbitalMath from './CelestialOrbitalMath'
-import * as Visuals from './CelestialVisuals'
+import * as Disposal from './effects/CelestialDisposal'
+import * as Effects from './effects/CelestialEffects'
+import * as Visuals from './effects/CelestialVisuals'
+import * as Geometry from './geometry/CelestialGeometry'
+import * as Materials from './materials/CelestialMaterials'
 
 export class CelestialBody {
   /** When true during fast spacecraft journey replays, planets rotate smoothly instead of strobing at multi-day/frame rates. */
   public static journeySmoothSpin: boolean = false
 
-  /**
-   * Advance the shared velocity-arrow pulse animation. Call once per frame (not per body) with the
-   * real-time delta; paused simulations pass 0 so the chevrons freeze like before.
-   */
+  /** Advance the shared velocity-arrow pulse animation once per frame with real-time delta. */
   static advanceVelocityPulse(rawDelta: number): void {
     Visuals.advanceVelocityPulse(rawDelta)
   }
@@ -26,8 +24,8 @@ export class CelestialBody {
   orbitLine: THREE.LineLoop | null = null
   angle: number
   moons: CelestialBody[] = []
-  orbitGroup: THREE.Group = new THREE.Group()
-  tiltGroup: THREE.Group = new THREE.Group()
+  orbitGroup!: THREE.Group
+  tiltGroup!: THREE.Group
   cloudMesh?: THREE.Mesh
   atmosphereMesh?: THREE.Mesh
   coronaMesh?: THREE.Mesh
@@ -154,7 +152,7 @@ export class CelestialBody {
     if (this.showLabel) {
       this.ensureLabelRendered()
     }
-    // Don't add it to tiltGroup so the label stays upright
+    // Keep label attached to orbitGroup (not tiltGroup) so it remains upright
     this.orbitGroup.add(this.labelSprite)
   }
 
@@ -238,8 +236,7 @@ export class CelestialBody {
     this.auroraMaterial = rig.material
     this.auroraMeshNorth = rig.north
     this.auroraMeshSouth = rig.south
-    this.tiltGroup.add(this.auroraMeshNorth)
-    this.tiltGroup.add(this.auroraMeshSouth)
+    this.tiltGroup.add(this.auroraMeshNorth, this.auroraMeshSouth)
   }
 
   getOrbitalSpeed(): number {
@@ -309,7 +306,7 @@ export class CelestialBody {
     OrbitalMath.applyBodyOrbitScale(this, realistic, sizeRatio)
     if (this.orbitLine) {
       this.parent.remove(this.orbitLine)
-      Effects.disposeRenderable(this.orbitLine)
+      Disposal.disposeRenderable(this.orbitLine)
       this.orbitLine = null
     }
     if (this.data.distance !== 0) {
@@ -521,8 +518,10 @@ export class CelestialBody {
   }
 
   dispose(): void {
-    Effects.disposeCelestialResources(this, this.highGeometry, this.lowGeometry)
+    Disposal.disposeCelestialResources(this, this.highGeometry, this.lowGeometry)
     this.highGeometry = null
     this.lowGeometry = null
+    this.labelRendered = false
+    this.velocityLabelRendered = false
   }
 }

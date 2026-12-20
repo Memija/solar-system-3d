@@ -7,13 +7,14 @@ import {
   getOrbitalBasis,
   type KeplerianStateParams,
 } from '../../../utils/astronomy/math-utils'
-import { updateVelocityVectorRig } from './CelestialVisuals'
+import { updateVelocityVectorRig } from './effects/CelestialVisuals'
 
 export const AU_SCENE_SCALE = 130
 export const REALISTIC_RADIUS_FACTOR = 0.005536
 export const ORBIT_SPEED_MULTIPLIER = 0.5
 
 const TWO_PI = Math.PI * 2
+const DEG_TO_RAD = Math.PI / 180
 const DAYS_PER_SIM_CYCLE = 365.25 / (Math.PI * 4)
 const HAUMEA_ROTATION_DAYS = 0.16314
 
@@ -32,9 +33,16 @@ export function createOrbitalBasis(data: CelestialBodyData | MoonData): OrbitalB
 }
 
 export function computeInitialAngle(data: CelestialBodyData | MoonData): number {
-  return 'baseLongitude' in data && typeof data.baseLongitude === 'number'
-    ? data.baseLongitude
-    : THREE.MathUtils.seededRandom() * TWO_PI
+  if ('baseLongitude' in data && typeof data.baseLongitude === 'number') {
+    return data.baseLongitude
+  }
+  // Deterministic phase spread from body name when baseLongitude is omitted
+  let hash = 2166136261
+  for (let i = 0; i < data.name.length; i++) {
+    hash ^= data.name.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (((hash >>> 0) % 10000) / 10000) * TWO_PI
 }
 
 export function getOrbitDirection(data: CelestialBodyData | MoonData): number {
@@ -191,7 +199,7 @@ export function createTiltGroup(axialTilt: number | undefined): THREE.Group {
   // Group to handle axial tilt in J2000 Ecliptic frame (+X = Vernal Equinox, -Z = June Solstice direction)
   const tiltGroup = new THREE.Group()
   if (axialTilt !== undefined) {
-    tiltGroup.rotation.x = -THREE.MathUtils.degToRad(axialTilt)
+    tiltGroup.rotation.x = -axialTilt * DEG_TO_RAD
   }
   tiltGroup.matrixAutoUpdate = false
   tiltGroup.updateMatrix?.()
@@ -238,7 +246,8 @@ export function computeRealisticScale(
   const displayRadius = data.displayRadius ?? data.radius
   // 1 displayRadius (Earth) = 6371 km. 1 AU = 149597870 km. 1 AU in scene = 130 units.
   const realisticRadius = displayRadius * REALISTIC_RADIUS_FACTOR * sizeRatio
-  const scale = realistic ? realisticRadius / data.radius : 1.0
+  const safeRadius = Math.max(data.radius, 1e-6)
+  const scale = realistic ? realisticRadius / safeRadius : 1.0
   const currentRadius = realistic ? realisticRadius : data.radius
   return { scale, currentRadius }
 }
