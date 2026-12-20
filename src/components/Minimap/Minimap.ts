@@ -1,9 +1,23 @@
-import * as THREE from 'three'
-
 import { i18n } from '../../i18n'
 import { PreferencesManager } from '../../store/preferences-manager'
 import { isMobileViewport } from '../../utils/ui/device-capabilities'
 import type { SceneManager } from '../Scene/SceneManager'
+import { MinimapRenderer } from './MinimapRenderer'
+
+const LANDSCAPE_SHORT_HEIGHT_PX = 500
+const MOBILE_BREAKPOINT_PX = 768
+const SIZE_LANDSCAPE_SHORT_PX = 100
+const SIZE_COMPACT_PX = 130
+const SIZE_DESKTOP_PX = 210
+const DEFAULT_MAX_DISTANCE = 850
+const REALISTIC_MAX_DISTANCE = 5850
+const MAX_DPR = 2
+const FRAME_THROTTLE_MS = 42
+const SWEEP_SPEED_RAD = 0.055
+const RADAR_CLICK_INSET_PX = 10
+const MIN_CAMERA_Y_THRESHOLD = 10
+const MIN_CAMERA_Y_SCHEMATIC = 100
+const MIN_CAMERA_Y_REALISTIC = 150
 
 export class Minimap {
   canvas: HTMLCanvasElement
@@ -13,74 +27,31 @@ export class Minimap {
   maxDistance: number
   sweepAngle: number = 0
   public isVisible: boolean = true
-  private static readonly _tempPos = new THREE.Vector3()
-  private static readonly _camDir = new THREE.Vector3()
-  private static readonly _radarPt = { rx: 0, ry: 0 }
-  private static readonly _hexCache = new Map<number, { solid: string; glow: string }>()
+
+  private readonly renderer = new MinimapRenderer()
   private readonly onPointerDownBound: (e: PointerEvent) => void
   private readonly onResizeBound: () => void
   private unregisterI18n: (() => void) | null = null
   private lastDrawTime: number = -1
-  private reducedMotion: boolean = false
-  private staticCanvas: HTMLCanvasElement | null = null
-  private staticCtx: CanvasRenderingContext2D | null = null
-  private staticCacheKey: string = ''
-  private cachedBeamGrad: CanvasGradient | null = null
-  private cachedBeamGradKey: string = ''
-
-  getEffectiveSize(): number {
-    if (typeof window !== 'undefined') {
-      if (
-        window.innerHeight > 0 &&
-        window.innerHeight <= 500 &&
-        window.innerWidth > window.innerHeight
-      ) {
-        return 100
-      }
-      if (window.innerWidth > 0 && window.innerWidth <= 768) {
-        return 130
-      }
-    }
-    return 210
-  }
-
-  private getEffectiveMaxDistance(): number {
-    return this.sceneManager.realisticDistances ? 5850 : this.maxDistance
-  }
-
-  private getCanvasDpr(): number {
-    return typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1
-  }
-
-  resize(newSize: number): void {
-    this.size = newSize
-    const dpr = this.getCanvasDpr()
-    this.canvas.width = this.size * dpr
-    this.canvas.height = this.size * dpr
-    this.canvas.style.width = `${this.size}px`
-    this.canvas.style.height = `${this.size}px`
-    this.lastDrawTime = -1
-  }
+  private readonly reducedMotion: boolean = false
+  private isDisposed: boolean = false
 
   constructor(sceneManager: SceneManager, container: HTMLElement) {
     this.sceneManager = sceneManager
     this.size = this.getEffectiveSize()
-    this.maxDistance = 850
+    this.maxDistance = DEFAULT_MAX_DISTANCE
     this.isVisible = PreferencesManager.get('minimap')
 
-    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    if (typeof window.matchMedia === 'function') {
       this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     }
 
-    const dpr = this.getCanvasDpr()
     this.canvas = document.createElement('canvas')
-    this.canvas.width = this.size * dpr
-    this.canvas.height = this.size * dpr
-    this.canvas.style.width = `${this.size}px`
-    this.canvas.style.height = `${this.size}px`
     this.canvas.className = 'minimap-radar'
-    this.canvas.style.pointerEvents = 'auto'
+    this.canvas.setAttribute('role', 'img')
+    this.syncAccessibleLabel()
     this.canvas.style.display = this.isVisible ? 'block' : 'none'
+    this.resize(this.size)
 
     const ctx = this.canvas.getContext('2d')
     if (!ctx) {
@@ -93,12 +64,14 @@ export class Minimap {
     this.onPointerDownBound = (e: PointerEvent) => this.onPointerDown(e)
     this.onResizeBound = () => {
       const eff = this.getEffectiveSize()
-      if (this.size !== eff) {
+      const expectedWidth = Math.round(eff * this.getCanvasDpr())
+      if (this.size !== eff || this.canvas.width !== expectedWidth) {
         this.resize(eff)
       }
     }
 
     this.unregisterI18n = i18n.onLanguageChange(() => {
+      this.syncAccessibleLabel()
       this.lastDrawTime = -1
       if (this.isVisible) {
         this.update()
@@ -106,36 +79,78 @@ export class Minimap {
     })
 
     this.canvas.addEventListener('pointerdown', this.onPointerDownBound)
-    if (typeof window !== 'undefined') {
-      window.addEventListener('resize', this.onResizeBound)
+    window.addEventListener('resize', this.onResizeBound, { passive: true })
+  }
+
+  private syncAccessibleLabel(): void {
+    this.canvas.setAttribute('aria-label', i18n.t('controls.showMinimap'))
+  }
+
+  getEffectiveSize(): number {
+    if (
+      window.innerHeight > 0 &&
+      window.innerHeight <= LANDSCAPE_SHORT_HEIGHT_PX &&
+      window.innerWidth > window.innerHeight
+    ) {
+      return SIZE_LANDSCAPE_SHORT_PX
     }
+    if (window.innerWidth > 0 && window.innerWidth <= MOBILE_BREAKPOINT_PX) {
+      return SIZE_COMPACT_PX
+    }
+    return SIZE_DESKTOP_PX
+  }
+
+  private getEffectiveMaxDistance(): number {
+    return this.sceneManager.realisticDistances ? REALISTIC_MAX_DISTANCE : this.maxDistance
+  }
+
+  private getCanvasDpr(): number {
+    return Math.min(Math.max(window.devicePixelRatio || 1, 1), MAX_DPR)
+  }
+
+  resize(newSize: number): void {
+    this.size = newSize
+    const dpr = this.getCanvasDpr()
+    const backingSize = Math.round(this.size * dpr)
+    this.canvas.width = backingSize
+    this.canvas.height = backingSize
+    this.canvas.style.width = `${this.size}px`
+    this.canvas.style.height = `${this.size}px`
+    this.lastDrawTime = -1
   }
 
   dispose(): void {
-    this.canvas.removeEventListener('pointerdown', this.onPointerDownBound)
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('resize', this.onResizeBound)
+    if (this.isDisposed) {
+      return
     }
+    this.isDisposed = true
+
+    this.canvas.removeEventListener('pointerdown', this.onPointerDownBound)
+    window.removeEventListener('resize', this.onResizeBound)
     if (this.unregisterI18n) {
       this.unregisterI18n()
       this.unregisterI18n = null
     }
+    this.renderer.dispose()
     if (this.canvas.parentElement) {
       this.canvas.parentElement.removeChild(this.canvas)
     }
   }
 
   onPointerDown(event: PointerEvent): void {
-    if (!this.isVisible || isMobileViewport()) {
+    if (this.isDisposed || !this.isVisible || isMobileViewport()) {
       return
     }
     event.stopPropagation()
 
     const rect = this.canvas.getBoundingClientRect()
+    const radius = rect.width / 2
+    if (radius <= 0) {
+      return
+    }
+
     const x = event.clientX - rect.left
     const y = event.clientY - rect.top
-
-    const radius = rect.width / 2
     const cx = radius
     const cy = radius
 
@@ -145,15 +160,17 @@ export class Minimap {
     }
 
     const effectiveMax = this.getEffectiveMaxDistance()
-    const scale = effectiveMax / Math.max(1, radius - 10)
+    const scale = effectiveMax / Math.max(1, radius - RADAR_CLICK_INSET_PX)
     const x3d = (x - cx) * scale
     const z3d = (y - cy) * scale
 
     this.sceneManager.detachCamera()
 
-    const minHeight = this.sceneManager.realisticDistances ? 150 : 100
+    const minHeight = this.sceneManager.realisticDistances
+      ? MIN_CAMERA_Y_REALISTIC
+      : MIN_CAMERA_Y_SCHEMATIC
     let currentY = this.sceneManager.camera.position.y
-    if (currentY < 10) {
+    if (currentY < MIN_CAMERA_Y_THRESHOLD) {
       currentY = minHeight
     }
 
@@ -164,6 +181,9 @@ export class Minimap {
   }
 
   setVisible(visible: boolean): void {
+    if (this.isDisposed) {
+      return
+    }
     this.isVisible = visible
     this.canvas.style.display = visible ? 'block' : 'none'
     this.lastDrawTime = -1
@@ -174,272 +194,29 @@ export class Minimap {
     this.lastDrawTime = -1
   }
 
-  private renderStaticBackdrop(
-    targetCtx: CanvasRenderingContext2D,
-    width: number,
-    height: number,
-    dpr: number,
-  ): void {
-    const cx = width / 2
-    const cy = height / 2
-
-    targetCtx.clearRect(0, 0, width, height)
-
-    const sweepGrad = targetCtx.createRadialGradient(cx, cy, 0, cx, cy, cx)
-    sweepGrad.addColorStop(0, 'rgba(56, 189, 248, 0.03)')
-    sweepGrad.addColorStop(0.7, 'rgba(56, 189, 248, 0.06)')
-    sweepGrad.addColorStop(1, 'rgba(129, 140, 248, 0.13)')
-    targetCtx.fillStyle = sweepGrad
-    targetCtx.beginPath()
-    targetCtx.arc(cx, cy, cx - 2 * dpr, 0, Math.PI * 2)
-    targetCtx.fill()
-
-    targetCtx.save()
-    const outerR = cx - 3 * dpr
-    for (let deg = 0; deg < 360; deg += 15) {
-      if (deg % 90 === 0) {
-        continue
-      }
-      const rad = (deg * Math.PI) / 180
-      const isMajor = deg % 45 === 0
-      const tickLen = (isMajor ? 5 : 2.5) * dpr
-      const cosR = Math.cos(rad)
-      const sinR = Math.sin(rad)
-      targetCtx.beginPath()
-      targetCtx.moveTo(cx + cosR * (outerR - tickLen), cy + sinR * (outerR - tickLen))
-      targetCtx.lineTo(cx + cosR * outerR, cy + sinR * outerR)
-      targetCtx.strokeStyle = isMajor ? 'rgba(125, 211, 252, 0.45)' : 'rgba(56, 189, 248, 0.22)'
-      targetCtx.lineWidth = (isMajor ? 1.2 : 0.8) * dpr
-      targetCtx.stroke()
-    }
-    targetCtx.restore()
-
-    const unitAU = i18n.t('measurement.unitAU') || 'AU'
-    const showDesktopRings = this.size >= 160
-    const showCompactMidRing = this.size >= 115 && this.size < 160
-    targetCtx.fillStyle = 'rgba(186, 230, 253, 0.78)'
-    targetCtx.font = `600 ${8.5 * dpr}px "JetBrains Mono", "Orbitron", monospace`
-    targetCtx.textAlign = 'center'
-    for (let i = 1; i <= 4; i++) {
-      const r = (cx * i) / 4.2
-      targetCtx.beginPath()
-      targetCtx.arc(cx, cy, r, 0, Math.PI * 2)
-      targetCtx.strokeStyle = i === 4 ? 'rgba(56, 189, 248, 0.4)' : 'rgba(56, 189, 248, 0.18)'
-      targetCtx.lineWidth = 1 * dpr
-      targetCtx.stroke()
-
-      if ((showDesktopRings && i <= 3) || (showCompactMidRing && i === 2)) {
-        targetCtx.fillText(`${i * 10} ${unitAU}`, cx, cy - r + 10 * dpr)
-      }
-    }
-
-    targetCtx.strokeStyle = 'rgba(56, 189, 248, 0.18)'
-    targetCtx.lineWidth = 1 * dpr
-    targetCtx.beginPath()
-    targetCtx.moveTo(cx, 16 * dpr)
-    targetCtx.lineTo(cx, height - 16 * dpr)
-    targetCtx.moveTo(16 * dpr, cy)
-    targetCtx.lineTo(width - 16 * dpr, cy)
-    targetCtx.stroke()
-
-    targetCtx.fillStyle = 'rgba(224, 242, 254, 0.9)'
-    targetCtx.font = `bold ${8.5 * dpr}px "Exo 2", "Space Grotesk", sans-serif`
-    targetCtx.textAlign = 'center'
-    targetCtx.textBaseline = 'middle'
-    targetCtx.fillText(i18n.t('ui.compassN') || 'N', cx, 9.5 * dpr)
-    targetCtx.fillText(i18n.t('ui.compassS') || 'S', cx, height - 9.5 * dpr)
-    targetCtx.fillText(i18n.t('ui.compassW') || 'W', 9.5 * dpr, cy)
-    targetCtx.fillText(i18n.t('ui.compassE') || 'E', width - 9.5 * dpr, cy)
-  }
-
-  private drawBackdrop(
-    ctx: CanvasRenderingContext2D,
-    width: number,
-    height: number,
-    dpr: number,
-  ): void {
-    const cacheKey = `${width}x${height}:${dpr}:${i18n.currentLanguage}`
-    if (typeof ctx.drawImage !== 'function' || typeof document === 'undefined') {
-      this.renderStaticBackdrop(ctx, width, height, dpr)
-      return
-    }
-    if (!this.staticCanvas) {
-      this.staticCanvas = document.createElement('canvas')
-      this.staticCtx = this.staticCanvas.getContext('2d')
-    }
-    if (!this.staticCtx) {
-      this.renderStaticBackdrop(ctx, width, height, dpr)
-      return
-    }
-    if (this.staticCacheKey !== cacheKey) {
-      this.staticCanvas.width = width
-      this.staticCanvas.height = height
-      this.renderStaticBackdrop(this.staticCtx, width, height, dpr)
-      this.staticCacheKey = cacheKey
-    }
-    ctx.drawImage(this.staticCanvas, 0, 0)
-  }
-
-  private drawSweepBeam(ctx: CanvasRenderingContext2D, cx: number, cy: number, dpr: number): void {
-    ctx.save()
-    ctx.beginPath()
-    ctx.moveTo(cx, cy)
-    ctx.arc(cx, cy, cx - 4 * dpr, this.sweepAngle - 0.5, this.sweepAngle)
-    ctx.closePath()
-    const beamKey = `${cx}:${cy}`
-    if (!this.cachedBeamGrad || this.cachedBeamGradKey !== beamKey) {
-      const beamGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, cx)
-      beamGrad.addColorStop(0, 'rgba(56, 189, 248, 0.0)')
-      beamGrad.addColorStop(0.65, 'rgba(56, 189, 248, 0.12)')
-      beamGrad.addColorStop(1, 'rgba(125, 211, 252, 0.24)')
-      this.cachedBeamGrad = beamGrad
-      this.cachedBeamGradKey = beamKey
-    }
-    ctx.fillStyle = this.cachedBeamGrad
-    ctx.fill()
-
-    ctx.beginPath()
-    ctx.moveTo(cx, cy)
-    ctx.lineTo(
-      cx + Math.cos(this.sweepAngle) * (cx - 4 * dpr),
-      cy + Math.sin(this.sweepAngle) * (cy - 4 * dpr),
-    )
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.82)'
-    ctx.lineWidth = 1.4 * dpr
-    ctx.stroke()
-    ctx.restore()
-  }
-
   update(): void {
-    if (!this.isVisible || isMobileViewport()) {
+    if (this.isDisposed || !this.isVisible || isMobileViewport()) {
       return
     }
 
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
-    if (this.lastDrawTime >= 0 && now - this.lastDrawTime < 42) {
+    if (this.lastDrawTime >= 0 && now - this.lastDrawTime < FRAME_THROTTLE_MS) {
       return
     }
     this.lastDrawTime = now
 
-    const ctx = this.context
-    const dpr = this.getCanvasDpr()
-    const width = this.size * dpr
-    const height = this.size * dpr
-    const cx = width / 2
-    const cy = height / 2
-    const effectiveMax = this.getEffectiveMaxDistance()
-
-    ctx.clearRect(0, 0, width, height)
-
     if (!this.reducedMotion) {
-      this.sweepAngle = (this.sweepAngle + 0.055) % (Math.PI * 2)
+      this.sweepAngle = (this.sweepAngle + SWEEP_SPEED_RAD) % (Math.PI * 2)
     }
 
-    this.drawBackdrop(ctx, width, height, dpr)
-
-    if (!this.reducedMotion) {
-      this.drawSweepBeam(ctx, cx, cy, dpr)
-    }
-
-    const usableRadius = cx - 10 * dpr
-    const radarScale = usableRadius / effectiveMax
-    const mapToRadar = (x3d: number, z3d: number) => {
-      let dx = x3d * radarScale
-      let dy = z3d * radarScale
-      const distSq = dx * dx + dy * dy
-      if (distSq > usableRadius * usableRadius) {
-        const invDist = usableRadius / Math.sqrt(distSq)
-        dx *= invDist
-        dy *= invDist
-      }
-      Minimap._radarPt.rx = cx + dx
-      Minimap._radarPt.ry = cy + dy
-      return Minimap._radarPt
-    }
-
-    this.sceneManager.planets.forEach((planet) => {
-      if (planet.data.isDwarfPlanet && !this.sceneManager.showDwarfPlanets) {
-        return
-      }
-
-      const pos = planet.orbitGroup.position
-      const pt = mapToRadar(pos.x, pos.z)
-      const isSun = planet.data.name === 'Sun'
-      const isFocused = this.sceneManager.focusedBody === planet
-      let colorEntry = Minimap._hexCache.get(planet.data.color)
-      if (!colorEntry) {
-        const solid = '#' + planet.data.color.toString(16).padStart(6, '0')
-        colorEntry = { solid, glow: solid + '44' }
-        Minimap._hexCache.set(planet.data.color, colorEntry)
-      }
-
-      ctx.beginPath()
-      ctx.arc(pt.rx, pt.ry, (isSun ? 7.5 : isFocused ? 6 : 4.2) * dpr, 0, Math.PI * 2)
-      ctx.fillStyle = isSun ? 'rgba(251, 191, 36, 0.38)' : colorEntry.glow
-      ctx.fill()
-
-      if (isFocused && !isSun) {
-        ctx.beginPath()
-        ctx.arc(pt.rx, pt.ry, 6.5 * dpr, 0, Math.PI * 2)
-        ctx.strokeStyle = 'rgba(125, 211, 252, 0.92)'
-        ctx.lineWidth = 1 * dpr
-        ctx.stroke()
-      }
-
-      ctx.beginPath()
-      ctx.arc(pt.rx, pt.ry, (isSun ? 4.5 : 2.6) * dpr, 0, Math.PI * 2)
-      ctx.fillStyle = colorEntry.solid
-      ctx.fill()
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)'
-      ctx.lineWidth = 0.8 * dpr
-      ctx.stroke()
+    this.renderer.drawFrame({
+      ctx: this.context,
+      sceneManager: this.sceneManager,
+      size: this.size,
+      dpr: this.getCanvasDpr(),
+      effectiveMaxDistance: this.getEffectiveMaxDistance(),
+      sweepAngle: this.sweepAngle,
+      reducedMotion: this.reducedMotion,
     })
-
-    if (this.sceneManager.showComets) {
-      ctx.fillStyle = '#67e8f9'
-      this.sceneManager.comets.forEach((comet) => {
-        comet.orbitGroup.getWorldPosition(Minimap._tempPos)
-        const pt = mapToRadar(Minimap._tempPos.x, Minimap._tempPos.z)
-        ctx.beginPath()
-        ctx.arc(pt.rx, pt.ry, 2.1 * dpr, 0, Math.PI * 2)
-        ctx.fill()
-      })
-    }
-
-    if (this.sceneManager.showSpacecrafts) {
-      ctx.fillStyle = '#f59e0b'
-      this.sceneManager.spacecrafts.forEach((sc) => {
-        if (sc.baseGroup && !sc.baseGroup.visible) {
-          return
-        }
-        sc.mesh.getWorldPosition(Minimap._tempPos)
-        const pt = mapToRadar(Minimap._tempPos.x, Minimap._tempPos.z)
-        ctx.beginPath()
-        ctx.arc(pt.rx, pt.ry, 1.8 * dpr, 0, Math.PI * 2)
-        ctx.fill()
-      })
-    }
-
-    const camPos = this.sceneManager.camera.position
-    const camPt = mapToRadar(camPos.x, camPos.z)
-    this.sceneManager.camera.getWorldDirection(Minimap._camDir)
-    const angle = Math.atan2(Minimap._camDir.z, Minimap._camDir.x)
-    const coneLength = 22 * dpr
-    const fovRad = THREE.MathUtils.degToRad(this.sceneManager.camera.fov)
-
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.25)'
-    ctx.beginPath()
-    ctx.moveTo(camPt.rx, camPt.ry)
-    ctx.arc(camPt.rx, camPt.ry, coneLength, angle - fovRad / 2, angle + fovRad / 2)
-    ctx.lineTo(camPt.rx, camPt.ry)
-    ctx.fill()
-
-    ctx.beginPath()
-    ctx.arc(camPt.rx, camPt.ry, 3.5 * dpr, 0, Math.PI * 2)
-    ctx.fillStyle = '#38bdf8'
-    ctx.fill()
-    ctx.strokeStyle = '#ffffff'
-    ctx.lineWidth = 1 * dpr
-    ctx.stroke()
   }
 }

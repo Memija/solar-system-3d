@@ -8,6 +8,7 @@ canvas.minimap-radar {
   bottom: 20px;
   right: 20px;
   z-index: $z-ui;
+  pointer-events: auto;
   border-radius: 50% !important;
   border: 1.5px solid rgba(56, 189, 248, 0.55) !important;
   background: radial-gradient(

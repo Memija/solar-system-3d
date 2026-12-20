@@ -177,17 +177,111 @@ describe('Minimap', () => {
     expect(sceneManager.detachCamera).toHaveBeenCalledTimes(1)
   })
 
-  it('re-renders on language change and detaches cleanly on dispose', () => {
+  it('re-renders and updates aria-label on language change and detaches cleanly on dispose', () => {
     minimap = new Minimap(sceneManager, container)
+    expect(minimap.canvas.getAttribute('role')).toBe('img')
+    expect(minimap.canvas.getAttribute('aria-label')).toBe(i18n.t('controls.showMinimap'))
+
     const updateSpy = vi.spyOn(minimap, 'update')
 
     i18n.setLanguage('de')
     expect(updateSpy).toHaveBeenCalled()
+    expect(minimap.canvas.getAttribute('aria-label')).toBe(i18n.t('controls.showMinimap'))
 
     minimap.dispose()
+    minimap.dispose()
     expect(container.querySelector('canvas.minimap-radar')).toBeNull()
+
+    // Post-dispose calls are safe no-ops
+    minimap.setVisible(false)
+    minimap.update()
+    minimap.onPointerDown({
+      clientX: 105,
+      clientY: 105,
+      stopPropagation: vi.fn(),
+    } as unknown as PointerEvent)
+
     minimap = null
     i18n.setLanguage('en')
+  })
+
+  it('handles reduced motion, realistic minHeight, zero-sized rect, DPR resize, and missing 2D context', () => {
+    const originalMatchMedia = window.matchMedia
+    const originalDpr = window.devicePixelRatio
+    try {
+      window.matchMedia = vi.fn((query: string) => ({
+        matches: query.includes('prefers-reduced-motion'),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })) as unknown as typeof window.matchMedia
+
+      minimap = new Minimap(sceneManager, container)
+      minimap.update()
+      expect(minimap.sweepAngle).toBe(0)
+
+      // Zero-width bounding rect is ignored cleanly
+      vi.spyOn(minimap.canvas, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 0,
+        height: 0,
+        right: 0,
+        bottom: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      })
+      minimap.onPointerDown({
+        clientX: 0,
+        clientY: 0,
+        stopPropagation: vi.fn(),
+      } as unknown as PointerEvent)
+      expect(sceneManager.detachCamera).not.toHaveBeenCalled()
+
+      // Realistic distances uses 150 minHeight
+      vi.spyOn(minimap.canvas, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 210,
+        height: 210,
+        right: 210,
+        bottom: 210,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      })
+      sceneManager.realisticDistances = true
+      sceneManager.camera.position.y = 5
+      minimap.onPointerDown({
+        clientX: 105,
+        clientY: 105,
+        stopPropagation: vi.fn(),
+      } as unknown as PointerEvent)
+      expect(sceneManager.camera.position.y).toBe(150)
+
+      // Monitor DPR transition updates canvas backing resolution on resize
+      Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true })
+      window.dispatchEvent(new Event('resize'))
+      expect(minimap.canvas.width).toBe(420)
+
+      minimap.dispose()
+      minimap = null
+
+      // Missing 2D context throws explicit error
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+      expect(() => new Minimap(sceneManager, container)).toThrow(
+        'Could not get 2D context for minimap',
+      )
+    } finally {
+      window.matchMedia = originalMatchMedia
+      Object.defineProperty(window, 'devicePixelRatio', { value: originalDpr, configurable: true })
+      vi.restoreAllMocks()
+    }
   })
 
   it('skips canvas redraws and pointer interactions on mobile viewports', () => {

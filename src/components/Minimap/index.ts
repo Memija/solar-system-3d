@@ -1,1 +1,1 @@
-export * from './Minimap'
+export { Minimap } from './Minimap'
