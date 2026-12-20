@@ -1,22 +1,22 @@
-import { getSettingOptionInfo } from '../../data/setting-options-data'
-import { i18n } from '../../i18n'
-import type { ControlCenterTab } from '../../types'
+import { getSettingOptionInfo } from '../../../data/setting-options-data'
+import { i18n } from '../../../i18n'
+import type { ControlCenterTab } from '../../../types'
 import {
   isKeyboardShortcutsUiSupported,
   isMobileViewport,
-} from '../../utils/ui/device-capabilities'
-import { stripLeadingEmoji } from '../../utils/ui/svg-icons'
-import { stripShortcutFromLabel } from '../Header'
-import type { SceneManager } from '../Scene/SceneManager'
-import type { UIManager } from '../UIManager'
-import { formatTourSpeedText } from './ControlCenterSystemTabs'
+} from '../../../utils/ui/device-capabilities'
+import { stripLeadingEmoji } from '../../../utils/ui/svg-icons'
+import { stripShortcutFromLabel } from '../../Header'
+import type { SceneManager } from '../../Scene/SceneManager'
+import type { UIManager } from '../../UIManager'
 import {
   cleanControlLabel,
   CONTROL_CENTER_DEFAULT_TIME_SCALE,
   CONTROL_CENTER_SPEED_PRESETS,
+  formatTourSpeedText,
   getQuickTargetChipLabel,
   updateHeaderSlots,
-} from './ControlCenterTabs'
+} from '../panels/ControlCenterPanelHelpers'
 
 export interface ControlCenterSyncState {
   uiManager: UIManager
@@ -125,7 +125,7 @@ export function syncControlCenterSwitches(state: ControlCenterSyncState): void {
   setChecked('telemetry', state.uiManager?.performanceMonitor?.getVisible() || false)
   setChecked('measureMode', Boolean(sm.measureMode ?? false))
   setChecked('audio', Boolean(state.uiManager?.audioManager?.getAudioEnabled?.()))
-  setChecked('fullscreen', typeof document !== 'undefined' && Boolean(document.fullscreenElement))
+  setChecked('fullscreen', Boolean(document.fullscreenElement))
 
   const tourInterval = sm.tourInterval || 12
   if (state.tourSliderEl) {

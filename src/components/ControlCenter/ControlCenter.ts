@@ -4,22 +4,23 @@ import { svgIcon } from '../../utils/ui/svg-icons'
 import { isLazyModalOpen } from '../Modal'
 import type { SceneManager } from '../Scene/SceneManager'
 import type { UIManager } from '../UIManager'
-import type { ControlCenterSyncState } from './ControlCenterSync'
+import { createCameraPanel, createOpticsPanel } from './panels/ControlCenterCameraOpticsPanels'
+import {
+  createLayersPanel,
+  createTargetPanel,
+  createTimePanel,
+} from './panels/ControlCenterNavPanels'
+import type { ControlCenterPanelContext } from './panels/ControlCenterPanelHelpers'
+import { CONTROL_CENTER_DEFAULT_TIME_SCALE } from './panels/ControlCenterPanelHelpers'
+import { createSystemPanel } from './panels/ControlCenterSystemPanel'
+import type { ControlCenterSyncState } from './sync/ControlCenterSync'
 import {
   getControlCenterTabLabel,
   syncControlCenterSwitches,
   syncControlCenterTimePanel,
   updateControlCenterTranslations,
-} from './ControlCenterSync'
-import { createCameraPanel, createOpticsPanel, createSystemPanel } from './ControlCenterSystemTabs'
-import type { ControlCenterPanelContext } from './ControlCenterTabs'
-import {
-  CONTROL_CENTER_DEFAULT_TIME_SCALE,
-  createLayersPanel,
-  createTargetPanel,
-  createTimePanel,
-} from './ControlCenterTabs'
-import { ControlCenterTooltipController } from './ControlCenterTooltip'
+} from './sync/ControlCenterSync'
+import { ControlCenterTooltipController } from './sync/ControlCenterTooltip'
 
 export type { ControlCenterTab }
 
@@ -27,7 +28,16 @@ export interface ControlCenterOptions {
   lazyPanels?: boolean
 }
 
-const TAB_ORDER: ControlCenterTab[] = ['target', 'time', 'layers', 'camera', 'optics', 'system']
+const TAB_CONFIGS: ReadonlyArray<{ id: ControlCenterTab; icon: SvgIconName }> = [
+  { id: 'target', icon: 'target' },
+  { id: 'time', icon: 'time' },
+  { id: 'layers', icon: 'layers' },
+  { id: 'camera', icon: 'camera' },
+  { id: 'optics', icon: 'optics' },
+  { id: 'system', icon: 'system' },
+]
+
+const TAB_ORDER: readonly ControlCenterTab[] = TAB_CONFIGS.map((cfg) => cfg.id)
 
 export class ControlCenter {
   uiManager: UIManager
@@ -36,6 +46,7 @@ export class ControlCenter {
 
   private readonly _drawerElement: HTMLElement
   private panelsBuilt: boolean = false
+  private isDisposed: boolean = false
   backdropElement: HTMLElement
   activeTab: ControlCenterTab = 'target'
   isOpen: boolean = false
@@ -74,8 +85,7 @@ export class ControlCenter {
     this.backdropElement = this.createBackdrop()
     this._drawerElement = this.createDrawerShell()
 
-    this.uiContainer.appendChild(this.backdropElement)
-    this.uiContainer.appendChild(this._drawerElement)
+    this.uiContainer.append(this.backdropElement, this._drawerElement)
 
     if (!options?.lazyPanels) {
       this.ensurePanelsBuilt()
@@ -122,7 +132,7 @@ export class ControlCenter {
   }
 
   private ensurePanelsBuilt(): void {
-    if (this.panelsBuilt) {
+    if (this.panelsBuilt || this.isDisposed) {
       return
     }
     this.panelsBuilt = true
@@ -137,17 +147,15 @@ export class ControlCenter {
     const mainTitle = document.createElement('h2')
     mainTitle.className = 'drawer-main-title'
     mainTitle.textContent = i18n.t('controls.drawerTitle') || 'Observatory Command'
-    titleGroup.appendChild(mainTitle)
     this.mainTitleEl = mainTitle
 
     const subTitle = document.createElement('span')
     subTitle.className = 'drawer-sub-title'
     subTitle.textContent =
       i18n.t('controls.drawerSubtitle') || 'Unified Celestial Simulation Controls'
-    titleGroup.appendChild(subTitle)
     this.subTitleEl = subTitle
 
-    header.appendChild(titleGroup)
+    titleGroup.append(mainTitle, subTitle)
 
     const closeBtn = document.createElement('button')
     closeBtn.className = 'drawer-close-btn'
@@ -155,11 +163,9 @@ export class ControlCenter {
     closeBtn.setAttribute('aria-label', i18n.t('ui.close') || 'Close Menu')
     closeBtn.innerHTML = svgIcon('close')
     closeBtn.onclick = () => this.close()
-    header.appendChild(closeBtn)
     this.closeBtnEl = closeBtn
 
-    drawer.appendChild(header)
-    drawer.appendChild(this.createTabsStrip())
+    header.append(titleGroup, closeBtn)
 
     const body = document.createElement('div')
     body.className = 'drawer-body'
@@ -185,12 +191,14 @@ export class ControlCenter {
       },
     }
 
-    body.appendChild(createTargetPanel(panelCtx))
-    body.appendChild(createTimePanel(panelCtx))
-    body.appendChild(createLayersPanel(panelCtx))
-    body.appendChild(createCameraPanel(panelCtx))
-    body.appendChild(createOpticsPanel(panelCtx))
-    body.appendChild(createSystemPanel(panelCtx))
+    body.append(
+      createTargetPanel(panelCtx),
+      createTimePanel(panelCtx),
+      createLayersPanel(panelCtx),
+      createCameraPanel(panelCtx),
+      createOpticsPanel(panelCtx),
+      createSystemPanel(panelCtx),
+    )
 
     drawer.addEventListener('scroll', () => this.hideOptionTooltip(), { passive: true })
     body.addEventListener('scroll', () => this.hideOptionTooltip(), { passive: true })
@@ -200,7 +208,7 @@ export class ControlCenter {
       }
     })
 
-    drawer.appendChild(body)
+    drawer.append(header, this.createTabsStrip(), body)
     this.syncTimePanel()
     this.syncSwitches()
     if (this.uiManager?.cameraTarget) {
@@ -213,16 +221,7 @@ export class ControlCenter {
     tabsStrip.className = 'drawer-tabs-strip'
     tabsStrip.setAttribute('role', 'tablist')
 
-    const tabsConfig: Array<{ id: ControlCenterTab; icon: SvgIconName }> = [
-      { id: 'target', icon: 'target' },
-      { id: 'time', icon: 'time' },
-      { id: 'layers', icon: 'layers' },
-      { id: 'camera', icon: 'camera' },
-      { id: 'optics', icon: 'optics' },
-      { id: 'system', icon: 'system' },
-    ]
-
-    tabsConfig.forEach((cfg) => {
+    for (const cfg of TAB_CONFIGS) {
       const btn = document.createElement('button')
       btn.type = 'button'
       const isSelected = cfg.id === this.activeTab
@@ -236,21 +235,21 @@ export class ControlCenter {
 
       const iconSpan = document.createElement('span')
       iconSpan.className = 'tab-icon'
+      iconSpan.setAttribute('aria-hidden', 'true')
       iconSpan.innerHTML = svgIcon(cfg.icon)
-      btn.appendChild(iconSpan)
 
       const labelSpan = document.createElement('span')
       labelSpan.className = 'tab-label'
       const label = getControlCenterTabLabel(cfg.id)
       labelSpan.textContent = label
-      btn.appendChild(labelSpan)
 
+      btn.append(iconSpan, labelSpan)
       btn.title = label
       btn.setAttribute('aria-label', label)
       btn.onclick = () => this.switchTab(cfg.id)
       tabsStrip.appendChild(btn)
       this.tabButtons.set(cfg.id, btn)
-    })
+    }
 
     tabsStrip.addEventListener('keydown', (e: KeyboardEvent) => {
       const currIdx = TAB_ORDER.indexOf(this.activeTab)
@@ -311,7 +310,7 @@ export class ControlCenter {
   }
 
   public openOptionInfoModal(optionId: string): void {
-    const btn = this.drawerElement?.querySelector<HTMLElement>(
+    const btn = this.drawerElement.querySelector<HTMLElement>(
       `.ctrl-info-btn[data-option-id="${optionId}"]`,
     )
     this.showOptionTooltip(optionId, btn || this.drawerElement)
@@ -324,6 +323,9 @@ export class ControlCenter {
   }
 
   public toggle(forceOpen?: boolean): void {
+    if (this.isDisposed) {
+      return
+    }
     this.isOpen = forceOpen !== undefined ? forceOpen : !this.isOpen
 
     if (this.isOpen) {
@@ -359,6 +361,9 @@ export class ControlCenter {
   }
 
   public open(tab?: ControlCenterTab): void {
+    if (this.isDisposed) {
+      return
+    }
     if (tab) {
       this.switchTab(tab)
     }
@@ -436,8 +441,7 @@ export class ControlCenter {
       const hasHigherOverlay =
         ui?.customDatePicker?.isYearModalActive?.() ||
         ui?.customDatePicker?.isOpen ||
-        (typeof document !== 'undefined' &&
-          Boolean(document.querySelector('.lang-switcher-container.open'))) ||
+        Boolean(document.querySelector('.lang-switcher-container.open')) ||
         isLazyModalOpen(ui, '_shortcutsModal', 'shortcutsModal') ||
         isLazyModalOpen(ui, '_headerSlotsModal', 'headerSlotsModal') ||
         isLazyModalOpen(ui, '_eventModal', 'eventModal') ||
@@ -453,10 +457,8 @@ export class ControlCenter {
     }
     window.addEventListener('keydown', this.onKeyDownBound)
 
-    if (typeof document !== 'undefined') {
-      this.onFullscreenChangeBound = () => this.syncSwitches()
-      document.addEventListener('fullscreenchange', this.onFullscreenChangeBound)
-    }
+    this.onFullscreenChangeBound = () => this.syncSwitches()
+    document.addEventListener('fullscreenchange', this.onFullscreenChangeBound)
 
     this.unregisterI18n = i18n.onLanguageChange(() => {
       this.updateTranslations()
@@ -464,6 +466,11 @@ export class ControlCenter {
   }
 
   public dispose(): void {
+    if (this.isDisposed) {
+      return
+    }
+    this.close()
+    this.isDisposed = true
     this.closeOptionInfoModal()
     if (this.unregisterI18n) {
       this.unregisterI18n()
@@ -473,7 +480,7 @@ export class ControlCenter {
       window.removeEventListener('keydown', this.onKeyDownBound)
       this.onKeyDownBound = null
     }
-    if (this.onFullscreenChangeBound && typeof document !== 'undefined') {
+    if (this.onFullscreenChangeBound) {
       document.removeEventListener('fullscreenchange', this.onFullscreenChangeBound)
       this.onFullscreenChangeBound = null
     }

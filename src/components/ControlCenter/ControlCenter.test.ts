@@ -1002,4 +1002,55 @@ describe('ControlCenter Component', () => {
     infoBtn.click()
     expect(controlCenter.tooltipElement?.classList.contains('visible')).toBe(false)
   })
+
+  it('supports keyboard tablist navigation, Escape precedence, fullscreen sync, and idempotent dispose', () => {
+    const hudBtn = document.createElement('button')
+    hudBtn.id = 'hudControlsBtn'
+    document.body.appendChild(hudBtn)
+
+    controlCenter.open('layers')
+    expect(controlCenter.isOpen).toBe(true)
+    expect(controlCenter.activeTab).toBe('layers')
+    expect(hudBtn.getAttribute('aria-expanded')).toBe('true')
+
+    // ArrowRight / ArrowLeft / Home / End navigate tabs cleanly
+    const tablist = controlCenter.drawerElement.querySelector<HTMLElement>('[role="tablist"]')!
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    expect(controlCenter.activeTab).toBe('camera')
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    expect(controlCenter.activeTab).toBe('layers')
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    expect(controlCenter.activeTab).toBe('system')
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    expect(controlCenter.activeTab).toBe('target')
+
+    // Escape closes active option tooltip first before closing drawer
+    controlCenter.openOptionInfoModal('showOrbits')
+    expect(controlCenter.tooltipElement?.classList.contains('visible')).toBe(true)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(controlCenter.tooltipElement?.classList.contains('visible')).toBe(false)
+    expect(controlCenter.isOpen).toBe(true)
+
+    // Escape closes drawer when no higher overlay is open
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(controlCenter.isOpen).toBe(false)
+
+    // Scroll & fullscreenchange handlers stay safe
+    controlCenter.open('target')
+    controlCenter.drawerElement.dispatchEvent(new Event('scroll'))
+    document.dispatchEvent(new Event('fullscreenchange'))
+    controlCenter.backdropElement.click()
+    expect(controlCenter.isOpen).toBe(false)
+
+    // Dispose is idempotent and guards subsequent open/toggle calls
+    controlCenter.open('target')
+    controlCenter.dispose()
+    controlCenter.dispose()
+    expect(controlCenter.isOpen).toBe(false)
+    controlCenter.open('layers')
+    controlCenter.toggle(true)
+    expect(controlCenter.isOpen).toBe(false)
+
+    hudBtn.remove()
+  })
 })
