@@ -6,7 +6,7 @@ import {
   isMobileViewport,
 } from '../../utils/ui/device-capabilities'
 import { stripLeadingEmoji } from '../../utils/ui/svg-icons'
-import { stripShortcutFromLabel } from '../Header/HeaderSlotsManager'
+import { stripShortcutFromLabel } from '../Header'
 import type { SceneManager } from '../Scene/SceneManager'
 import type { UIManager } from '../UIManager'
 import { formatTourSpeedText } from './ControlCenterSystemTabs'

@@ -9,13 +9,30 @@ import { stripLeadingEmoji } from '../../utils/ui/svg-icons'
 export { AVAILABLE_HEADER_SLOTS, MAX_HEADER_SLOTS, stripShortcutFromLabel }
 export type { HeaderSlotCategory, HeaderSlotDefinition }
 
+function compareSlotEntries(
+  a: { label: string; id: string },
+  b: { label: string; id: string },
+  lang: string,
+): number {
+  const cmp = a.label.localeCompare(b.label, lang, { sensitivity: 'base' })
+  return cmp !== 0 ? cmp : a.id.localeCompare(b.id)
+}
+
 export class HeaderSlotsManagerClass {
   private readonly slotMap = new Map<string, HeaderSlotDefinition>()
+  private readonly lockedSlotIds: readonly string[]
+  private readonly lockedSlotSet: ReadonlySet<string>
 
   constructor() {
-    AVAILABLE_HEADER_SLOTS.forEach((slot) => {
+    const locked: string[] = []
+    for (const slot of AVAILABLE_HEADER_SLOTS) {
       this.slotMap.set(slot.id, slot)
-    })
+      if (slot.locked) {
+        locked.push(slot.id)
+      }
+    }
+    this.lockedSlotIds = locked
+    this.lockedSlotSet = new Set(locked)
   }
 
   public getAvailableSlots(): HeaderSlotDefinition[] {
@@ -50,27 +67,27 @@ export class HeaderSlotsManagerClass {
       return def ? this.isSupportedSlot(def) : false
     })
 
-    const lockedSlots = AVAILABLE_HEADER_SLOTS.filter((s) => s.locked).map((s) => s.id)
-    for (const lockedId of lockedSlots) {
-      if (!active.includes(lockedId)) {
-        const defaultIndex = DEFAULT_HEADER_SLOTS.indexOf(lockedId)
-        if (defaultIndex >= 0 && defaultIndex <= active.length) {
-          active.splice(defaultIndex, 0, lockedId)
-        } else {
-          active.unshift(lockedId)
-        }
+    for (const lockedId of this.lockedSlotIds) {
+      const lockedDef = this.slotMap.get(lockedId)
+      if (!lockedDef || !this.isSupportedSlot(lockedDef) || active.includes(lockedId)) {
+        continue
+      }
+      const defaultIndex = DEFAULT_HEADER_SLOTS.indexOf(lockedId)
+      if (defaultIndex >= 0 && defaultIndex <= active.length) {
+        active.splice(defaultIndex, 0, lockedId)
+      } else {
+        active.unshift(lockedId)
       }
     }
 
     if (active.length > MAX_HEADER_SLOTS) {
-      const lockedSet = new Set(lockedSlots)
       const clamped: string[] = []
-      let remainingLocked = active.filter((id) => lockedSet.has(id)).length
+      let remainingLocked = active.filter((id) => this.lockedSlotSet.has(id)).length
       for (const id of active) {
         if (clamped.length >= MAX_HEADER_SLOTS) {
           break
         }
-        if (lockedSet.has(id)) {
+        if (this.lockedSlotSet.has(id)) {
           clamped.push(id)
           remainingLocked--
         } else if (clamped.length + remainingLocked < MAX_HEADER_SLOTS) {
@@ -87,8 +104,11 @@ export class HeaderSlotsManagerClass {
   }
 
   public canAddSlot(id?: string): boolean {
-    if (id && this.isSlotActive(id)) {
-      return false
+    if (id !== undefined) {
+      const def = this.slotMap.get(id)
+      if (!def || !this.isSupportedSlot(def) || this.isSlotActive(id)) {
+        return false
+      }
     }
     return !this.isAtSlotLimit()
   }
@@ -98,25 +118,23 @@ export class HeaderSlotsManagerClass {
   }
 
   public isSlotLocked(id: string): boolean {
-    const def = this.getSlot(id)
-    return Boolean(def?.locked)
+    return this.lockedSlotSet.has(id)
   }
 
   public isSlotRemovable(id: string): boolean {
-    const def = this.getSlot(id)
-    if (!def) {
-      return true
-    }
-    return !def.locked
+    return !this.lockedSlotSet.has(id)
   }
 
   public addSlot(id: string): boolean {
+    const def = this.slotMap.get(id)
+    if (!def || !this.isSupportedSlot(def)) {
+      return false
+    }
     const current = this.getActiveSlotIds()
     if (current.includes(id) || current.length >= MAX_HEADER_SLOTS) {
       return false
     }
-    const next = [...current, id]
-    PreferencesManager.set('headerSlots', next)
+    PreferencesManager.set('headerSlots', [...current, id])
     return true
   }
 
@@ -126,8 +144,10 @@ export class HeaderSlotsManagerClass {
     }
     const current = this.getActiveSlotIds()
     if (current.includes(id)) {
-      const next = current.filter((s) => s !== id)
-      PreferencesManager.set('headerSlots', next)
+      PreferencesManager.set(
+        'headerSlots',
+        current.filter((s) => s !== id),
+      )
       return true
     }
     return false
@@ -153,46 +173,45 @@ export class HeaderSlotsManagerClass {
     return stripLeadingEmoji(stripShortcutFromLabel(rawLabel))
   }
 
+  private applySlotLabel(btn: HTMLButtonElement, def: HeaderSlotDefinition): string {
+    const cleanLabel = this.getSlotDisplayLabel(def)
+    const showShortcut = Boolean(def.shortcut) && isKeyboardShortcutsUiSupported()
+    const titleWithShortcut = showShortcut ? `${cleanLabel} (${def.shortcut})` : cleanLabel
+    btn.title = titleWithShortcut
+    btn.setAttribute('aria-label', titleWithShortcut)
+    return cleanLabel
+  }
+
   public getSortedActiveSlots(): HeaderSlotDefinition[] {
     const lang = i18n.currentLanguage || 'en'
     return this.getActiveSlotIds()
       .map((id) => this.slotMap.get(id))
-      .filter((def): def is HeaderSlotDefinition => Boolean(def) && this.isSupportedSlot(def!))
-      .sort((a, b) => {
-        const labelA = this.getSlotDisplayLabel(a)
-        const labelB = this.getSlotDisplayLabel(b)
-        const cmp = labelA.localeCompare(labelB, lang, { sensitivity: 'base' })
-        return cmp !== 0 ? cmp : a.id.localeCompare(b.id)
-      })
+      .filter((def): def is HeaderSlotDefinition => def !== undefined && this.isSupportedSlot(def))
+      .map((def) => ({ def, label: this.getSlotDisplayLabel(def), id: def.id }))
+      .sort((a, b) => compareSlotEntries(a, b, lang))
+      .map((entry) => entry.def)
   }
 
   public renderSlots(container: HTMLElement, ui: HeaderSlotUIContext): void {
-    container.innerHTML = ''
+    const fragment = document.createDocumentFragment()
     const sortedDefs = this.getSortedActiveSlots()
 
-    sortedDefs.forEach((def) => {
+    for (const def of sortedDefs) {
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.className = 'hud-icon-btn obs-header-slot-btn'
       btn.id = def.domId || `hudSlot_${def.id}`
-
-      const cleanLabel = this.getSlotDisplayLabel(def)
-      const showShortcut = Boolean(def.shortcut) && isKeyboardShortcutsUiSupported()
-      const titleWithShortcut = showShortcut ? `${cleanLabel} (${def.shortcut})` : cleanLabel
-      btn.title = titleWithShortcut
-      btn.setAttribute('aria-label', titleWithShortcut)
       btn.dataset.slotId = def.id
       if (def.locked) {
         btn.dataset.locked = 'true'
       }
 
+      this.applySlotLabel(btn, def)
       btn.innerHTML = typeof def.icon === 'function' ? def.icon(ui) : def.icon
 
       if (def.getState) {
         const isActive = def.getState(ui)
-        if (isActive) {
-          btn.classList.add('active')
-        }
+        btn.classList.toggle('active', isActive)
         btn.setAttribute('aria-pressed', String(isActive))
       }
 
@@ -206,8 +225,10 @@ export class HeaderSlotsManagerClass {
         this.updateSlotStates(container, ui)
       }
 
-      container.appendChild(btn)
-    })
+      fragment.appendChild(btn)
+    }
+
+    container.replaceChildren(fragment)
   }
 
   public updateSlotStates(container: HTMLElement, ui: HeaderSlotUIContext): void {
@@ -216,14 +237,14 @@ export class HeaderSlotsManagerClass {
     )
     const labeledButtons: Array<{ btn: HTMLButtonElement; label: string; id: string }> = []
 
-    buttons.forEach((btn) => {
+    for (const btn of buttons) {
       const slotId = btn.dataset.slotId
       if (!slotId) {
-        return
+        continue
       }
       const def = this.slotMap.get(slotId)
       if (!def) {
-        return
+        continue
       }
 
       if (typeof def.icon === 'function') {
@@ -236,19 +257,12 @@ export class HeaderSlotsManagerClass {
         btn.setAttribute('aria-pressed', String(isActive))
       }
 
-      const cleanLabel = this.getSlotDisplayLabel(def)
-      const showShortcut = Boolean(def.shortcut) && isKeyboardShortcutsUiSupported()
-      const titleWithShortcut = showShortcut ? `${cleanLabel} (${def.shortcut})` : cleanLabel
-      btn.title = titleWithShortcut
-      btn.setAttribute('aria-label', titleWithShortcut)
+      const cleanLabel = this.applySlotLabel(btn, def)
       labeledButtons.push({ btn, label: cleanLabel, id: def.id })
-    })
+    }
 
     const lang = i18n.currentLanguage || 'en'
-    const sorted = [...labeledButtons].sort((a, b) => {
-      const cmp = a.label.localeCompare(b.label, lang, { sensitivity: 'base' })
-      return cmp !== 0 ? cmp : a.id.localeCompare(b.id)
-    })
+    const sorted = [...labeledButtons].sort((a, b) => compareSlotEntries(a, b, lang))
 
     const orderChanged = sorted.some((entry, idx) => entry.btn !== labeledButtons[idx]?.btn)
     if (orderChanged) {

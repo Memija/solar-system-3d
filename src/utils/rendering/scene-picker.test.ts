@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
-import { HeaderSlotsManager } from '../../components/Header/HeaderSlotsManager'
+import { HeaderSlotsManager } from '../../components/Header'
 import { ScenePicker, type ScenePickerUIContext } from './scene-picker'
 
 function createMockUIContext(): ScenePickerUIContext {

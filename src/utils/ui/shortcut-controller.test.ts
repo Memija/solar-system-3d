@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { HeaderSlotsManager } from '../../components/Header/HeaderSlotsManager'
+import { HeaderSlotsManager } from '../../components/Header'
 import { EventBus } from '../../store/event-bus'
 import { PreferencesManager } from '../../store/preferences-manager'
 import { ShortcutController, type ShortcutControllerUIContext } from './shortcut-controller'

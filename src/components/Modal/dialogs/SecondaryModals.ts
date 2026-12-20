@@ -1,7 +1,7 @@
 import { i18n } from '../../../i18n'
 import type { HeaderSlotUIContext } from '../../../types'
 import { stripLeadingEmoji } from '../../../utils/ui/svg-icons'
-import { HeaderSlotsManager } from '../../Header/HeaderSlotsManager'
+import { HeaderSlotsManager } from '../../Header'
 import type { UIManager } from '../../UIManager'
 import { buildShortcutsContentHtml } from './ShortcutsModalContent'
 

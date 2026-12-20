@@ -451,8 +451,47 @@ describe('HeaderSlotsManager', () => {
       HeaderSlotsManager.renderSlots(container, mockUi)
       expect(container.querySelector('#hudRadarBtn')).toBeNull()
       expect(container.querySelector('#hudPerfBtn')).toBeNull()
+
+      // Unsupported platform slots cannot be added via addSlot or canAddSlot
+      expect(HeaderSlotsManager.canAddSlot('minimap')).toBe(false)
+      expect(HeaderSlotsManager.addSlot('minimap')).toBe(false)
+      expect(HeaderSlotsManager.isSlotActive('minimap')).toBe(false)
     } finally {
       window.matchMedia = originalMatchMedia
     }
+  })
+
+  it('rejects unknown slot IDs, catches throwing isSupported checks, and ignores malformed buttons on update', () => {
+    // Unknown slot IDs are rejected by addSlot/canAddSlot and treated as unlocked/removable
+    expect(HeaderSlotsManager.canAddSlot('doesNotExist')).toBe(false)
+    expect(HeaderSlotsManager.addSlot('doesNotExist')).toBe(false)
+    expect(HeaderSlotsManager.canAddSlot('minimap')).toBe(false)
+    expect(HeaderSlotsManager.canAddSlot()).toBe(true)
+    expect(HeaderSlotsManager.isSlotLocked('doesNotExist')).toBe(false)
+    expect(HeaderSlotsManager.isSlotRemovable('doesNotExist')).toBe(true)
+
+    // Throwing isSupported predicate safely excludes slot instead of crashing
+    const minimapSlot = HeaderSlotsManager.getSlot('minimap')!
+    const origIsSupported = minimapSlot.isSupported
+    try {
+      minimapSlot.isSupported = () => {
+        throw new Error('probe failed')
+      }
+      expect(HeaderSlotsManager.getAvailableSlots().some((s) => s.id === 'minimap')).toBe(false)
+      expect(HeaderSlotsManager.addSlot('minimap')).toBe(false)
+    } finally {
+      minimapSlot.isSupported = origIsSupported
+    }
+
+    // updateSlotStates ignores buttons without slotId or with unknown slotId
+    const container = document.createElement('div')
+    const noIdBtn = document.createElement('button')
+    noIdBtn.className = 'obs-header-slot-btn'
+    const unknownBtn = document.createElement('button')
+    unknownBtn.className = 'obs-header-slot-btn'
+    unknownBtn.dataset.slotId = 'doesNotExist'
+    container.append(noIdBtn, unknownBtn)
+
+    expect(() => HeaderSlotsManager.updateSlotStates(container, {})).not.toThrow()
   })
 })

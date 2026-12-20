@@ -1,7 +1,7 @@
 import { i18n } from '../../../i18n'
 import type { HeaderSlotCategory, HeaderSlotUIContext, SvgIconName } from '../../../types'
 import { stripLeadingEmoji, svgIcon } from '../../../utils/ui/svg-icons'
-import { HeaderSlotsManager, stripShortcutFromLabel } from '../../Header/HeaderSlotsManager'
+import { HeaderSlotsManager, stripShortcutFromLabel } from '../../Header'
 import type { UIManager } from '../../UIManager'
 import { escapeAttr } from '../content/ModalFormatters'
 import { dismissCompetingOverlays, isLazyModalOpen } from './SecondaryModals'

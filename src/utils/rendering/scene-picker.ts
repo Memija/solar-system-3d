@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-import { HeaderSlotsManager } from '../../components/Header/HeaderSlotsManager'
+import { HeaderSlotsManager } from '../../components/Header'
 import type { CelestialModalData, HeaderSlotUIContext } from '../../types'
 import type { PickEntry, PickKind, ScenePickerSceneContext } from './scene-picker-targets'
 import { collectScenePickTargets } from './scene-picker-targets'

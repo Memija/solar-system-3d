@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '../../../i18n'
-import { HeaderSlotsManager } from '../../Header/HeaderSlotsManager'
+import { HeaderSlotsManager } from '../../Header'
 import type { UIManager } from '../../UIManager'
 import { Modal } from '../Modal'
 import { dismissCompetingOverlays, isLazyModalOpen, toggleShortcutsModal } from './SecondaryModals'

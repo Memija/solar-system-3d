@@ -1,4 +1,4 @@
-import { HeaderSlotsManager } from '../../components/Header/HeaderSlotsManager'
+import { HeaderSlotsManager } from '../../components/Header'
 import type { HeaderSlotUIContext } from '../../types'
 import {
   dismissActiveModal,
