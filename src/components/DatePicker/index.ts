@@ -5,18 +5,33 @@ export {
   getLocalizedEventName,
   HISTORICAL_SPACE_EVENTS,
 } from './CustomDatePicker'
-export type { CalendarGridCallbacks } from './DatePickerCalendarGrid'
-export { focusCalendarDayCell, renderCalendarDaysGrid } from './DatePickerCalendarGrid'
 export {
-  DatePickerEphemerisTooltip,
+  clampEphemerisYear,
   formatHeroBannerDate,
   formatHeroJdReadout,
   formatYear,
   getJulianDate,
   getShortChipLabel,
+  isValidEphemerisDate,
+  MAX_EPHEMERIS_YEAR,
+  parseYearInput,
   tr,
-} from './DatePickerEphemeris'
-export type { DatePickerPopupRefs, MilestoneChipItem, ScrubBtnItem } from './DatePickerLocalization'
-export { applyDatePickerLocalizedLabels } from './DatePickerLocalization'
-export type { DatePickerYearModalCallbacks, YearModalState } from './DatePickerYearModal'
-export { DatePickerYearModal } from './DatePickerYearModal'
+} from './ephemeris/DatePickerEphemeris'
+export { DatePickerEphemerisTooltip } from './ephemeris/DatePickerEphemerisTooltip'
+export type {
+  DatePickerPopupRefs,
+  MilestoneChipItem,
+  ScrubBtnItem,
+} from './ephemeris/DatePickerLocalization'
+export {
+  applyDatePickerDisplayLocalization,
+  applyDatePickerLocalizedLabels,
+} from './ephemeris/DatePickerLocalization'
+export type { CalendarGridCallbacks } from './views/DatePickerCalendarGrid'
+export {
+  focusCalendarDayCell,
+  positionDatePickerPopup,
+  renderCalendarDaysGrid,
+} from './views/DatePickerCalendarGrid'
+export type { DatePickerYearModalCallbacks, YearModalState } from './views/DatePickerYearModal'
+export { DatePickerYearModal } from './views/DatePickerYearModal'

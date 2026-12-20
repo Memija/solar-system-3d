@@ -1,4 +1,10 @@
-import { tr } from './DatePickerEphemeris'
+import { tr } from '../ephemeris/DatePickerEphemeris'
+
+const POPUP_MOBILE_BREAKPOINT_PX = 520
+const DEFAULT_POPUP_WIDTH_PX = 368
+const DEFAULT_POPUP_HEIGHT_PX = 540
+const POPUP_MARGIN_PX = 12
+const POPUP_OFFSET_Y_PX = 8
 
 export interface CalendarGridCallbacks {
   onSelectDate: (date: Date, syncView: boolean) => void
@@ -43,19 +49,16 @@ export function positionDatePickerPopup(
   popupElement: HTMLElement,
   reanchor: boolean = true,
 ): void {
-  if (typeof window === 'undefined') {
-    return
-  }
-  if (window.innerWidth <= 520) {
+  if (window.innerWidth <= POPUP_MOBILE_BREAKPOINT_PX) {
     popupElement.style.left = ''
     popupElement.style.top = ''
     return
   }
 
   const rect = displayElement.getBoundingClientRect()
-  const popupWidth = popupElement.offsetWidth || 368
-  const popupHeight = popupElement.offsetHeight || 540
-  const margin = 12
+  const popupWidth = popupElement.offsetWidth || DEFAULT_POPUP_WIDTH_PX
+  const popupHeight = popupElement.offsetHeight || DEFAULT_POPUP_HEIGHT_PX
+  const margin = POPUP_MARGIN_PX
 
   const maxLeft = Math.max(margin, window.innerWidth - popupWidth - margin)
   const centeredLeft = rect.left + rect.width / 2 - popupWidth / 2
@@ -69,11 +72,11 @@ export function positionDatePickerPopup(
         ? Math.max(margin, window.innerHeight - popupHeight - margin)
         : existingTop
   } else {
-    finalTop = rect.bottom + 8
+    finalTop = rect.bottom + POPUP_OFFSET_Y_PX
     if (finalTop + popupHeight > window.innerHeight - margin) {
       finalTop =
-        rect.top - popupHeight - 8 >= margin
-          ? rect.top - popupHeight - 8
+        rect.top - popupHeight - POPUP_OFFSET_Y_PX >= margin
+          ? rect.top - popupHeight - POPUP_OFFSET_Y_PX
           : Math.max(margin, window.innerHeight - popupHeight - margin)
     }
   }
@@ -88,7 +91,7 @@ export function renderCalendarDaysGrid(
   currentDate: Date,
   callbacks: CalendarGridCallbacks,
 ): void {
-  daysGridElement.innerHTML = ''
+  const fragment = document.createDocumentFragment()
 
   const year = viewDate.getUTCFullYear()
   const month = viewDate.getUTCMonth()
@@ -107,7 +110,7 @@ export function renderCalendarDaysGrid(
     const title = tr('datepicker.prevMonthDay', `Previous month: day ${prevDayNum}`, {
       day: prevDayNum,
     })
-    daysGridElement.appendChild(
+    fragment.appendChild(
       createTrailingSlot(prevDayNum, title, year, month - 1, callbacks.onSelectDate),
     )
   }
@@ -159,7 +162,7 @@ export function renderCalendarDaysGrid(
       }
     })
 
-    daysGridElement.appendChild(dayEl)
+    fragment.appendChild(dayEl)
   }
 
   // 3. Next month trailing days to complete a clean grid
@@ -167,8 +170,10 @@ export function renderCalendarDaysGrid(
   const remainingSlots = (7 - (totalSlotsFilled % 7)) % 7
   for (let nextDay = 1; nextDay <= remainingSlots; nextDay++) {
     const title = tr('datepicker.nextMonthDay', `Next month: day ${nextDay}`, { day: nextDay })
-    daysGridElement.appendChild(
+    fragment.appendChild(
       createTrailingSlot(nextDay, title, year, month + 1, callbacks.onSelectDate),
     )
   }
+
+  daysGridElement.replaceChildren(fragment)
 }

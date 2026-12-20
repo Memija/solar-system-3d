@@ -1,9 +1,6 @@
-import { HISTORICAL_SPACE_EVENTS } from '../../data/historical-events'
-import { i18n } from '../../i18n'
-import type { HistoricalSpaceEvent } from '../../types'
-import { svgIcon } from '../../utils/ui/svg-icons'
-import { clampEphemerisYear, formatYear } from './DatePickerEphemeris'
-import type { MilestoneChipItem, ScrubBtnItem } from './DatePickerLocalization'
+import type { HistoricalSpaceEvent } from '../../../types'
+import { svgIcon } from '../../../utils/ui/svg-icons'
+import { formatYear, parseYearInput } from '../ephemeris/DatePickerEphemeris'
 
 export interface DatePickerBuilderCallbacks {
   onShowEphemerisTooltip: (targetEl: HTMLElement) => void
@@ -56,10 +53,10 @@ export function buildHudBar(callbacks: DatePickerBuilderCallbacks): {
   hudStatus.className = 'datepicker-status-badge'
   const beacon = document.createElement('span')
   beacon.className = 'datepicker-pulse-beacon'
+  beacon.setAttribute('aria-hidden', 'true')
   const hudStatusTitleEl = document.createElement('span')
   hudStatusTitleEl.className = 'hud-status-title'
-  hudStatus.appendChild(beacon)
-  hudStatus.appendChild(hudStatusTitleEl)
+  hudStatus.append(beacon, hudStatusTitleEl)
   hudBar.appendChild(hudStatus)
 
   const hudRight = document.createElement('div')
@@ -114,8 +111,7 @@ export function buildHeroBanner(callbacks: DatePickerBuilderCallbacks): {
   attachEphemerisTooltipHandlers(ephemerisBannerJd, callbacks)
   jdRow.appendChild(ephemerisBannerJd)
 
-  heroLeft.appendChild(ephemerisBannerDate)
-  heroLeft.appendChild(jdRow)
+  heroLeft.append(ephemerisBannerDate, jdRow)
   heroBanner.appendChild(heroLeft)
 
   const heroActions = document.createElement('div')
@@ -139,9 +135,9 @@ export function buildHeroBanner(callbacks: DatePickerBuilderCallbacks): {
   livePill.className = 'hero-live-pill'
   const liveDot = document.createElement('span')
   liveDot.className = 'live-dot'
+  liveDot.setAttribute('aria-hidden', 'true')
   const livePillLabelEl = document.createElement('span')
-  livePill.appendChild(liveDot)
-  livePill.appendChild(livePillLabelEl)
+  livePill.append(liveDot, livePillLabelEl)
   livePill.title = 'Snap to Real-Time Today'
   livePill.onclick = (e) => {
     e.stopPropagation()
@@ -217,10 +213,10 @@ export function buildNavigationHeader(callbacks: DatePickerBuilderCallbacks): {
 
   const selectChevron = document.createElement('span')
   selectChevron.className = 'select-chevron'
+  selectChevron.setAttribute('aria-hidden', 'true')
   selectChevron.innerHTML = svgIcon('chevron-down')
 
-  selectWrap.appendChild(monthSelect)
-  selectWrap.appendChild(selectChevron)
+  selectWrap.append(monthSelect, selectChevron)
 
   const incMonthBtn = createNavButton(
     'chevron-right',
@@ -230,9 +226,7 @@ export function buildNavigationHeader(callbacks: DatePickerBuilderCallbacks): {
     () => callbacks.onStepViewMonth(1),
   )
 
-  monthContainer.appendChild(decMonthBtn)
-  monthContainer.appendChild(selectWrap)
-  monthContainer.appendChild(incMonthBtn)
+  monthContainer.append(decMonthBtn, selectWrap, incMonthBtn)
 
   const yearContainer = document.createElement('div')
   yearContainer.className = 'custom-datepicker-year-container'
@@ -260,14 +254,9 @@ export function buildNavigationHeader(callbacks: DatePickerBuilderCallbacks): {
   yearInput.title = 'Click to browse centuries, or type year & press Enter'
 
   const commitYearInput = () => {
-    const raw = yearInput.value.trim()
-    const bcToken = (i18n.t('datepicker.bc') || 'BC').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const isBC = new RegExp(`(bc|${bcToken})`, 'i').test(raw)
-    const isNegative = !isBC && raw.startsWith('-')
-    const num = parseInt(raw.replace(/[^0-9]/g, ''), 10)
-    if (!Number.isNaN(num)) {
-      const parsedYear = isBC ? -num + 1 : isNegative ? -num : num
-      callbacks.onCommitYear(clampEphemerisYear(parsedYear))
+    const parsedYear = parseYearInput(yearInput.value)
+    if (parsedYear !== null) {
+      callbacks.onCommitYear(parsedYear)
     } else {
       yearInput.value = formatYear(callbacks.onGetCurrentViewYear())
     }
@@ -303,14 +292,8 @@ export function buildNavigationHeader(callbacks: DatePickerBuilderCallbacks): {
     () => callbacks.onStepViewYear(10),
   )
 
-  yearContainer.appendChild(decDecadeBtn)
-  yearContainer.appendChild(decYearBtn)
-  yearContainer.appendChild(yearInput)
-  yearContainer.appendChild(incYearBtn)
-  yearContainer.appendChild(incDecadeBtn)
-
-  header.appendChild(monthContainer)
-  header.appendChild(yearContainer)
+  yearContainer.append(decDecadeBtn, decYearBtn, yearInput, incYearBtn, incDecadeBtn)
+  header.append(monthContainer, yearContainer)
 
   return {
     element: header,
@@ -323,175 +306,4 @@ export function buildNavigationHeader(callbacks: DatePickerBuilderCallbacks): {
     incYearBtn,
     incDecadeBtn,
   }
-}
-
-const SCRUB_STEPS: ReadonlyArray<{
-  sign: '-' | '+'
-  amount: number
-  unitKey: 'day' | 'year'
-  tooltipKey: string
-  fallbackTooltip: string
-  modifier: (d: Date) => void
-  dividerAfter?: boolean
-}> = [
-  {
-    sign: '-',
-    amount: 100,
-    unitKey: 'year',
-    tooltipKey: 'datepicker.scrubTooltips.minus100y',
-    fallbackTooltip: 'Step ephemeris -100 years',
-    modifier: (d) => d.setUTCFullYear(d.getUTCFullYear() - 100),
-  },
-  {
-    sign: '-',
-    amount: 10,
-    unitKey: 'year',
-    tooltipKey: 'datepicker.scrubTooltips.minus10y',
-    fallbackTooltip: 'Step ephemeris -10 years',
-    modifier: (d) => d.setUTCFullYear(d.getUTCFullYear() - 10),
-  },
-  {
-    sign: '-',
-    amount: 1,
-    unitKey: 'year',
-    tooltipKey: 'datepicker.scrubTooltips.minus1y',
-    fallbackTooltip: 'Step ephemeris -1 year',
-    modifier: (d) => d.setUTCFullYear(d.getUTCFullYear() - 1),
-  },
-  {
-    sign: '-',
-    amount: 1,
-    unitKey: 'day',
-    tooltipKey: 'datepicker.scrubTooltips.minus1d',
-    fallbackTooltip: 'Step ephemeris -1 day',
-    modifier: (d) => d.setUTCDate(d.getUTCDate() - 1),
-    dividerAfter: true,
-  },
-  {
-    sign: '+',
-    amount: 1,
-    unitKey: 'day',
-    tooltipKey: 'datepicker.scrubTooltips.plus1d',
-    fallbackTooltip: 'Step ephemeris +1 day',
-    modifier: (d) => d.setUTCDate(d.getUTCDate() + 1),
-  },
-  {
-    sign: '+',
-    amount: 1,
-    unitKey: 'year',
-    tooltipKey: 'datepicker.scrubTooltips.plus1y',
-    fallbackTooltip: 'Step ephemeris +1 year',
-    modifier: (d) => d.setUTCFullYear(d.getUTCFullYear() + 1),
-  },
-  {
-    sign: '+',
-    amount: 10,
-    unitKey: 'year',
-    tooltipKey: 'datepicker.scrubTooltips.plus10y',
-    fallbackTooltip: 'Step ephemeris +10 years',
-    modifier: (d) => d.setUTCFullYear(d.getUTCFullYear() + 10),
-  },
-  {
-    sign: '+',
-    amount: 100,
-    unitKey: 'year',
-    tooltipKey: 'datepicker.scrubTooltips.plus100y',
-    fallbackTooltip: 'Step ephemeris +100 years',
-    modifier: (d) => d.setUTCFullYear(d.getUTCFullYear() + 100),
-  },
-]
-
-export function buildScrubBar(callbacks: DatePickerBuilderCallbacks): {
-  element: HTMLElement
-  scrubBtnItems: ScrubBtnItem[]
-} {
-  const scrubBar = document.createElement('div')
-  scrubBar.className = 'datepicker-scrub-bar'
-  const scrubBtnItems: ScrubBtnItem[] = []
-
-  SCRUB_STEPS.forEach((step) => {
-    const btn = document.createElement('button')
-    btn.type = 'button'
-    btn.className = 'scrub-step-btn'
-    btn.textContent = `${step.sign}${step.amount}${step.unitKey === 'day' ? 'd' : 'y'}`
-    btn.title = step.fallbackTooltip
-    btn.onclick = (e) => {
-      e.stopPropagation()
-      callbacks.onScrubDate(step.modifier)
-    }
-    scrubBar.appendChild(btn)
-    scrubBtnItems.push({
-      btn,
-      sign: step.sign,
-      amount: step.amount,
-      unitKey: step.unitKey,
-      tooltipKey: step.tooltipKey,
-      fallbackTooltip: step.fallbackTooltip,
-    })
-
-    if (step.dividerAfter) {
-      const scrubDivider = document.createElement('span')
-      scrubDivider.className = 'scrub-divider'
-      scrubDivider.setAttribute('aria-hidden', 'true')
-      scrubBar.appendChild(scrubDivider)
-    }
-  })
-
-  return { element: scrubBar, scrubBtnItems }
-}
-
-export function buildMilestonesSection(callbacks: DatePickerBuilderCallbacks): {
-  element: HTMLElement
-  milestoneHeaderTitleEl: HTMLElement
-  milestoneChipEls: MilestoneChipItem[]
-} {
-  const milestonesWrap = document.createElement('div')
-  milestonesWrap.className = 'datepicker-milestones-section'
-
-  const milestoneHeader = document.createElement('div')
-  milestoneHeader.className = 'milestone-section-title'
-  const milestoneIconSpan = document.createElement('span')
-  milestoneIconSpan.className = 'milestone-title-icon'
-  milestoneIconSpan.innerHTML = svgIcon('rocket')
-  const milestoneHeaderTitleEl = document.createElement('span')
-  milestoneHeader.appendChild(milestoneIconSpan)
-  milestoneHeader.appendChild(milestoneHeaderTitleEl)
-  milestonesWrap.appendChild(milestoneHeader)
-
-  const chipsContainer = document.createElement('div')
-  chipsContainer.className = 'datepicker-milestone-chips'
-  const milestoneChipEls: MilestoneChipItem[] = []
-
-  HISTORICAL_SPACE_EVENTS.filter((evt) => evt.showInCalendar !== false).forEach((evt) => {
-    const chip = document.createElement('button')
-    chip.type = 'button'
-    chip.className = 'milestone-chip'
-    chip.dataset.missionId = evt.id
-
-    const iconSpan = document.createElement('span')
-    iconSpan.className = 'chip-icon'
-    iconSpan.innerHTML = svgIcon(evt.iconName)
-
-    const labelEl = document.createElement('span')
-    labelEl.className = 'chip-label'
-
-    const yearEl = document.createElement('span')
-    yearEl.className = 'chip-year'
-    yearEl.textContent = String(evt.date.getUTCFullYear())
-
-    chip.appendChild(iconSpan)
-    chip.appendChild(labelEl)
-    chip.appendChild(yearEl)
-
-    chip.onclick = (e) => {
-      e.stopPropagation()
-      callbacks.onSelectMilestone(evt)
-    }
-
-    chipsContainer.appendChild(chip)
-    milestoneChipEls.push({ evt, chip, labelEl })
-  })
-
-  milestonesWrap.appendChild(chipsContainer)
-  return { element: milestonesWrap, milestoneHeaderTitleEl, milestoneChipEls }
 }

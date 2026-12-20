@@ -1,6 +1,6 @@
-import { getLocalizedEventImpact, getLocalizedEventName } from '../../data/historical-events'
-import { getSettingOptionInfo } from '../../data/setting-options-data'
-import type { HistoricalSpaceEvent } from '../../types'
+import { getLocalizedEventImpact, getLocalizedEventName } from '../../../data/historical-events'
+import { getSettingOptionInfo } from '../../../data/setting-options-data'
+import type { HistoricalSpaceEvent } from '../../../types'
 import { getShortChipLabel, tr } from './DatePickerEphemeris'
 
 export interface ScrubBtnItem {

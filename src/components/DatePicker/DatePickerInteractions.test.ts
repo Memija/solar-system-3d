@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CustomDatePicker } from './CustomDatePicker'
-import { DatePickerYearModal } from './DatePickerYearModal'
+import { DatePickerYearModal } from './views/DatePickerYearModal'
 
 describe('DatePicker interactions & YearModal', () => {
   let container: HTMLDivElement
@@ -135,8 +135,8 @@ describe('DatePicker interactions & YearModal', () => {
     yearModal.element
       .querySelector<HTMLElement>('.datepicker-modal-cell:not(.out-of-range)')
       ?.click()
-    yearModal.element.querySelector<HTMLButtonElement>('.datepicker-modal-title-btn')?.click()
-    yearModal.element.querySelector<HTMLButtonElement>('.datepicker-modal-title-btn')?.click()
+    yearModal.element.querySelector<HTMLButtonElement>('.datepicker-modal-title-group')?.click()
+    yearModal.element.querySelector<HTMLButtonElement>('.datepicker-modal-title-group')?.click()
     expect(yearModal.contains(yearModal.element)).toBe(true)
 
     yearModal.close()

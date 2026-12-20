@@ -1,5 +1,5 @@
-import { svgIcon } from '../../utils/ui/svg-icons'
-import { formatYear, tr } from './DatePickerEphemeris'
+import { svgIcon } from '../../../utils/ui/svg-icons'
+import { clampEphemerisYear, formatYear, tr } from '../ephemeris/DatePickerEphemeris'
 
 export type YearModalState = 'CENTURY' | 'DECADE' | 'YEAR'
 
@@ -15,9 +15,16 @@ interface YearMatrixItem {
   isOutOfRange?: boolean
 }
 
+const MODAL_DEFAULT_WIDTH_PX = 268
+const MODAL_DEFAULT_HEIGHT_PX = 248
+const MODAL_MARGIN_PX = 12
+const MODAL_OFFSET_Y_PX = 8
+const MODAL_Z_INDEX = '3000'
+
 export class DatePickerYearModal {
   public readonly element: HTMLElement
   public isOpen: boolean = false
+  private isDisposed: boolean = false
   private state: YearModalState = 'YEAR'
   private baseYear: number = new Date().getUTCFullYear()
   private readonly callbacks: DatePickerYearModalCallbacks
@@ -33,11 +40,14 @@ export class DatePickerYearModal {
   }
 
   public open(currentViewYear: number): void {
+    if (this.isDisposed) {
+      return
+    }
     this.isOpen = true
     this.element.style.display = 'block'
-    this.element.style.zIndex = '3000'
+    this.element.style.zIndex = MODAL_Z_INDEX
     this.state = 'CENTURY'
-    this.baseYear = currentViewYear
+    this.baseYear = clampEphemerisYear(currentViewYear)
 
     this.render()
     this.position()
@@ -61,20 +71,20 @@ export class DatePickerYearModal {
 
   public position(): void {
     const rect = this.callbacks.getAnchorInput().getBoundingClientRect()
-    const modalWidth = this.element.offsetWidth || 268
-    const modalHeight = this.element.offsetHeight || 248
-    const margin = 12
+    const modalWidth = this.element.offsetWidth || MODAL_DEFAULT_WIDTH_PX
+    const modalHeight = this.element.offsetHeight || MODAL_DEFAULT_HEIGHT_PX
+    const margin = MODAL_MARGIN_PX
 
     const maxLeft = Math.max(margin, window.innerWidth - modalWidth - margin)
     const centeredLeft = rect.left + rect.width / 2 - modalWidth / 2
     const finalLeft = Math.max(margin, Math.min(centeredLeft, maxLeft))
 
-    let finalTop = rect.bottom + 8
+    let finalTop = rect.bottom + MODAL_OFFSET_Y_PX
     if (
       finalTop + modalHeight > window.innerHeight - margin &&
-      rect.top - modalHeight - 8 >= margin
+      rect.top - modalHeight - MODAL_OFFSET_Y_PX >= margin
     ) {
-      finalTop = rect.top - modalHeight - 8
+      finalTop = rect.top - modalHeight - MODAL_OFFSET_Y_PX
     } else {
       finalTop = Math.max(
         margin,
@@ -87,7 +97,6 @@ export class DatePickerYearModal {
   }
 
   public render(): void {
-    this.element.innerHTML = ''
     this.updateAriaLabel()
 
     const header = document.createElement('div')
@@ -111,8 +120,7 @@ export class DatePickerYearModal {
     const titleSpan = document.createElement('span')
     titleSpan.className = 'datepicker-modal-title'
 
-    titleBtn.appendChild(levelSpan)
-    titleBtn.appendChild(titleSpan)
+    titleBtn.append(levelSpan, titleSpan)
 
     const rightControls = document.createElement('div')
     rightControls.className = 'datepicker-modal-right-controls'
@@ -139,17 +147,11 @@ export class DatePickerYearModal {
       this.close()
     }
 
-    rightControls.appendChild(nextBtn)
-    rightControls.appendChild(closeModalBtn)
-
-    header.appendChild(prevBtn)
-    header.appendChild(titleBtn)
-    header.appendChild(rightControls)
-    this.element.appendChild(header)
+    rightControls.append(nextBtn, closeModalBtn)
+    header.append(prevBtn, titleBtn, rightControls)
 
     const grid = document.createElement('div')
     grid.className = 'datepicker-modal-grid'
-    this.element.appendChild(grid)
 
     const { items, onSelect } = this.configureLevel(
       levelSpan,
@@ -159,6 +161,12 @@ export class DatePickerYearModal {
       nextBtn,
     )
     this.renderGridCells(grid, items, onSelect)
+    this.element.replaceChildren(header, grid)
+  }
+
+  private stepBaseYear(delta: number): void {
+    this.baseYear = clampEphemerisYear(this.baseYear + delta)
+    this.render()
   }
 
   private configureLevel(
@@ -169,43 +177,42 @@ export class DatePickerYearModal {
     nextBtn: HTMLButtonElement,
   ): { items: YearMatrixItem[]; onSelect: (val: number) => void } {
     const items: YearMatrixItem[] = []
+    const span = this.state === 'CENTURY' ? 1000 : this.state === 'DECADE' ? 100 : 10
+    const cellStep = span / 10
+    const startYear = Math.floor(this.baseYear / span) * span
+
+    titleSpan.textContent = `${formatYear(startYear)} – ${formatYear(startYear + span - 1)}`
+    prevBtn.onclick = (e) => {
+      e.stopPropagation()
+      this.stepBaseYear(-span)
+    }
+    nextBtn.onclick = (e) => {
+      e.stopPropagation()
+      this.stepBaseYear(span)
+    }
+
+    for (let i = -1; i <= 10; i++) {
+      const cellYear = startYear + i * cellStep
+      let label: string
+      if (this.state === 'CENTURY' && cellYear > 0) {
+        const endShort = String((cellYear + 99) % 100).padStart(2, '0')
+        label = tr('datepicker.centuryFormat', '{year}s', {
+          year: String(cellYear),
+          endShort,
+        })
+      } else {
+        label = formatYear(cellYear)
+      }
+      items.push({ label, value: cellYear, isOutOfRange: i < 0 || i === 10 })
+    }
 
     if (this.state === 'CENTURY') {
-      const startYear = Math.floor(this.baseYear / 1000) * 1000
       levelSpan.textContent = tr('datepicker.century', 'Century')
-      titleSpan.textContent = `${formatYear(startYear)} – ${formatYear(startYear + 999)}`
       titleBtn.disabled = true
-
-      prevBtn.onclick = (e) => {
-        e.stopPropagation()
-        this.baseYear -= 1000
-        this.render()
-      }
-      nextBtn.onclick = (e) => {
-        e.stopPropagation()
-        this.baseYear += 1000
-        this.render()
-      }
-
-      for (let i = -1; i <= 10; i++) {
-        const cellYear = startYear + i * 100
-        let cellLabel: string
-        if (cellYear <= 0) {
-          cellLabel = formatYear(cellYear)
-        } else {
-          const endShort = String((cellYear + 99) % 100).padStart(2, '0')
-          cellLabel = tr('datepicker.centuryFormat', '{year}s', {
-            year: String(cellYear),
-            endShort,
-          })
-        }
-        items.push({ label: cellLabel, value: cellYear, isOutOfRange: i < 0 || i === 10 })
-      }
-
       return {
         items,
         onSelect: (val) => {
-          this.baseYear = val
+          this.baseYear = clampEphemerisYear(val)
           this.state = 'DECADE'
           this.render()
         },
@@ -213,78 +220,34 @@ export class DatePickerYearModal {
     }
 
     if (this.state === 'DECADE') {
-      const startYear = Math.floor(this.baseYear / 100) * 100
       levelSpan.textContent = tr('datepicker.decade', 'Decade')
-      titleSpan.textContent = `${formatYear(startYear)} – ${formatYear(startYear + 99)}`
       titleBtn.title = tr('datepicker.zoomOutToCenturies', 'Zoom out to centuries')
       titleBtn.onclick = (e) => {
         e.stopPropagation()
         this.state = 'CENTURY'
         this.render()
       }
-
-      prevBtn.onclick = (e) => {
-        e.stopPropagation()
-        this.baseYear -= 100
-        this.render()
-      }
-      nextBtn.onclick = (e) => {
-        e.stopPropagation()
-        this.baseYear += 100
-        this.render()
-      }
-
-      for (let i = -1; i <= 10; i++) {
-        items.push({
-          label: `${formatYear(startYear + i * 10)}`,
-          value: startYear + i * 10,
-          isOutOfRange: i < 0 || i === 10,
-        })
-      }
-
       return {
         items,
         onSelect: (val) => {
-          this.baseYear = val
+          this.baseYear = clampEphemerisYear(val)
           this.state = 'YEAR'
           this.render()
         },
       }
     }
 
-    const startYear = Math.floor(this.baseYear / 10) * 10
     levelSpan.textContent = tr('datepicker.year', 'Year')
-    titleSpan.textContent = `${formatYear(startYear)} – ${formatYear(startYear + 9)}`
     titleBtn.title = tr('datepicker.zoomOutToDecades', 'Zoom out to decades')
     titleBtn.onclick = (e) => {
       e.stopPropagation()
       this.state = 'DECADE'
       this.render()
     }
-
-    prevBtn.onclick = (e) => {
-      e.stopPropagation()
-      this.baseYear -= 10
-      this.render()
-    }
-    nextBtn.onclick = (e) => {
-      e.stopPropagation()
-      this.baseYear += 10
-      this.render()
-    }
-
-    for (let i = -1; i <= 10; i++) {
-      items.push({
-        label: `${formatYear(startYear + i)}`,
-        value: startYear + i,
-        isOutOfRange: i < 0 || i === 10,
-      })
-    }
-
     return {
       items,
       onSelect: (val) => {
-        this.callbacks.onSelectYear(val)
+        this.callbacks.onSelectYear(clampEphemerisYear(val))
         this.close()
       },
     }
@@ -296,8 +259,10 @@ export class DatePickerYearModal {
     onSelect: (val: number) => void,
   ): void {
     const activeViewYear = this.callbacks.getViewYear()
+    const cellSpan = this.state === 'CENTURY' ? 100 : this.state === 'DECADE' ? 10 : 1
+    const fragment = document.createDocumentFragment()
 
-    items.forEach((item) => {
+    for (const item of items) {
       const el = document.createElement('div')
       el.textContent = item.label
       el.className = 'datepicker-modal-cell'
@@ -308,15 +273,7 @@ export class DatePickerYearModal {
         el.classList.add('out-of-range')
       }
 
-      const isMatch =
-        (this.state === 'YEAR' && item.value === activeViewYear) ||
-        (this.state === 'DECADE' &&
-          activeViewYear >= item.value &&
-          activeViewYear < item.value + 10) ||
-        (this.state === 'CENTURY' &&
-          activeViewYear >= item.value &&
-          activeViewYear < item.value + 100)
-
+      const isMatch = activeViewYear >= item.value && activeViewYear < item.value + cellSpan
       if (isMatch && !item.isOutOfRange) {
         el.classList.add('active')
       }
@@ -333,11 +290,17 @@ export class DatePickerYearModal {
         }
       })
 
-      grid.appendChild(el)
-    })
+      fragment.appendChild(el)
+    }
+
+    grid.replaceChildren(fragment)
   }
 
   public dispose(): void {
+    if (this.isDisposed) {
+      return
+    }
+    this.isDisposed = true
     this.close()
     if (this.element.parentElement) {
       this.element.parentElement.removeChild(this.element)

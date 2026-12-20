@@ -7,32 +7,26 @@ import { i18n } from '../../i18n'
 import { EventBus } from '../../store/event-bus'
 import type { CustomDatePickerOptions, HistoricalSpaceEvent } from '../../types'
 import {
-  focusCalendarDayCell,
-  positionDatePickerPopup,
-  renderCalendarDaysGrid,
-} from './DatePickerCalendarGrid'
-import {
   clampEphemerisYear,
-  DatePickerEphemerisTooltip,
   formatHeroBannerDate,
   formatHeroJdReadout,
   formatYear,
   isValidEphemerisDate,
-} from './DatePickerEphemeris'
-import type { DatePickerBuilderCallbacks } from './DatePickerHtml'
-import {
-  buildHeroBanner,
-  buildHudBar,
-  buildMilestonesSection,
-  buildNavigationHeader,
-  buildScrubBar,
-} from './DatePickerHtml'
-import type { DatePickerPopupRefs } from './DatePickerLocalization'
+} from './ephemeris/DatePickerEphemeris'
+import { DatePickerEphemerisTooltip } from './ephemeris/DatePickerEphemerisTooltip'
+import type { DatePickerPopupRefs } from './ephemeris/DatePickerLocalization'
 import {
   applyDatePickerDisplayLocalization,
   applyDatePickerLocalizedLabels,
-} from './DatePickerLocalization'
-import { DatePickerYearModal } from './DatePickerYearModal'
+} from './ephemeris/DatePickerLocalization'
+import {
+  focusCalendarDayCell,
+  positionDatePickerPopup,
+  renderCalendarDaysGrid,
+} from './views/DatePickerCalendarGrid'
+import { assembleDatePickerPopup } from './views/DatePickerControlsBuilder'
+import type { DatePickerBuilderCallbacks } from './views/DatePickerHeaderBuilder'
+import { DatePickerYearModal } from './views/DatePickerYearModal'
 
 export { getLocalizedEventImpact, getLocalizedEventName, HISTORICAL_SPACE_EVENTS }
 export type { CustomDatePickerOptions, HistoricalSpaceEvent }
@@ -56,6 +50,7 @@ export class CustomDatePicker {
   public currentDate: Date
   private readonly viewDate: Date
   public isOpen: boolean = false
+  private isDisposed: boolean = false
 
   private readonly onChange: (date: Date) => void
   private readonly onOpen?: () => void
@@ -72,8 +67,9 @@ export class CustomDatePicker {
     onOpen?: () => void,
     options?: CustomDatePickerOptions,
   ) {
-    this.currentDate = new Date(initialDate.getTime())
-    this.viewDate = new Date(initialDate.getTime())
+    const safeInitial = isValidEphemerisDate(initialDate) ? initialDate : new Date()
+    this.currentDate = new Date(safeInitial.getTime())
+    this.viewDate = new Date(safeInitial.getTime())
     this.onChange = onChange
     this.onOpen = onOpen
     this.onSnapToLive = options?.onSnapToLive
@@ -117,7 +113,7 @@ export class CustomDatePicker {
         this.yearModal.position()
       }
     }
-    window.addEventListener('resize', this.onResizeBound)
+    window.addEventListener('resize', this.onResizeBound, { passive: true })
 
     if (!options?.lazyPopup) {
       this.ensurePopupBuilt()
@@ -158,11 +154,17 @@ export class CustomDatePicker {
   }
 
   private ensurePopupBuilt(): void {
-    if (this.popupBuilt) {
+    if (this.popupBuilt || this.isDisposed) {
       return
     }
     this.popupBuilt = true
-    this.refs = this.assemblePopup()
+    this.refs = assembleDatePickerPopup({
+      displayElement: this.displayElement,
+      popupElement: this._popupElement,
+      daysHeader: this.daysHeader,
+      daysGridElement: this.daysGridElement,
+      callbacks: this.createBuilderCallbacks(),
+    })
     this.populateMonths()
     this.populateWeekdays()
     this.yearModal = new DatePickerYearModal({
@@ -200,8 +202,8 @@ export class CustomDatePicker {
     return display
   }
 
-  private assemblePopup(): DatePickerPopupRefs {
-    const callbacks: DatePickerBuilderCallbacks = {
+  private createBuilderCallbacks(): DatePickerBuilderCallbacks {
+    return {
       onShowEphemerisTooltip: (targetEl) => this.showEphemerisTooltip(targetEl),
       onToggleEphemerisTooltip: (targetEl) => this.ephemerisTooltip.toggle(targetEl),
       onHideEphemerisTooltip: () => this.hideEphemerisTooltip(),
@@ -218,8 +220,13 @@ export class CustomDatePicker {
         this.closePopup()
       },
       onStepViewMonth: (deltaMonths) => {
-        this.viewDate.setUTCDate(1)
-        this.viewDate.setUTCMonth(this.viewDate.getUTCMonth() + deltaMonths)
+        const next = new Date(
+          Date.UTC(this.viewDate.getUTCFullYear(), this.viewDate.getUTCMonth() + deltaMonths, 1),
+        )
+        if (!isValidEphemerisDate(next)) {
+          return
+        }
+        this.viewDate.setTime(next.getTime())
         if (this.refs) {
           this.refs.monthSelect.value = this.viewDate.getUTCMonth().toString()
         }
@@ -262,54 +269,6 @@ export class CustomDatePicker {
         }
       },
     }
-
-    const hud = buildHudBar(callbacks)
-    const hero = buildHeroBanner(callbacks)
-    const nav = buildNavigationHeader(callbacks)
-    const scrub = buildScrubBar(callbacks)
-    const milestones = buildMilestonesSection(callbacks)
-
-    this._popupElement.append(
-      hud.element,
-      hero.element,
-      nav.element,
-      scrub.element,
-      this.daysHeader,
-      this.daysGridElement,
-      milestones.element,
-    )
-    this._popupElement.addEventListener('click', (e) => {
-      if (!(e.target as HTMLElement | null)?.closest('[data-option-id="ephemeris"]')) {
-        this.hideEphemerisTooltip()
-      }
-    })
-    this._popupElement.addEventListener('scroll', () => this.hideEphemerisTooltip(), {
-      passive: true,
-    })
-
-    return {
-      displayElement: this.displayElement,
-      popupElement: this._popupElement,
-      monthSelect: nav.monthSelect,
-      yearInput: nav.yearInput,
-      ephemerisBannerDate: hero.ephemerisBannerDate,
-      ephemerisBannerJd: hero.ephemerisBannerJd,
-      heroReturnBtn: hero.heroReturnBtn,
-      hudStatusTitleEl: hud.hudStatusTitleEl,
-      hudEpochTagEl: hud.hudEpochTagEl,
-      closeBtn: hud.closeBtn,
-      livePill: hero.livePill,
-      livePillLabelEl: hero.livePillLabelEl,
-      decMonthBtn: nav.decMonthBtn,
-      incMonthBtn: nav.incMonthBtn,
-      decDecadeBtn: nav.decDecadeBtn,
-      decYearBtn: nav.decYearBtn,
-      incYearBtn: nav.incYearBtn,
-      incDecadeBtn: nav.incDecadeBtn,
-      scrubBtnItems: scrub.scrubBtnItems,
-      milestoneHeaderTitleEl: milestones.milestoneHeaderTitleEl,
-      milestoneChipEls: milestones.milestoneChipEls,
-    }
   }
 
   private setViewYear(year: number): void {
@@ -345,24 +304,26 @@ export class CustomDatePicker {
       return
     }
     const currentVal = this.refs.monthSelect.value || this.viewDate.getUTCMonth().toString()
-    this.refs.monthSelect.innerHTML = ''
+    const fragment = document.createDocumentFragment()
     i18n.getMonths().forEach((m, i) => {
       const opt = document.createElement('option')
       opt.value = i.toString()
       opt.textContent = m
-      this.refs!.monthSelect.appendChild(opt)
+      fragment.appendChild(opt)
     })
+    this.refs.monthSelect.replaceChildren(fragment)
     this.refs.monthSelect.value = currentVal
   }
 
   private populateWeekdays(): void {
-    this.daysHeader.innerHTML = ''
-    i18n.getWeekdays().forEach((d) => {
+    const fragment = document.createDocumentFragment()
+    for (const d of i18n.getWeekdays()) {
       const el = document.createElement('div')
       el.textContent = d
       el.className = 'datepicker-weekday-cell'
-      this.daysHeader.appendChild(el)
-    })
+      fragment.appendChild(el)
+    }
+    this.daysHeader.replaceChildren(fragment)
   }
 
   private updateLocalizedLabels(): void {
@@ -387,6 +348,9 @@ export class CustomDatePicker {
   }
 
   public setDate(date: Date): void {
+    if (this.isDisposed || !isValidEphemerisDate(date)) {
+      return
+    }
     const time = date.getTime()
     this.currentDate.setTime(time)
     const utcDay = Math.floor(time / MS_PER_DAY)
@@ -397,6 +361,9 @@ export class CustomDatePicker {
   }
 
   public togglePopup(): void {
+    if (this.isDisposed) {
+      return
+    }
     if (this.isOpen) {
       this.closePopup()
     } else {
@@ -423,6 +390,9 @@ export class CustomDatePicker {
   }
 
   public openPopup(): void {
+    if (this.isDisposed) {
+      return
+    }
     this.ensurePopupBuilt()
     this.syncOpenClasses(true)
     this.viewDate.setTime(this.currentDate.getTime())
@@ -458,6 +428,9 @@ export class CustomDatePicker {
         0,
       ),
     )
+    if (!isValidEphemerisDate(target)) {
+      return
+    }
     const targetMonthChanged =
       target.getUTCFullYear() !== this.viewDate.getUTCFullYear() ||
       target.getUTCMonth() !== this.viewDate.getUTCMonth()
@@ -527,8 +500,14 @@ export class CustomDatePicker {
   }
 
   public dispose(): void {
+    if (this.isDisposed) {
+      return
+    }
+    this.isDisposed = true
     this.closePopup()
     this.yearModal?.dispose()
+    this.yearModal = null
+    this.refs = null
     this.ephemerisTooltip.dispose()
     if (this.unregisterI18n) {
       this.unregisterI18n()

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AVAILABLE_LOCALES, i18n } from '../../i18n'
 import { CustomDatePicker } from './CustomDatePicker'
@@ -15,6 +15,12 @@ describe('CustomDatePicker', () => {
     mockOnOpen = vi.fn()
     datePicker = new CustomDatePicker(initialDate, mockOnChange, mockOnOpen)
     document.body.appendChild(datePicker.domElement)
+  })
+
+  afterEach(() => {
+    datePicker?.dispose()
+    i18n.setLanguage('en')
+    document.body.innerHTML = ''
   })
 
   it('initializes with correct DOM structure and classes', () => {
@@ -387,5 +393,37 @@ describe('CustomDatePicker', () => {
     expect(tooltip.classList.contains('visible')).toBe(true)
 
     i18n.setLanguage('en')
+  })
+
+  it('guards invalid dates, handles keyboard toggle/resize/year-modal dismissal, and is idempotent on dispose', () => {
+    // Invalid initialDate falls back safely to a valid Date
+    const invalidPicker = new CustomDatePicker(new Date('invalid'), vi.fn())
+    expect(Number.isNaN(invalidPicker.currentDate.getTime())).toBe(false)
+    invalidPicker.dispose()
+
+    // Invalid setDate is ignored without corrupting display
+    const beforeText = datePicker.displayElement.textContent
+    datePicker.setDate(new Date('invalid'))
+    expect(datePicker.displayElement.textContent).toBe(beforeText)
+
+    // Keyboard Enter/Space on displayElement toggles popup
+    datePicker.displayElement.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    )
+    expect(datePicker.isOpen).toBe(true)
+
+    // Year modal open, resize, active check, and dismiss
+    datePicker.popupElement.querySelector<HTMLInputElement>('.custom-datepicker-input')!.click()
+    expect(datePicker.isYearModalActive()).toBe(true)
+    window.dispatchEvent(new Event('resize'))
+    datePicker.dismissYearModal()
+    expect(datePicker.isYearModalActive()).toBe(false)
+
+    // Idempotent dispose and post-dispose guards
+    datePicker.dispose()
+    datePicker.dispose()
+    datePicker.openPopup()
+    datePicker.togglePopup()
+    expect(datePicker.isOpen).toBe(false)
   })
 })
