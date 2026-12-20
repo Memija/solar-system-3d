@@ -638,4 +638,66 @@ describe('Modal Localization & Audio Guide', () => {
 
     i18n.setLanguage('en')
   })
+
+  it('supports titleIcon, onShow, transitionend sheet callbacks, focus restoration, tooltip dismissal, and idempotent dispose', () => {
+    const onShow = vi.fn()
+    const onSheetStateChange = vi.fn()
+    const trigger = document.createElement('button')
+    document.body.appendChild(trigger)
+    trigger.focus()
+
+    const customModal = new Modal(container, {
+      contentId: 'custom-dossier-content',
+      onShow,
+      onSheetStateChange,
+    })
+
+    expect(customModal.contentElement.id).toBe('custom-dossier-content')
+    expect(customModal.isShowingPopup()).toBe(false)
+
+    // Assign custom audioNarrator setter
+    const fakeNarrator = {
+      toggle: vi.fn(() => false),
+      isSpeaking: vi.fn(() => false),
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    }
+    customModal.audioNarrator = fakeNarrator as unknown as Modal['audioNarrator']
+
+    customModal.show({
+      titleKey: 'popups.trueScaleTitle',
+      titleIcon: 'optics',
+      name: 'True Scale',
+      description: 'Scaled model',
+    })
+
+    expect(onShow).toHaveBeenCalledTimes(1)
+    expect(customModal.isShowingPopup()).toBe(true)
+    expect(customModal.isShowingPopup('popups.trueScaleTitle')).toBe(true)
+    expect(customModal.titleElement?.querySelector('.modal-title-icon')).not.toBeNull()
+
+    // max-height transitionend notifies sheet state callback while open
+    const transitionEvt = new Event('transitionend') as TransitionEvent
+    Object.defineProperty(transitionEvt, 'propertyName', { value: 'max-height' })
+    customModal.modalElement.dispatchEvent(transitionEvt)
+    expect(onSheetStateChange).toHaveBeenCalledTimes(1)
+
+    // Clicking outside info-btn and tooltip hides visible tooltip
+    customModal.tooltipElement.style.display = 'block'
+    document.body.click()
+    expect(customModal.tooltipElement.style.display).toBe('none')
+
+    // Hide restores focus to previously focused element
+    customModal.hide()
+    expect(document.activeElement).toBe(trigger)
+
+    // Idempotent dispose and post-dispose show no-op
+    customModal.dispose()
+    customModal.dispose()
+    expect(fakeNarrator.dispose).toHaveBeenCalledTimes(1)
+    customModal.show({ name: 'Ignored', description: '' })
+    expect(customModal.isOpen).toBe(false)
+
+    trigger.remove()
+  })
 })

@@ -13,7 +13,14 @@ describe('ModalInteractions', () => {
     const modal = document.createElement('div')
     const onDismiss = vi.fn()
 
-    attachSheetDragHandlers(handle, modal, onDismiss)
+    const detach = attachSheetDragHandlers(handle, modal, onDismiss)
+
+    // Touch move/end without active drag are safe no-ops
+    const orphanMove = new Event('touchmove') as TouchEvent
+    Object.defineProperty(orphanMove, 'touches', { value: [{ clientY: 120 }] })
+    handle.dispatchEvent(orphanMove)
+    handle.dispatchEvent(new Event('touchend'))
+    expect(modal.style.transform).toBe('')
 
     // Small drag should reset transform without dismissing
     const startSmall = new Event('touchstart') as TouchEvent
@@ -39,6 +46,13 @@ describe('ModalInteractions', () => {
     handle.dispatchEvent(moveLarge)
     handle.dispatchEvent(new Event('touchend'))
 
+    expect(onDismiss).toHaveBeenCalledTimes(1)
+
+    // Detached handler ignores subsequent drags
+    detach()
+    handle.dispatchEvent(startLarge)
+    handle.dispatchEvent(moveLarge)
+    handle.dispatchEvent(new Event('touchend'))
     expect(onDismiss).toHaveBeenCalledTimes(1)
   })
 
@@ -109,6 +123,10 @@ describe('ModalInteractions', () => {
     content.querySelector<HTMLElement>('.prev-btn')!.click()
     expect(imgs[0].style.opacity).toBe('1')
     expect(imgs[1].style.opacity).toBe('0')
+
+    // Empty gallery container returns safely without error
+    const emptyContent = document.createElement('div')
+    expect(() => setupModalGallery(emptyContent, { name: 'Empty', description: '' })).not.toThrow()
   })
 
   it('positions tooltips within viewport bounds and handles mouse, focus, and touch toggles', () => {
@@ -146,6 +164,11 @@ describe('ModalInteractions', () => {
     expect(tooltip.style.display).toBe('block')
     btn.dispatchEvent(new FocusEvent('blur'))
     expect(tooltip.style.display).toBe('none')
+
+    // Desktop click opens tooltip directly
+    btn.click()
+    expect(tooltip.style.display).toBe('block')
+    tooltip.style.display = 'none'
 
     // Touch click toggles visibility
     btn.dispatchEvent(new Event('touchstart'))

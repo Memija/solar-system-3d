@@ -1,7 +1,7 @@
 import { i18n } from '../../i18n'
 import type { ControlCenterTab, SvgIconName } from '../../types'
 import { svgIcon } from '../../utils/ui/svg-icons'
-import { isLazyModalOpen } from '../Modal/SecondaryModals'
+import { isLazyModalOpen } from '../Modal'
 import type { SceneManager } from '../Scene/SceneManager'
 import type { UIManager } from '../UIManager'
 import type { ControlCenterSyncState } from './ControlCenterSync'

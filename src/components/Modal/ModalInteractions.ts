@@ -1,43 +1,43 @@
-import type { ModalInputData } from './ModalFormatters'
+import type { ModalInputData } from './content/ModalFormatters'
+
+const DRAG_UP_DAMPING = 0.25
+const DRAG_UP_MAX_PX = -24
+const DRAG_EXPAND_THRESHOLD_PX = -45
+const DRAG_DISMISS_EXPANDED_PX = 160
+const DRAG_COLLAPSE_THRESHOLD_PX = 50
+const DRAG_DISMISS_COMPACT_PX = 70
+const TOOLTIP_MARGIN_PX = 10
 
 export function attachSheetDragHandlers(
   dragHandle: HTMLElement,
   modal: HTMLElement,
   onDismiss: () => void,
   onSheetStateChange?: () => void,
-): void {
+): () => void {
   let startY = 0
   let currentY = 0
   let isDragging = false
 
-  dragHandle.addEventListener(
-    'touchstart',
-    (e: TouchEvent) => {
-      if (e.touches.length > 0) {
-        startY = e.touches[0].clientY
-        currentY = startY
-        isDragging = true
-      }
-    },
-    { passive: true },
-  )
+  const onTouchStart = (e: TouchEvent) => {
+    if (e.touches.length > 0) {
+      startY = e.touches[0].clientY
+      currentY = startY
+      isDragging = true
+    }
+  }
 
-  dragHandle.addEventListener(
-    'touchmove',
-    (e: TouchEvent) => {
-      if (!isDragging || e.touches.length === 0) {
-        return
-      }
-      currentY = e.touches[0].clientY
-      const delta = currentY - startY
-      if (delta > 0) {
-        modal.style.transform = `translateY(${delta}px)`
-      } else if (delta < 0 && !modal.classList.contains('obs-dialog-modal')) {
-        modal.style.transform = `translateY(${Math.max(delta * 0.25, -24)}px)`
-      }
-    },
-    { passive: true },
-  )
+  const onTouchMove = (e: TouchEvent) => {
+    if (!isDragging || e.touches.length === 0) {
+      return
+    }
+    currentY = e.touches[0].clientY
+    const delta = currentY - startY
+    if (delta > 0) {
+      modal.style.transform = `translateY(${delta}px)`
+    } else if (delta < 0 && !modal.classList.contains('obs-dialog-modal')) {
+      modal.style.transform = `translateY(${Math.max(delta * DRAG_UP_DAMPING, DRAG_UP_MAX_PX)}px)`
+    }
+  }
 
   const endDrag = () => {
     if (!isDragging) {
@@ -48,23 +48,32 @@ export function attachSheetDragHandlers(
     const isExpandable = !modal.classList.contains('obs-dialog-modal')
     const isExpanded = modal.classList.contains('sheet-expanded')
 
-    if (isExpandable && delta < -45 && !isExpanded) {
+    if (isExpandable && delta < DRAG_EXPAND_THRESHOLD_PX && !isExpanded) {
       modal.classList.add('sheet-expanded')
       onSheetStateChange?.()
-    } else if (isExpanded && delta > 160) {
+    } else if (isExpanded && delta > DRAG_DISMISS_EXPANDED_PX) {
       modal.classList.remove('sheet-expanded')
       onDismiss()
-    } else if (isExpanded && delta > 50) {
+    } else if (isExpanded && delta > DRAG_COLLAPSE_THRESHOLD_PX) {
       modal.classList.remove('sheet-expanded')
       onSheetStateChange?.()
-    } else if (!isExpanded && delta > 70) {
+    } else if (!isExpanded && delta > DRAG_DISMISS_COMPACT_PX) {
       onDismiss()
     }
     modal.style.transform = ''
   }
 
+  dragHandle.addEventListener('touchstart', onTouchStart, { passive: true })
+  dragHandle.addEventListener('touchmove', onTouchMove, { passive: true })
   dragHandle.addEventListener('touchend', endDrag)
   dragHandle.addEventListener('touchcancel', endDrag)
+
+  return () => {
+    dragHandle.removeEventListener('touchstart', onTouchStart)
+    dragHandle.removeEventListener('touchmove', onTouchMove)
+    dragHandle.removeEventListener('touchend', endDrag)
+    dragHandle.removeEventListener('touchcancel', endDrag)
+  }
 }
 
 export function setupModalGallery<TModal>(
@@ -109,32 +118,30 @@ export function positionModalTooltip(tooltipElement: HTMLElement, btn: HTMLEleme
   const title = btn.getAttribute('data-title') || ''
   const text = btn.getAttribute('data-text') || ''
 
-  tooltipElement.innerHTML = ''
   const titleDiv = document.createElement('div')
   titleDiv.className = 'modal-tooltip-title'
   titleDiv.textContent = title
   const textDiv = document.createElement('div')
   textDiv.className = 'modal-tooltip-text'
   textDiv.textContent = text
-  tooltipElement.appendChild(titleDiv)
-  tooltipElement.appendChild(textDiv)
+  tooltipElement.replaceChildren(titleDiv, textDiv)
   tooltipElement.style.display = 'block'
 
   const rect = btn.getBoundingClientRect()
 
-  let top = rect.top - tooltipElement.offsetHeight - 10
+  let top = rect.top - tooltipElement.offsetHeight - TOOLTIP_MARGIN_PX
   let left = rect.left - tooltipElement.offsetWidth / 2 + rect.width / 2
 
   if (top < 0) {
-    top = rect.bottom + 10
+    top = rect.bottom + TOOLTIP_MARGIN_PX
   }
 
   if (left + tooltipElement.offsetWidth > window.innerWidth) {
-    left = window.innerWidth - tooltipElement.offsetWidth - 10
+    left = window.innerWidth - tooltipElement.offsetWidth - TOOLTIP_MARGIN_PX
   }
 
   if (left < 0) {
-    left = 10
+    left = TOOLTIP_MARGIN_PX
   }
 
   tooltipElement.style.top = `${top}px`

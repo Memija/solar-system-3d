@@ -1,12 +1,12 @@
-export type { CustomModalData, ModalOptions } from './Modal'
-export { Modal } from './Modal'
+export type { ResolvedModalDisplayText } from './content/ModalContentBuilder'
 export {
   buildExtraInfoHtml,
   buildGalleryHtml,
   buildLinksHtml,
   resolveModalDisplayText,
-} from './ModalContentBuilder'
-export type { MissionStatusNotice, ModalInputData } from './ModalFormatters'
+  syncModalSimDate,
+} from './content/ModalContentBuilder'
+export type { MissionStatusNotice, ModalInputData } from './content/ModalFormatters'
 export {
   createLaunchDateButtonHtml,
   createMissionStatusBannerHtml,
@@ -17,19 +17,22 @@ export {
   formatRadius,
   getMissionStatusNotice,
   isSameUtcDate,
+  sanitizeLinkUrl,
   shouldShowLaunchDateButton,
-} from './ModalFormatters'
+} from './content/ModalFormatters'
+export { openHeaderSlotsCustomizer, toggleHeaderSlotsCustomizer } from './dialogs/HeaderSlotsModal'
+export type { LazyModalPrivateKey, LazyModalPublicKey } from './dialogs/SecondaryModals'
+export {
+  dismissCompetingOverlays,
+  isLazyModalOpen,
+  toggleShortcutsModal,
+} from './dialogs/SecondaryModals'
+export { buildShortcutsContentHtml } from './dialogs/ShortcutsModalContent'
+export type { CustomModalData, ModalOptions } from './Modal'
+export { Modal } from './Modal'
 export {
   attachSheetDragHandlers,
   positionModalTooltip,
   setupModalGallery,
   setupModalInfoButtons,
 } from './ModalInteractions'
-export type { LazyModalPrivateKey, LazyModalPublicKey } from './SecondaryModals'
-export {
-  isLazyModalOpen,
-  openHeaderSlotsCustomizer,
-  toggleHeaderSlotsCustomizer,
-  toggleShortcutsModal,
-} from './SecondaryModals'
-export { buildShortcutsContentHtml } from './ShortcutsModalContent'

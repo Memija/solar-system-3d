@@ -12,12 +12,9 @@ import {
   buildGalleryHtml,
   buildLinksHtml,
   resolveModalDisplayText,
-} from './ModalContentBuilder'
-import {
-  formatLaunchDateLabel,
-  getMissionStatusNotice,
-  shouldShowLaunchDateButton,
-} from './ModalFormatters'
+  syncModalSimDate,
+} from './content/ModalContentBuilder'
+import { escapeAttr } from './content/ModalFormatters'
 import {
   attachSheetDragHandlers,
   setupModalGallery,
@@ -50,8 +47,9 @@ export class Modal {
   private readonly getSimDate?: () => Date | null | undefined
   public isOpen: boolean = false
   public currentData: ModalData | CustomModalData | null = null
-  private unregisterI18n: (() => void) | null = null
-  private readonly hideTooltipHandler: (e: Event) => void
+  private resolvedPopupKey: string | null = null
+  private isDisposed: boolean = false
+  private readonly cleanupFns: Array<() => void> = []
   private previousFocusedElement: HTMLElement | null = null
 
   public get audioNarrator(): AudioNarrator {
@@ -77,7 +75,7 @@ export class Modal {
     this.modalElement = this.createModal()
     this.tooltipElement = this.createTooltipModal()
 
-    this.unregisterI18n = i18n.onLanguageChange(() => {
+    const unregisterI18n = i18n.onLanguageChange(() => {
       if (this.closeBtn) {
         this.closeBtn.setAttribute('aria-label', i18n.t('ui.close'))
         this.closeBtn.title = i18n.t('ui.close')
@@ -89,8 +87,9 @@ export class Modal {
         this.updateAudioGuideButtonLabel(wasSpeaking)
       }
     })
+    this.cleanupFns.push(unregisterI18n)
 
-    this.hideTooltipHandler = (e: Event) => {
+    const hideTooltipHandler = (e: Event) => {
       const target = e.target as HTMLElement | null
       if (target?.closest('.info-btn') || target?.closest('.modal-tooltip')) {
         return
@@ -99,8 +98,12 @@ export class Modal {
         this.tooltipElement.style.display = 'none'
       }
     }
-    document.addEventListener('click', this.hideTooltipHandler)
-    document.addEventListener('touchstart', this.hideTooltipHandler, { passive: true })
+    document.addEventListener('click', hideTooltipHandler)
+    document.addEventListener('touchstart', hideTooltipHandler, { passive: true })
+    this.cleanupFns.push(() => {
+      document.removeEventListener('click', hideTooltipHandler)
+      document.removeEventListener('touchstart', hideTooltipHandler)
+    })
   }
 
   private createTooltipModal(): HTMLElement {
@@ -126,17 +129,21 @@ export class Modal {
     dragHandle.className = 'sheet-drag-handle modal-drag-handle'
     dragHandle.setAttribute('aria-hidden', 'true')
     modal.appendChild(dragHandle)
-    attachSheetDragHandlers(
+    const detachDrag = attachSheetDragHandlers(
       dragHandle,
       modal,
       () => this.hide(),
       () => this.onSheetStateChangeCallback?.(),
     )
-    modal.addEventListener('transitionend', (e: TransitionEvent) => {
+    this.cleanupFns.push(detachDrag)
+
+    const onTransitionEnd = (e: TransitionEvent) => {
       if (e.target === modal && e.propertyName === 'max-height' && this.isOpen) {
         this.onSheetStateChangeCallback?.()
       }
-    })
+    }
+    modal.addEventListener('transitionend', onTransitionEnd)
+    this.cleanupFns.push(() => modal.removeEventListener('transitionend', onTransitionEnd))
 
     const header = document.createElement('div')
     header.className = 'modal-header'
@@ -230,73 +237,29 @@ export class Modal {
     if (!this.isOpen || !this.currentData || !this.contentElement) {
       return
     }
-    if (!('launchDate' in this.currentData) || !this.currentData.launchDate) {
-      return
-    }
-
     const activeDate = simDate !== undefined ? simDate : this.getSimDate?.()
-    const shouldShow = shouldShowLaunchDateButton(this.currentData, activeDate)
-    const existingBtn = this.contentElement.querySelector<HTMLElement>('.jump-to-date-btn')
-    const statusNotice = getMissionStatusNotice(this.currentData, activeDate)
-    const existingBanner = this.contentElement.querySelector<HTMLElement>('.mission-status-banner')
-
-    if (!statusNotice && existingBanner) {
-      existingBanner.remove()
-    } else if (statusNotice) {
-      const banner = existingBanner || document.createElement('div')
-      banner.className = `mission-status-banner is-${statusNotice.kind}`
-      banner.textContent = statusNotice.text
-      if (!existingBanner) {
-        const anchor = existingBtn || this.contentElement.querySelector('.modal-links-section')
-        if (anchor) {
-          this.contentElement.insertBefore(banner, anchor)
-        } else {
-          this.contentElement.appendChild(banner)
-        }
-      }
-    }
-
-    if (!shouldShow && existingBtn) {
-      existingBtn.remove()
-    } else if (shouldShow && !existingBtn) {
-      const launchDate = this.currentData.launchDate
-      const btn = document.createElement('button')
-      btn.type = 'button'
-      btn.className = 'jump-to-date-btn'
-      btn.setAttribute('data-date', launchDate)
-      btn.textContent = i18n.t('ui.jumpToDate', { date: formatLaunchDateLabel(launchDate) })
-      this.bindJumpToDateButton(btn)
-
-      const linksSection = this.contentElement.querySelector('.modal-links-section')
-      if (linksSection) {
-        this.contentElement.insertBefore(btn, linksSection)
-      } else {
-        this.contentElement.appendChild(btn)
-      }
-    }
+    syncModalSimDate(this.contentElement, this.currentData, activeDate, (btn) =>
+      this.bindJumpToDateButton(btn),
+    )
   }
 
   public isShowingPopup(key?: string): boolean {
     if (!this.isOpen || !this.currentData) {
       return false
     }
-    const custom = this.currentData as CustomModalData
+    const popupKey = this.resolvedPopupKey ?? (this.currentData as CustomModalData).titleKey
     if (key) {
-      return custom.titleKey === key
+      return popupKey === key
     }
-    return Boolean(custom.titleKey)
+    return Boolean(popupKey)
   }
 
   public show(data: ModalData | CustomModalData, preserveAudio: boolean = false): void {
-    if (!this.contentElement) {
+    if (this.isDisposed || !this.contentElement) {
       return
     }
 
-    if (
-      !this.isOpen &&
-      typeof document !== 'undefined' &&
-      document.activeElement instanceof HTMLElement
-    ) {
+    if (!this.isOpen && document.activeElement instanceof HTMLElement) {
       this.previousFocusedElement = document.activeElement
     }
 
@@ -308,7 +271,8 @@ export class Modal {
     }
 
     const custom = data as CustomModalData
-    const { displayName, displayDesc } = resolveModalDisplayText(data)
+    const { displayName, displayDesc, resolvedTitleKey } = resolveModalDisplayText(data)
+    this.resolvedPopupKey = resolvedTitleKey ?? null
 
     if (this.titleElement) {
       if (custom.titleIcon) {
@@ -360,6 +324,7 @@ export class Modal {
     const wasOpen = this.isOpen
     this.isOpen = false
     this.currentData = null
+    this.resolvedPopupKey = null
     this.modalElement.classList.remove('sheet-expanded')
     if (this.titleElement) {
       this.titleElement.textContent = ''
@@ -387,8 +352,8 @@ export class Modal {
     if (!this.audioGuideBtn) {
       return
     }
-    const listenLabel = i18n.t('modal.audioGuide') || 'Listen'
-    const playingLabel = i18n.t('modal.audioPlaying') || 'Playing...'
+    const listenLabel = escapeAttr(i18n.t('modal.audioGuide') || 'Listen')
+    const playingLabel = escapeAttr(i18n.t('modal.audioPlaying') || 'Playing...')
     const guideTitle = isSpeaking
       ? i18n.t('modal.audioGuideStop') || 'Stop Narration'
       : i18n.t('modal.audioGuideTitle') || 'Audio Guide Narration'
@@ -405,14 +370,18 @@ export class Modal {
   }
 
   public dispose(): void {
+    if (this.isDisposed) {
+      return
+    }
+    this.isDisposed = true
     this.hide()
     this._audioNarrator?.dispose()
-    if (this.unregisterI18n) {
-      this.unregisterI18n()
-      this.unregisterI18n = null
+    this._audioNarrator = null
+
+    while (this.cleanupFns.length > 0) {
+      this.cleanupFns.pop()?.()
     }
-    document.removeEventListener('click', this.hideTooltipHandler)
-    document.removeEventListener('touchstart', this.hideTooltipHandler)
+
     if (this.modalElement.parentElement) {
       this.modalElement.parentElement.removeChild(this.modalElement)
     }

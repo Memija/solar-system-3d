@@ -1,19 +1,16 @@
-import { SolarSystemData } from '../../data/solar-system-data'
-import { i18n } from '../../i18n'
+import { SolarSystemData } from '../../../data/solar-system-data'
+import { i18n } from '../../../i18n'
 import type {
   CelestialBodyData,
   CometData,
   ConstellationData,
-  CustomModalData,
-  LinkData,
   SpacecraftData,
-} from '../../types'
+} from '../../../types'
 import type { ModalInputData } from './ModalFormatters'
 import {
   createLaunchDateButtonHtml,
   createMissionStatusBannerHtml,
   escapeAttr,
-  formatImageUrl,
   formatPeriodText,
   formatRadius,
   getMissionStatusNotice,
@@ -28,94 +25,36 @@ interface StatChipDescriptor {
   subValue?: string
 }
 
-export function buildGalleryHtml<TModal>(
-  data: ModalInputData<TModal>,
-  displayName?: string,
-): string {
-  const altBase = displayName || data.name
-  if (data.images && data.images.length > 0) {
-    const total = data.images.length
-    const imagesHtml = data.images
-      .map((img: string, index: number) => {
-        const altText = total > 1 ? `${altBase} (${index + 1}/${total})` : altBase
-        return `
-          <img src="${formatImageUrl(img)}" alt="${escapeAttr(altText)}" class="gallery-img" data-index="${index}">
-        `
-      })
-      .join('')
-
-    const navHtml =
-      total > 1
-        ? `
-          <button type="button" class="gallery-btn prev-btn" aria-label="${escapeAttr(i18n.t('modal.prevImageAria') || 'Previous image')}"><span aria-hidden="true">❮</span></button>
-          <button type="button" class="gallery-btn next-btn" aria-label="${escapeAttr(i18n.t('modal.nextImageAria') || 'Next image')}"><span aria-hidden="true">❯</span></button>
-        `
-        : ''
-
-    return `<div class="gallery-container">${imagesHtml}${navHtml}</div>`
-  }
-  if (data.imageUrl) {
-    return `<div class="gallery-container"><img src="${formatImageUrl(data.imageUrl)}" alt="${escapeAttr(altBase)}" class="gallery-img"></div>`
-  }
-  return ''
-}
-
-export function buildLinksHtml<TModal>(data: ModalInputData<TModal>): string {
-  if (data.links && data.links.length > 0) {
-    const sortedLinks: LinkData[] = [...data.links].sort((a, b) => a.title.localeCompare(b.title))
-    return `
-      <div class="modal-links-section">
-        <h3>${i18n.t('modal.resourcesHeader')}</h3>
-        <ul>
-          ${sortedLinks
-            .map(
-              (link) => `
-                <li>
-                  <a href="${escapeAttr(link.url)}" target="_blank" rel="noopener noreferrer">${link.title} ↗</a>
-                </li>
-              `,
-            )
-            .join('')}
-        </ul>
-      </div>
-    `
-  }
-  return ''
-}
+const MOON_NAMES: ReadonlySet<string> = new Set(
+  SolarSystemData.flatMap((planet) => planet.moons?.map((moon) => moon.name) ?? []),
+)
 
 function createStatChipHtml(stat: StatChipDescriptor): string {
+  const safeLabel = escapeAttr(stat.label)
+  const safeValue = escapeAttr(stat.value)
+  const safeTitle = escapeAttr(stat.tooltipTitle)
+  const safeText = escapeAttr(stat.tooltipText)
+  const subHtml = stat.subValue
+    ? `<span class="stat-subvalue">${escapeAttr(stat.subValue)}</span>`
+    : ''
+
   return `
     <div class="stat-chip">
       <div class="stat-label-wrap">
-        <span class="stat-label">${stat.label}</span>
-        <button type="button" class="info-btn gui-info-icon" aria-label="${escapeAttr(stat.tooltipTitle)}" data-title="${escapeAttr(stat.tooltipTitle)}" data-text="${escapeAttr(stat.tooltipText)}"><span aria-hidden="true">i</span></button>
+        <span class="stat-label">${safeLabel}</span>
+        <button type="button" class="info-btn gui-info-icon" aria-label="${safeTitle}" data-title="${safeTitle}" data-text="${safeText}"><span aria-hidden="true">i</span></button>
       </div>
-      <span class="stat-value">${stat.value}</span>
-      ${stat.subValue ? `<span class="stat-subvalue">${stat.subValue}</span>` : ''}
+      <span class="stat-value">${safeValue}</span>
+      ${subHtml}
     </div>
   `
-}
-
-function isBodyMoon(bodyName: string): boolean {
-  for (const planet of SolarSystemData) {
-    if (planet.moons?.some((moon) => moon.name === bodyName)) {
-      return true
-    }
-  }
-  return false
 }
 
 function collectCometStats(comet: CometData, stats: StatChipDescriptor[]): void {
   const displayRadius = comet.displayRadius !== undefined ? comet.displayRadius : comet.radius
   const radiusInfo = formatRadius(displayRadius)
-  const smaFormatted =
-    typeof comet.semiMajorAxis === 'number'
-      ? i18n.formatNumber(comet.semiMajorAxis, { maximumFractionDigits: 2 })
-      : comet.semiMajorAxis
-  const eccFormatted =
-    typeof comet.eccentricity === 'number'
-      ? i18n.formatNumber(comet.eccentricity, { maximumFractionDigits: 4 })
-      : comet.eccentricity
+  const smaFormatted = i18n.formatNumber(comet.semiMajorAxis, { maximumFractionDigits: 2 })
+  const eccFormatted = i18n.formatNumber(comet.eccentricity, { maximumFractionDigits: 4 })
 
   stats.push(
     {
@@ -147,13 +86,10 @@ function collectCometStats(comet: CometData, stats: StatChipDescriptor[]): void 
 
 function collectBodyStats(body: CelestialBodyData, stats: StatChipDescriptor[]): void {
   const displayRadius = body.displayRadius !== undefined ? body.displayRadius : body.radius
-  const isMoon = isBodyMoon(body.name)
+  const isMoon = MOON_NAMES.has(body.name)
   const displayDistance = body.distanceAU ?? body.distance
   const radiusInfo = formatRadius(displayRadius)
-  const distFormatted =
-    typeof displayDistance === 'number'
-      ? i18n.formatNumber(displayDistance, { maximumFractionDigits: 3 })
-      : displayDistance
+  const distFormatted = i18n.formatNumber(displayDistance, { maximumFractionDigits: 3 })
 
   if (body.name !== 'Earth') {
     stats.push({
@@ -188,10 +124,7 @@ function collectBodyStats(body: CelestialBodyData, stats: StatChipDescriptor[]):
   }
 
   if (body.axialTilt !== undefined) {
-    const tiltFormatted =
-      typeof body.axialTilt === 'number'
-        ? i18n.formatNumber(body.axialTilt, { maximumFractionDigits: 2 })
-        : body.axialTilt
+    const tiltFormatted = i18n.formatNumber(body.axialTilt, { maximumFractionDigits: 2 })
     stats.push({
       label: i18n.t('modal.labels.axialTilt'),
       value: `${tiltFormatted}°`,
@@ -216,7 +149,7 @@ function collectConstellationStats(
   if (constellation.brightestStar) {
     stats.push({
       label: i18n.t('modal.labels.brightest'),
-      value: `${constellation.brightestStar}`,
+      value: constellation.brightestStar,
       tooltipTitle: i18n.t('modal.tooltipTitles.brightest'),
       tooltipText: i18n.t('modal.tooltips.brightestStar'),
     })
@@ -237,7 +170,7 @@ function collectConstellationStats(
     const familyName = i18n.getConstellationFamily(constellation.name, constellation.family)
     stats.push({
       label: i18n.t('modal.labels.family'),
-      value: `${familyName}`,
+      value: familyName,
       tooltipTitle: i18n.t('modal.tooltipTitles.family'),
       tooltipText: i18n.t('modal.tooltips.constellationFamily'),
     })
@@ -273,14 +206,8 @@ export function buildExtraInfoHtml<TModal>(
   }
 
   if ('ra' in data && data.ra !== undefined && 'dec' in data && data.dec !== undefined) {
-    const raFormatted =
-      typeof data.ra === 'number'
-        ? i18n.formatNumber(data.ra, { maximumFractionDigits: 2 })
-        : data.ra
-    const decFormatted =
-      typeof data.dec === 'number'
-        ? i18n.formatNumber(data.dec, { maximumFractionDigits: 2 })
-        : data.dec
+    const raFormatted = i18n.formatNumber(data.ra, { maximumFractionDigits: 2 })
+    const decFormatted = i18n.formatNumber(data.dec, { maximumFractionDigits: 2 })
     stats.push(
       {
         label: i18n.t('modal.labels.rightAsc'),
@@ -311,57 +238,4 @@ export function buildExtraInfoHtml<TModal>(
       : ''
 
   return gridHtml + additionalHtml
-}
-
-export function resolveModalDisplayText<TModal>(data: ModalInputData<TModal>): {
-  displayName: string
-  displayDesc: string | undefined
-} {
-  const custom = data as CustomModalData<TModal>
-  if (custom.titleKey) {
-    return {
-      displayName: i18n.t(custom.titleKey),
-      displayDesc: custom.descKey ? i18n.t(custom.descKey) : data.description,
-    }
-  }
-
-  const popup = i18n.resolvePopup?.(data.name)
-  if (popup) {
-    custom.titleKey = popup.titleKey
-    custom.descKey = popup.descKey
-    return {
-      displayName: i18n.t(popup.titleKey),
-      displayDesc: i18n.t(popup.descKey),
-    }
-  }
-
-  if ('targetBody' in data || 'escaping' in data || 'launchDate' in data) {
-    return {
-      displayName: i18n.getSpacecraftName(data.name),
-      displayDesc: i18n.getSpacecraftDescription(data.name, data.description),
-    }
-  }
-  if ('semiMajorAxis' in data) {
-    return {
-      displayName: i18n.getCometName(data.name),
-      displayDesc: i18n.getCometDescription(data.name, data.description),
-    }
-  }
-  if ('stars' in data && 'connections' in data) {
-    return {
-      displayName: i18n.getConstellationName(data.name),
-      displayDesc: i18n.getConstellationDescription(data.name, data.description),
-    }
-  }
-  if ('ra' in data && 'dec' in data) {
-    return {
-      displayName: i18n.getStarName(data.name),
-      displayDesc: i18n.getStarDescription(data.name, data.description),
-    }
-  }
-
-  return {
-    displayName: i18n.getBodyName(data.name),
-    displayDesc: i18n.getBodyDescription(data.name, data.description),
-  }
 }

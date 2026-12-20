@@ -1,6 +1,6 @@
-import { HISTORICAL_SPACE_EVENTS } from '../../data/historical-events'
-import { i18n } from '../../i18n'
-import type { CelestialModalData, CustomModalData } from '../../types'
+import { HISTORICAL_SPACE_EVENTS } from '../../../data/historical-events'
+import { i18n } from '../../../i18n'
+import type { CelestialModalData, CustomModalData } from '../../../types'
 
 export type ModalInputData<TModal = unknown> = CelestialModalData | CustomModalData<TModal>
 
@@ -11,6 +11,7 @@ export interface MissionStatusNotice {
 
 const EARTH_RADIUS_KM = 6371
 const SHORT_MISSION_WINDOW_MS = 14 * 86_400_000
+const SAFE_LINK_PROTOCOL = /^(?:https?:\/\/|\/(?!\/)|#)/i
 
 export function escapeAttr(val: string): string {
   return val
@@ -18,6 +19,18 @@ export function escapeAttr(val: string): string {
     .replace(/"/g, '&quot;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
+}
+
+/**
+ * Allows only `https://`, `http://`, same-origin `/...` paths, or `#...` anchors
+ * so untrusted link fields cannot inject `javascript:` or `data:` URLs.
+ */
+export function sanitizeLinkUrl(url: string): string {
+  const trimmed = url.trim()
+  if (!trimmed || !SAFE_LINK_PROTOCOL.test(trimmed)) {
+    return '#'
+  }
+  return trimmed
 }
 
 export function formatImageUrl(url: string): string {
@@ -158,7 +171,8 @@ export function getMissionStatusNotice<TModal>(
 
 export function createLaunchDateButtonHtml(launchDate: string): string {
   const formatted = formatLaunchDateLabel(launchDate)
-  return `<button type="button" class="jump-to-date-btn" data-date="${escapeAttr(launchDate)}">${i18n.t('ui.jumpToDate', { date: formatted })}</button>`
+  const label = escapeAttr(i18n.t('ui.jumpToDate', { date: formatted }))
+  return `<button type="button" class="jump-to-date-btn" data-date="${escapeAttr(launchDate)}">${label}</button>`
 }
 
 export function createMissionStatusBannerHtml(notice: MissionStatusNotice): string {
@@ -169,12 +183,13 @@ export function formatPeriodText(years: number): string {
   const yr = i18n.t('modal.periodUnits.year')
   const m = i18n.t('modal.periodUnits.month')
   const d = i18n.t('modal.periodUnits.day')
+  const absYears = Math.abs(years)
 
-  if (years >= 1 || years === 0) {
-    return `${i18n.formatNumber(years, { maximumFractionDigits: 2 })} ${yr}`
+  if (absYears >= 1 || absYears === 0) {
+    return `${i18n.formatNumber(absYears, { maximumFractionDigits: 2 })} ${yr}`
   }
 
-  const totalDays = years * 365.25
+  const totalDays = absYears * 365.25
   const months = Math.floor(totalDays / 30.4375)
   const days = Math.round(totalDays - months * 30.4375)
 
@@ -187,7 +202,7 @@ export function formatPeriodText(years: number): string {
   }
 
   if (parts.length === 0) {
-    return `${i18n.formatNumber(years, { maximumFractionDigits: 2 })} ${yr}`
+    return `${i18n.formatNumber(absYears, { maximumFractionDigits: 2 })} ${yr}`
   }
 
   return parts.join(' ')
